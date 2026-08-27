@@ -13,6 +13,10 @@ type SidebarItem = {
   icon: IconName;
 };
 
+type ProjectItem = SidebarItem & {
+  conversations: string[];
+};
+
 const appNavigation: SidebarItem[] = [
   { label: "Scheduled", icon: "calendar" },
   { label: "Plugins", icon: "puzzle" },
@@ -20,15 +24,45 @@ const appNavigation: SidebarItem[] = [
 ];
 
 const pinnedItems = ["Kiss Worker roadmap"];
-const projectItems = [
-  { label: "Kiss Worker", icon: "code" as IconName },
-  { label: "Study sprint", icon: "graduation" as IconName },
+const projectItems: ProjectItem[] = [
+  {
+    label: "Kiss Worker",
+    icon: "code",
+    conversations: [
+      "Polish the Home workspace",
+      "Review the local-first architecture",
+      "Add project folder flow",
+      "Design a friendly local-first workspace for everyday agent work",
+      "Connect local providers safely",
+      "Prepare the first public release",
+      "Write the project README",
+    ],
+  },
+  {
+    label: "Study sprint",
+    icon: "graduation",
+    conversations: [
+      "Plan the next study sprint",
+      "Organize this week's notes",
+      "Summarize the paper collection",
+      "Build a spaced repetition routine",
+      "Prepare a focused reading list",
+      "Review the learning goals",
+    ],
+  },
 ];
 const recentItems = [
   "Polish the home experience",
   "Sketch a research plan",
   "Fix API retry loop",
+  "Review the onboarding flow",
+  "Plan the next release",
+  "Compare provider settings",
+  "Write a project README",
+  "Clean up the workspace notes",
 ];
+
+const SIDEBAR_PAGE_SIZE = 4;
 
 const SIDEBAR_DEFAULT_WIDTH = 260;
 const SIDEBAR_MIN_WIDTH = 220;
@@ -72,17 +106,153 @@ function SidebarSection(props: {
   );
 }
 
+function ProjectGroup(props: {
+  project: ProjectItem;
+  collapsed: boolean;
+  expanded: boolean;
+  conversations: string[];
+  visibleCount: number;
+  onToggle: () => void;
+  onLoadMore: () => void;
+}) {
+  return (
+    <Show
+      when={!props.collapsed}
+      fallback={<SidebarLink {...props.project} collapsed={props.collapsed} />}
+    >
+      <div class="sidebar-project">
+        <button
+          aria-expanded={props.expanded}
+          aria-label={props.project.label}
+          class="sidebar-link sidebar-project__toggle"
+          type="button"
+          onClick={props.onToggle}
+        >
+          <Icon name={props.project.icon} size={19} />
+          <span class="sidebar-link__label">{props.project.label}</span>
+          <Icon
+            class="sidebar-project__chevron"
+            name={props.expanded ? "chevron-down" : "chevron-right"}
+            size={16}
+          />
+        </button>
+
+        <Show when={props.expanded}>
+          <div class="sidebar-project__sessions">
+            <For each={props.conversations.slice(0, props.visibleCount)}>
+              {(conversation) => (
+                <button
+                  aria-label={conversation}
+                  class="sidebar-link sidebar-link--subtle sidebar-link--nested"
+                  title={conversation}
+                  type="button"
+                >
+                  <Icon name="message" size={17} />
+                  <span class="sidebar-link__label">{conversation}</span>
+                </button>
+              )}
+            </For>
+            <Show when={props.conversations.length > props.visibleCount}>
+              <button
+                aria-label={`Load more conversations in ${props.project.label}`}
+                class="sidebar-load-more"
+                type="button"
+                onClick={props.onLoadMore}
+              >
+                Load more
+              </button>
+            </Show>
+          </div>
+        </Show>
+      </div>
+    </Show>
+  );
+}
+
 export function Sidebar(
   props: { recentTasks?: string[]; onNewChat?: () => void } = {},
 ) {
   const [collapsed, setCollapsed] = createSignal(false);
   const [sidebarWidth, setSidebarWidth] = createSignal(SIDEBAR_DEFAULT_WIDTH);
   const [isResizing, setIsResizing] = createSignal(false);
+  const [isSearchOpen, setIsSearchOpen] = createSignal(false);
+  const [searchQuery, setSearchQuery] = createSignal("");
+  const [recentVisibleCount, setRecentVisibleCount] =
+    createSignal(SIDEBAR_PAGE_SIZE);
+  const [projectVisibleCounts, setProjectVisibleCounts] = createSignal<
+    Record<string, number>
+  >({});
+  const [expandedProjects, setExpandedProjects] = createSignal<
+    Record<string, boolean>
+  >({});
   let resizePointerId: number | null = null;
   let resizeHandle: HTMLElement | null = null;
   let sidebarElement: HTMLElement | null = null;
-  const recents = () =>
-    props.recentTasks?.length ? props.recentTasks : recentItems;
+  const recents = () => {
+    const dynamicTasks = props.recentTasks ?? [];
+    return [
+      ...dynamicTasks,
+      ...recentItems.filter((item) => !dynamicTasks.includes(item)),
+    ];
+  };
+
+  const normalizedSearchQuery = () => searchQuery().trim().toLowerCase();
+  const matchesSearch = (label: string) => {
+    const query = normalizedSearchQuery();
+    return !query || label.toLowerCase().includes(query);
+  };
+  const filteredPinnedItems = () => pinnedItems.filter(matchesSearch);
+  const filteredProjectItems = () =>
+    projectItems.filter(
+      (item) =>
+        matchesSearch(item.label) || item.conversations.some(matchesSearch),
+    );
+  const filteredRecentItems = () => recents().filter(matchesSearch);
+  const filteredProjectConversations = (item: ProjectItem) => {
+    const query = normalizedSearchQuery();
+    if (!query || item.label.toLowerCase().includes(query)) {
+      return item.conversations;
+    }
+
+    return item.conversations.filter(matchesSearch);
+  };
+  const visibleRecentItems = () =>
+    filteredRecentItems().slice(0, recentVisibleCount());
+  const visibleProjectCount = (label: string) =>
+    projectVisibleCounts()[label] ?? SIDEBAR_PAGE_SIZE;
+  const isProjectExpanded = (label: string) =>
+    expandedProjects()[label] ?? true;
+  const hasSearchResults = () =>
+    filteredPinnedItems().length > 0 ||
+    filteredProjectItems().length > 0 ||
+    filteredRecentItems().length > 0;
+
+  const closeSearch = () => {
+    setIsSearchOpen(false);
+    setSearchQuery("");
+  };
+
+  const handleSearchKeyDown = (event: KeyboardEvent) => {
+    if (event.key === "Escape") closeSearch();
+  };
+
+  const toggleProject = (label: string) => {
+    setExpandedProjects((projects) => ({
+      ...projects,
+      [label]: !isProjectExpanded(label),
+    }));
+  };
+
+  const loadMoreProjectConversations = (label: string) => {
+    setProjectVisibleCounts((counts) => ({
+      ...counts,
+      [label]: visibleProjectCount(label) + SIDEBAR_PAGE_SIZE,
+    }));
+  };
+
+  const loadMoreRecentItems = () => {
+    setRecentVisibleCount((count) => count + SIDEBAR_PAGE_SIZE);
+  };
 
   const updateSidebarWidth = (width: number) => {
     setSidebarWidth(clampSidebarWidth(Math.round(width)));
@@ -192,53 +362,132 @@ export function Sidebar(
           </Show>
         </button>
 
+        <Show when={!collapsed()}>
+          <Show
+            when={isSearchOpen()}
+            fallback={
+              <button
+                aria-label="Search"
+                class="sidebar-search"
+                title="Search"
+                type="button"
+                onClick={() => setIsSearchOpen(true)}
+              >
+                <Icon name="search" size={19} />
+                <span>Search</span>
+              </button>
+            }
+          >
+            <div class="sidebar-search sidebar-search--input">
+              <Icon name="search" size={19} />
+              <input
+                ref={(element) => {
+                  element.focus();
+                }}
+                aria-label="Search"
+                class="sidebar-search__input"
+                placeholder="Search"
+                type="search"
+                value={searchQuery()}
+                onInput={(event) => setSearchQuery(event.currentTarget.value)}
+                onKeyDown={handleSearchKeyDown}
+              />
+              <button
+                aria-label="Close conversation search"
+                class="sidebar-search__close"
+                title="Close search"
+                type="button"
+                onClick={closeSearch}
+              >
+                <Icon name="close" size={15} />
+              </button>
+            </div>
+          </Show>
+        </Show>
+
         <SidebarSection collapsed={collapsed()} label="Navigate">
           <For each={appNavigation}>
             {(item) => <SidebarLink {...item} collapsed={collapsed()} />}
           </For>
         </SidebarSection>
 
-        <SidebarSection collapsed={collapsed()} label="Pinned">
-          <For each={pinnedItems}>
-            {(item) => (
-              <button
-                aria-label={item}
-                class="sidebar-link sidebar-link--subtle"
-                title={collapsed() ? item : undefined}
-                type="button"
-              >
-                <Icon name="pin" size={18} />
-                <Show when={!collapsed()}>
-                  <span class="sidebar-link__label">{item}</span>
-                </Show>
-              </button>
-            )}
-          </For>
-        </SidebarSection>
+        <Show when={filteredPinnedItems().length > 0}>
+          <SidebarSection collapsed={collapsed()} label="Pinned">
+            <For each={filteredPinnedItems()}>
+              {(item) => (
+                <button
+                  aria-label={item}
+                  class="sidebar-link sidebar-link--subtle"
+                  title={collapsed() ? item : undefined}
+                  type="button"
+                >
+                  <Icon name="pin" size={18} />
+                  <Show when={!collapsed()}>
+                    <span class="sidebar-link__label">{item}</span>
+                  </Show>
+                </button>
+              )}
+            </For>
+          </SidebarSection>
+        </Show>
 
-        <SidebarSection collapsed={collapsed()} label="Projects">
-          <For each={projectItems}>
-            {(item) => <SidebarLink {...item} collapsed={collapsed()} />}
-          </For>
-        </SidebarSection>
+        <Show when={filteredProjectItems().length > 0}>
+          <SidebarSection collapsed={collapsed()} label="Projects">
+            <For each={filteredProjectItems()}>
+              {(item) => (
+                <ProjectGroup
+                  collapsed={collapsed()}
+                  conversations={filteredProjectConversations(item)}
+                  expanded={isProjectExpanded(item.label)}
+                  project={item}
+                  visibleCount={visibleProjectCount(item.label)}
+                  onLoadMore={() => loadMoreProjectConversations(item.label)}
+                  onToggle={() => toggleProject(item.label)}
+                />
+              )}
+            </For>
+          </SidebarSection>
+        </Show>
 
-        <SidebarSection collapsed={collapsed()} label="Recents">
-          <For each={recents()}>
-            {(item) => (
+        <Show when={visibleRecentItems().length > 0}>
+          <SidebarSection collapsed={collapsed()} label="Recents">
+            <For each={visibleRecentItems()}>
+              {(item) => (
+                <button
+                  aria-label={item}
+                  class="sidebar-link sidebar-link--subtle"
+                  title={collapsed() ? item : undefined}
+                  type="button"
+                >
+                  <Icon name="clock" size={18} />
+                  <Show when={!collapsed()}>
+                    <span class="sidebar-link__label">{item}</span>
+                  </Show>
+                </button>
+              )}
+            </For>
+            <Show when={filteredRecentItems().length > recentVisibleCount()}>
               <button
-                aria-label={item}
-                class="sidebar-link sidebar-link--subtle"
-                title={collapsed() ? item : undefined}
+                aria-label="Load more recent conversations"
+                class="sidebar-load-more sidebar-load-more--recent"
                 type="button"
+                onClick={loadMoreRecentItems}
               >
-                <Icon name="clock" size={18} />
-                <Show when={!collapsed()}>
-                  <span class="sidebar-link__label">{item}</span>
-                </Show>
+                Load more
               </button>
-            )}
-          </For>
-        </SidebarSection>
+            </Show>
+          </SidebarSection>
+        </Show>
+
+        <Show
+          when={
+            isSearchOpen() && normalizedSearchQuery() && !hasSearchResults()
+          }
+        >
+          <p class="sidebar-search__empty" role="status">
+            No matching conversations
+          </p>
+        </Show>
       </div>
 
       <Show when={!collapsed()}>

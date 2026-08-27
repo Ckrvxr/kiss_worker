@@ -1,4 +1,4 @@
-import { fireEvent, screen } from "@testing-library/dom";
+import { fireEvent, screen, within } from "@testing-library/dom";
 import { render } from "@solidjs/testing-library";
 import { vi } from "vitest";
 import { Sidebar } from "../src/ui/features/shell/Sidebar";
@@ -74,6 +74,82 @@ describe("Sidebar", () => {
     await fireEvent.click(screen.getByRole("button", { name: "New chat" }));
 
     expect(onNewChat).toHaveBeenCalledOnce();
+  });
+
+  it("filters conversation groups from the sidebar search", async () => {
+    render(() => <Sidebar />);
+
+    await fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    const search = screen.getByRole("searchbox", {
+      name: "Search",
+    });
+
+    await fireEvent.input(search, { target: { value: "research" } });
+
+    expect(screen.getByText("Sketch a research plan")).toBeTruthy();
+    expect(screen.queryByText("Polish the home experience")).toBeNull();
+    expect(screen.queryByText("Fix API retry loop")).toBeNull();
+    expect(screen.queryByText("Kiss Worker roadmap")).toBeNull();
+    expect(screen.queryByText("Study sprint")).toBeNull();
+  });
+
+  it("nests project conversations and loads four more at a time", async () => {
+    render(() => <Sidebar />);
+
+    expect(screen.getByText("Polish the Home workspace")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Design a friendly local-first workspace for everyday agent work",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText("Connect local providers safely")).toBeNull();
+    expect(screen.queryByText("Prepare a focused reading list")).toBeNull();
+    expect(
+      screen.getByRole("button", {
+        name: "Load more conversations in Kiss Worker",
+      }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("button", {
+        name: "Load more conversations in Study sprint",
+      }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Load more recent conversations" }),
+    ).toBeTruthy();
+
+    await fireEvent.click(
+      screen.getByRole("button", {
+        name: "Load more conversations in Kiss Worker",
+      }),
+    );
+
+    expect(screen.getByText("Connect local providers safely")).toBeTruthy();
+    expect(
+      screen.queryByRole("button", {
+        name: "Load more conversations in Kiss Worker",
+      }),
+    ).toBeNull();
+  });
+
+  it("can collapse and expand a project conversation group", async () => {
+    render(() => <Sidebar />);
+
+    const projects = screen.getByRole("region", { name: "Projects" });
+    const project = within(projects).getByRole("button", {
+      name: "Kiss Worker",
+    });
+    expect(project.getAttribute("aria-expanded")).toBe("true");
+
+    await fireEvent.click(project);
+
+    expect(project.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByText("Polish the Home workspace")).toBeNull();
+
+    await fireEvent.click(project);
+
+    expect(project.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByText("Polish the Home workspace")).toBeTruthy();
   });
 
   it("resizes with the edge handle and keyboard arrows", async () => {
