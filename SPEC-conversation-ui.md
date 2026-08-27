@@ -52,11 +52,11 @@
 
 ## Tech Stack and Conventions
 
-- Solid.js + TypeScript + Vite，沿用现有 `src/ui/features`、`src/ui/components` 和 `tests` 结构。
-- 共享 composer 放在 `src/ui/components/TaskComposer.tsx`，对外通过明确 props 回调提交内容。
-- 对话专属类型和演示状态放在 `src/ui/features/conversation/`，展示逻辑与状态逻辑保持可测试。
-- 路由契约放在 `src/ui/app/app-router.ts`，只负责 `/`、`/conversation/:taskId` 的解析、History API 导航和 `popstate` 同步；任务数据仍由 App 内存维护。
-- 样式继续使用 `src/ui/styles/global.css` 中的 design tokens，不新增任意颜色体系。
+- Solid.js + TypeScript + Vite，沿用现有 `web/src/ui/features`、`web/src/ui/components` 和 `web/tests` 结构。
+- 共享 composer 放在 `web/src/ui/components/TaskComposer.tsx`，对外通过明确 props 回调提交内容。
+- 对话专属类型和演示状态放在 `web/src/ui/features/conversation/`，展示逻辑与状态逻辑保持可测试。
+- 路由契约放在 `web/src/ui/app/app-router.ts`，只负责 `/`、`/conversation/:taskId` 的解析、History API 导航和 `popstate` 同步；任务数据仍由 App 内存维护。
+- 样式继续使用 `web/src/ui/styles/global.css` 中的 design tokens，不新增任意颜色体系。
 - 不使用 Node.js 文件系统 API、shell 命令或宿主全局变量实现 UI 行为。
 
 ## Testing Strategy
@@ -70,11 +70,11 @@
 ## Commands
 
 ```sh
-npm test
-npm run build
-npm run lint
-npm run format:check
-npm run test:e2e
+npm --prefix web test
+npm --prefix web run build
+npm --prefix web run lint
+npm --prefix web run format:check
+npm --prefix web run test:e2e
 ```
 
 ## Boundaries

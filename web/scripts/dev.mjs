@@ -1,8 +1,10 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { createConnection } from "node:net";
+import { dirname, join } from "node:path";
 import process from "node:process";
 import { setTimeout as delay } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
 
 const defaultUiUrl = "http://127.0.0.1:4173/";
 const uiUrl = new URL(process.env.KISS_WORKER_UI_URL ?? defaultUiUrl);
@@ -16,11 +18,14 @@ if (
 const uiHost = uiUrl.hostname;
 const uiPort = uiUrl.port || "80";
 const npmCommand = process.platform === "win32" ? "npm.cmd" : "npm";
+const webRoot = dirname(dirname(fileURLToPath(import.meta.url)));
+const projectRoot = dirname(webRoot);
+const qtProgram = join(projectRoot, "qt", "build", "kiss_worker_qt");
 const children = new Set();
 
-function start(command, args, env = process.env) {
+function start(command, args, env = process.env, cwd = process.cwd()) {
   const child = spawn(command, args, {
-    cwd: process.cwd(),
+    cwd,
     detached: process.platform !== "win32",
     env,
     stdio: "inherit",
@@ -92,21 +97,22 @@ process.on("SIGTERM", () => void shutdown(0));
 
 try {
   await assertPortAvailable();
-  const vite = start(npmCommand, [
-    "run",
-    "dev",
-    "--",
-    "--host",
-    uiHost,
-    "--port",
-    uiPort,
-    "--strictPort",
-  ]);
+  const vite = start(
+    npmCommand,
+    ["run", "dev", "--", "--host", uiHost, "--port", uiPort, "--strictPort"],
+    process.env,
+    webRoot,
+  );
   await waitForServer(vite);
-  const qt = start("qt/build/kiss_worker_qt", [], {
-    ...process.env,
-    KISS_WORKER_UI_URL: uiUrl.toString(),
-  });
+  const qt = start(
+    qtProgram,
+    [],
+    {
+      ...process.env,
+      KISS_WORKER_UI_URL: uiUrl.toString(),
+    },
+    projectRoot,
+  );
   const [code, signal] = await once(qt, "close");
   if (!stopping) {
     const reason = signal ? `signal ${signal}` : `code ${code}`;

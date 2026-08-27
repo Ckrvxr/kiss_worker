@@ -6,13 +6,13 @@
 
 ```sh
 brew install go-task
-npm install
+npm install --prefix web
 ```
 
 设置 Pi 可执行文件的绝对路径后，开发者只需运行：
 
 ```sh
-export KISS_WORKER_PI_PROGRAM=/absolute/path/to/pi
+export KISS_WORKER_PI_PROGRAM=/absolute/path/to/pi/pi
 task dev
 ```
 
@@ -26,10 +26,10 @@ task test   # 前端单元测试 + Qt CTest
 task build  # 前端构建 + Qt 构建
 ```
 
-`task test` 和 `task build` 会自动执行 Qt 的 CMake 配置。浏览器 E2E 仍可通过现有的 `npm run test:e2e` 单独运行，并需要本机已安装 `agent-browser`。完整 Task 定义见仓库根目录的 `Taskfile.yml`。
+`task test` 和 `task build` 会自动执行 Qt 的 CMake 配置。浏览器 E2E 仍可通过现有的 `npm --prefix web run test:e2e` 单独运行，并需要本机已安装 `agent-browser`。完整 Task 定义见仓库根目录的 `Taskfile.yml`。Web 源码、依赖和前端工具配置统一位于 `web/`。
 
 ```sh
-KISS_WORKER_PI_PROGRAM=/absolute/path/to/pi \
+KISS_WORKER_PI_PROGRAM=/absolute/path/to/pi/pi \
 KISS_WORKER_UI_URL=http://127.0.0.1:4173 \
 qt/build/kiss_worker_qt
 ```
@@ -42,7 +42,7 @@ qt/build/kiss_worker_qt
 KISS_WORKER_PI_PROVIDER=openrouter \
 KISS_WORKER_PI_MODEL=poolside/laguna-s-2.1:free \
 OPENROUTER_API_KEY=<your-openrouter-key> \
-KISS_WORKER_PI_PROGRAM=/absolute/path/to/pi \
+KISS_WORKER_PI_PROGRAM=/absolute/path/to/pi/pi \
 KISS_WORKER_UI_URL=http://127.0.0.1:4173 \
 qt/build/kiss_worker_qt
 ```
@@ -55,7 +55,7 @@ KISS_WORKER_PI_BASE_URL=http://127.0.0.1:8317/v1 \
 KISS_WORKER_PI_MODEL=gpt-5.6-luna \
 KISS_WORKER_PI_THINKING_LEVEL=minimal \
 KISS_WORKER_PI_API_KEY=<your-local-provider-key> \
-KISS_WORKER_PI_PROGRAM=/absolute/path/to/pi \
+KISS_WORKER_PI_PROGRAM=/absolute/path/to/pi/pi \
 KISS_WORKER_UI_URL=http://127.0.0.1:4173 \
 qt/build/kiss_worker_qt
 ```

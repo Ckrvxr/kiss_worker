@@ -14,7 +14,7 @@ tasks:
     cmds:
       - task: dev:check
       - task: qt:build
-      - node scripts/dev.mjs
+      - node web/scripts/dev.mjs
 
   dev:check:
     internal: true
@@ -38,6 +38,7 @@ tasks:
 
   web:build:
     internal: true
+    dir: web
     preconditions:
       - sh: command -v npm >/dev/null 2>&1
         msg: "npm is required to build the frontend."
@@ -46,6 +47,7 @@ tasks:
 
   web:test:
     internal: true
+    dir: web
     preconditions:
       - sh: command -v npm >/dev/null 2>&1
         msg: "npm is required to run frontend tests."

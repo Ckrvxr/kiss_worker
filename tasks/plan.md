@@ -1,5 +1,7 @@
 # Implementation Plan: Conversation UI
 
+> 当前仓库布局：前端源码、测试、依赖和 Web 工具配置统一位于 `web/`；Qt 宿主位于 `qt/`；Pi runtime 位于 `pi/`。
+
 ## Overview
 
 用真实任务和 Pi Session 把提交任务后的占位工作区替换为可交互的对话页，先完成消息流、AI 执行过程折叠状态和共享 composer，再做响应式与可访问性收尾。所有变化沿用现有 Home 视觉 token，不引入额外运行时依赖。
@@ -40,7 +42,7 @@
 
 ### Checkpoint: Complete
 
-- [x] 所有 success criteria 满足；npm test、build、lint、format:check 通过；完成浏览器视觉检查。
+- [x] 所有 success criteria 满足；`npm --prefix web test`、build、lint、format:check 通过；完成浏览器视觉检查。
 
 ## Risks and Mitigations
 

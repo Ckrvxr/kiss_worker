@@ -1,5 +1,7 @@
 # Conversation UI Tasks
 
+> 当前前端相关文件统一位于 `web/`；下方已完成任务保留实施时的历史路径记录。
+
 - [x] Task 1: 定义对话消息与演示执行状态，并补充状态单元测试。
   - Acceptance: 消息、步骤和执行状态有明确类型；执行中/完成规则有纯函数测试。
   - Verify: `npm test -- tests/conversation-state.test.ts`

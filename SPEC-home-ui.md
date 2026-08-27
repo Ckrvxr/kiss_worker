@@ -98,33 +98,36 @@
 以下命令是当前工程的约定：
 
 ```sh
-npm install
-npm run dev
-npm run build
-npm run lint
-npm run format:check
-npm test
-npm run test:e2e
+npm --prefix web install
+npm --prefix web run dev
+npm --prefix web run build
+npm --prefix web run lint
+npm --prefix web run format:check
+npm --prefix web test
+npm --prefix web run test:e2e
 cmake --build build --config Debug
 ```
 
 ## Project Structure
 
 ```text
-src/
-  ui/                  # Solid.js UI
-    app/               # 应用入口、路由和全局布局
-    components/        # 可复用的基础 UI 组件
-    features/
-      home/            # Home 页面、任务创建和 Home 状态
-      shell/           # 左侧栏、项目/任务列表和占位路由
-    styles/            # 设计 token、全局样式和动效
-  bridge/              # Web UI 与 Qt 宿主之间的类型化边界
+web/
+  src/
+    ui/                # Solid.js UI
+      app/             # 应用入口、路由和全局布局
+      components/      # 可复用的基础 UI 组件
+      features/
+        home/          # Home 页面、任务创建和 Home 状态
+        shell/         # 左侧栏、项目/任务列表和占位路由
+      styles/          # 设计 token、全局样式和动效
+    bridge/            # Web UI 与 Qt 宿主之间的类型化边界
+  tests/
+    unit/              # 状态和纯函数测试
+    components/        # Solid.js 组件测试
+    e2e/               # Home 核心流程测试
+  scripts/             # Web 开发和浏览器测试脚本
 qt/                    # QtDeclarative 宿主、窗口和原生 bridge
-tests/
-  unit/                # 状态和纯函数测试
-  components/          # Solid.js 组件测试
-  e2e/                  # Home 核心流程测试
+pi/                    # Pi coding agent runtime
 docs/                  # 后续设计决策和用户文档
 ```
 

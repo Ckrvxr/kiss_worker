@@ -166,21 +166,26 @@ Qt 还向宿主提供 `pickProjectDirectory(callback)`，由原生 `QFileDialog`
 ## Project Structure
 
 ```text
-src/
-  bridge/
-    agent-contract.ts       # Web UI/Qt 共用的类型契约
-    agent-bridge.ts         # QWebChannel 适配器
-  ui/features/conversation/
-    ConversationView.tsx    # 现有演示页替换为真实事件消费
-    conversation-state.ts   # UI 消息和执行状态
+web/
+  src/
+    bridge/
+      agent-contract.ts     # Web UI/Qt 共用的类型契约
+      agent-bridge.ts       # QWebChannel 适配器
+    ui/features/conversation/
+      ConversationView.tsx  # 现有演示页替换为真实事件消费
+      conversation-state.ts # UI 消息和执行状态
+  tests/                    # 契约、JSONL 映射、显式 fake bridge
+  scripts/                  # Web 开发和浏览器测试脚本
+  package.json              # Web 依赖和开发命令
+  vite.config.ts            # Web 开发/构建配置
+  vitest.config.ts          # Web 测试配置
+  tsconfig.json             # Web TypeScript 配置
 qt/
   src/
     PiProcess.*              # QProcess 生命周期和 JSONL 解析
     AgentBridge.*            # QWebChannel 对外接口
     main.cpp                 # QWebEngineView/QWebChannel 宿主入口
-tests/
-  bridge/                    # 契约、JSONL 映射、显式 fake bridge
-  qt/                        # QProcess/目录/生命周期集成测试
+pi/                          # Pi coding agent runtime
 ```
 
 现有 `FolderPicker` 必须在 Qt 实现中返回绝对路径；无 Qt host 时生产 UI 不启动，测试通过显式注入 fake bridge。
@@ -211,11 +216,11 @@ tests/
 ### Commands
 
 ```sh
-npm test
-npm run build
-npm run lint
-npm run format:check
-npm run test:e2e
+npm --prefix web test
+npm --prefix web run build
+npm --prefix web run lint
+npm --prefix web run format:check
+npm --prefix web run test:e2e
 cmake -S qt -B qt/build -DCMAKE_BUILD_TYPE=Debug
 cmake --build qt/build
 ctest --test-dir qt/build --output-on-failure
