@@ -22,6 +22,7 @@ function createLiveBridge(
   streamingText?: string,
   errorMessage?: string,
   tool?: { name: string; output: string; isError: boolean },
+  thinkingText?: string,
 ): AgentBridge {
   const listeners = new Set<(event: AgentEvent) => void>();
   const emit = (event: AgentEvent) => {
@@ -45,6 +46,13 @@ function createLiveBridge(
           sessionId,
           toolCallId: "tool-live",
           toolName: tool.name,
+        });
+      }
+      if (thinkingText) {
+        emit({
+          type: "thinking_delta",
+          sessionId,
+          delta: thinkingText,
         });
       }
       if (streamingText) {
@@ -132,6 +140,10 @@ describe("ConversationView with AgentBridge", () => {
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "停止执行" })).toBeTruthy(),
     );
+    expect(screen.getByRole("textbox", { name: "Task prompt" })).toHaveProperty(
+      "disabled",
+      true,
+    );
     await fireEvent.click(screen.getByRole("button", { name: "停止执行" }));
     expect(bridge.abort).toHaveBeenCalledWith({ sessionId: "session-live" });
   });
@@ -159,6 +171,26 @@ describe("ConversationView with AgentBridge", () => {
         screen.getByText("执行失败：模型请求失败", { exact: false }),
       ).toBeTruthy();
     });
+    expect(
+      screen.getByRole("status", { name: "运行状态：出现错误" }),
+    ).toBeTruthy();
+  });
+
+  it("shows a session startup error instead of waiting forever", async () => {
+    const bridge = createLiveBridge();
+    bridge.openProjectSession = vi.fn(async () => {
+      throw new Error("QWebChannel unavailable");
+    });
+    render(() => <ConversationView task={task} agentBridge={bridge} />);
+
+    await waitFor(() => {
+      expect(
+        screen.getByText("执行失败：QWebChannel unavailable", { exact: false }),
+      ).toBeTruthy();
+    });
+    expect(
+      screen.getByRole("status", { name: "运行状态：出现错误" }),
+    ).toBeTruthy();
   });
 
   it("shows live tool names and results in the execution process", async () => {
@@ -185,6 +217,28 @@ describe("ConversationView with AgentBridge", () => {
     );
     expect(screen.getByText("read")).toBeTruthy();
     expect(screen.getByText("文件内容")).toBeTruthy();
+  });
+
+  it("shows streamed thinking inside the execution process", async () => {
+    const bridge = createLiveBridge(
+      true,
+      { messages: [] },
+      undefined,
+      undefined,
+      undefined,
+      "先检查项目结构",
+    );
+    render(() => <ConversationView task={task} agentBridge={bridge} />);
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole("button", { name: "Expand execution process" }),
+      ).toBeTruthy();
+    });
+    await fireEvent.click(
+      screen.getByRole("button", { name: "Expand execution process" }),
+    );
+    expect(screen.getByText("先检查项目结构")).toBeTruthy();
   });
 
   it("restores persisted history and does not resend the first prompt", async () => {

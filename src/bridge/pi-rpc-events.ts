@@ -79,7 +79,10 @@ export function parsePiRpcLine(
         return ignored("unsupported_message_update");
       }
 
-      if (value.assistantMessageEvent.type !== "text_delta") {
+      if (
+        value.assistantMessageEvent.type !== "text_delta" &&
+        value.assistantMessageEvent.type !== "thinking_delta"
+      ) {
         return ignored("unsupported_message_update");
       }
 
@@ -90,7 +93,10 @@ export function parsePiRpcLine(
       return delta === null
         ? ignored("unsupported_message_update")
         : eventResult({
-            type: "text_delta",
+            type:
+              value.assistantMessageEvent.type === "thinking_delta"
+                ? "thinking_delta"
+                : "text_delta",
             sessionId: fallbackSessionId,
             delta,
           });

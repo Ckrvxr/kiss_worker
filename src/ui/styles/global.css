@@ -794,6 +794,10 @@ button:disabled {
   transform: translateY(-2px);
 }
 
+.task-composer[data-disabled="true"] {
+  opacity: 0.78;
+}
+
 .task-composer__topline,
 .task-composer__footer {
   display: flex;
@@ -967,6 +971,13 @@ button:disabled {
 
 .tool-trigger:active {
   transform: translateY(2px) rotate(-2deg);
+}
+
+.tool-trigger:disabled,
+.selected-capability__remove:disabled {
+  cursor: not-allowed;
+  opacity: 0.42;
+  pointer-events: none;
 }
 
 .tool-trigger__dot {
@@ -1182,6 +1193,11 @@ button:disabled {
   opacity: 1;
 }
 
+.task-composer__input:disabled {
+  color: var(--ink-soft);
+  cursor: wait;
+}
+
 .task-composer__footer {
   justify-content: flex-start;
   gap: 12px;
@@ -1380,6 +1396,17 @@ kbd {
     inset 0 1px 1px rgba(255, 255, 255, 0.42);
 }
 
+.conversation-status-light--error {
+  border-color: var(--coral);
+}
+
+.conversation-status-light--error .conversation-status-light__bulb--red {
+  opacity: 1;
+  box-shadow:
+    0 0 0 3px rgba(221, 119, 104, 0.18),
+    inset 0 1px 1px rgba(255, 255, 255, 0.42);
+}
+
 .conversation-view h1 {
   max-width: min(65vw, 680px);
   margin: 0;
@@ -1539,6 +1566,10 @@ kbd {
   animation: process-pulse 1200ms ease-in-out infinite;
 }
 
+.conversation-process-toggle--error .conversation-process-toggle__status {
+  background: var(--coral);
+}
+
 .conversation-process-toggle__summary {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1572,6 +1603,13 @@ kbd {
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.conversation-process__empty {
+  margin: 4px 3px 7px;
+  color: var(--ink-faint);
+  font-size: 11px;
+  font-weight: 700;
 }
 
 .conversation-process__step {

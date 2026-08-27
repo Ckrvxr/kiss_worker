@@ -1,4 +1,11 @@
-import { For, Show, createSignal, onCleanup, onMount } from "solid-js";
+import {
+  For,
+  Show,
+  createEffect,
+  createSignal,
+  onCleanup,
+  onMount,
+} from "solid-js";
 import {
   TaskComposer,
   type ComposerSubmission,
@@ -8,17 +15,19 @@ import {
   completeExecution,
   createConversationFromHistory,
   createLiveConversation,
+  failExecution,
   toggleExecutionProcess,
   type ConversationMessage,
 } from "./conversation-state";
 import type { TaskRecord } from "../home/task-state";
 import type { AgentBridge, AgentEvent } from "../../../bridge/agent-contract";
 
-type ConversationRunStatus = "running" | "completed";
+type ConversationRunStatus = "running" | "completed" | "error";
 
 const conversationStatusLabels: Record<ConversationRunStatus, string> = {
   running: "执行中",
   completed: "已完成",
+  error: "出现错误",
 };
 
 function ConversationStatusLight(props: { status: ConversationRunStatus }) {
@@ -54,11 +63,19 @@ export type ConversationViewProps = {
 
 export function ConversationView(props: ConversationViewProps) {
   const initialPrompt = () => props.task.prompt;
-  const [messages, setMessages] = createSignal<ConversationMessage[]>(
-    createLiveConversation(initialPrompt(), props.task.id),
+  const initialMessages = createLiveConversation(
+    initialPrompt(),
+    props.task.id,
   );
+  const initialAssistantId = initialMessages.find(
+    (message) => message.role === "assistant",
+  )?.id;
+  const [messages, setMessages] =
+    createSignal<ConversationMessage[]>(initialMessages);
   const [turn, setTurn] = createSignal(1);
   const [liveSessionId, setLiveSessionId] = createSignal<string>();
+  let activeAssistantId = initialAssistantId;
+  let messageList: HTMLElement | undefined;
 
   const updateMessage = (
     messageId: string,
@@ -86,6 +103,11 @@ export function ConversationView(props: ConversationViewProps) {
       .filter((message) => message.role === "assistant")
       .at(-1);
 
+  const activeAssistant = () =>
+    activeAssistantId
+      ? messages().find((message) => message.id === activeAssistantId)
+      : undefined;
+
   const handleLiveEvent = (event: AgentEvent) => {
     const currentSessionId = liveSessionId();
     if (
@@ -95,7 +117,7 @@ export function ConversationView(props: ConversationViewProps) {
     ) {
       return;
     }
-    const assistant = latestAssistant();
+    const assistant = activeAssistant();
     if (!assistant) return;
 
     if (event.type === "text_delta") {
@@ -103,6 +125,47 @@ export function ConversationView(props: ConversationViewProps) {
         ...message,
         content: message.content + event.delta,
       }));
+      return;
+    }
+
+    if (event.type === "thinking_delta") {
+      if (!event.delta) return;
+      updateMessage(assistant.id, (message) =>
+        message.execution
+          ? {
+              ...message,
+              execution: {
+                ...message.execution,
+                steps: (() => {
+                  const thinkingStepId = `thinking-${message.id}`;
+                  const existingStep = message.execution.steps.find(
+                    (step) => step.id === thinkingStepId,
+                  );
+                  if (existingStep) {
+                    return message.execution.steps.map((step) =>
+                      step.id === thinkingStepId
+                        ? { ...step, detail: step.detail + event.delta }
+                        : step,
+                    );
+                  }
+                  return [
+                    {
+                      id: thinkingStepId,
+                      kind: "thinking" as const,
+                      label: "Pi 思考",
+                      detail: event.delta,
+                    },
+                    ...message.execution.steps,
+                  ];
+                })(),
+                summary: `正在执行 · ${Math.max(
+                  message.execution.steps.length,
+                  1,
+                )} 个步骤`,
+              },
+            }
+          : message,
+      );
       return;
     }
 
@@ -174,9 +237,12 @@ export function ConversationView(props: ConversationViewProps) {
     if (event.type === "agent_end") {
       updateMessage(assistant.id, (message) =>
         message.execution
-          ? { ...message, execution: completeExecution(message.execution) }
+          ? message.execution.status === "running"
+            ? { ...message, execution: completeExecution(message.execution) }
+            : message
           : message,
       );
+      if (activeAssistantId === assistant.id) activeAssistantId = undefined;
       return;
     }
 
@@ -188,10 +254,11 @@ export function ConversationView(props: ConversationViewProps) {
               content: message.content
                 ? `${message.content}\n\n执行失败：${event.message}`
                 : `执行失败：${event.message}`,
-              execution: completeExecution(message.execution),
+              execution: failExecution(message.execution),
             }
           : message,
       );
+      if (activeAssistantId === assistant.id) activeAssistantId = undefined;
     }
   };
 
@@ -207,9 +274,10 @@ export function ConversationView(props: ConversationViewProps) {
 
   const sendFollowUp = ({ prompt }: ComposerSubmission) => {
     const sessionId = liveSessionId();
-    if (!sessionId) return;
+    if (!sessionId || conversationStatus() === "running") return;
 
     const assistantId = appendLiveConversation(prompt);
+    activeAssistantId = assistantId;
     void props.agentBridge
       .prompt({ sessionId, message: prompt })
       .catch((error: unknown) => {
@@ -217,9 +285,10 @@ export function ConversationView(props: ConversationViewProps) {
           ...message,
           content: `执行失败：${error instanceof Error ? error.message : String(error)}`,
           execution: message.execution
-            ? completeExecution(message.execution)
+            ? failExecution(message.execution)
             : message.execution,
         }));
+        if (activeAssistantId === assistantId) activeAssistantId = undefined;
       });
   };
 
@@ -252,9 +321,15 @@ export function ConversationView(props: ConversationViewProps) {
         setLiveSessionId(session.sessionId);
         if (session.history?.messages.length) {
           setMessages(createConversationFromHistory(session.history));
+          activeAssistantId = undefined;
           return;
         }
-        setMessages(createLiveConversation(initialPrompt(), props.task.id));
+        const liveConversation = createLiveConversation(
+          initialPrompt(),
+          props.task.id,
+        );
+        activeAssistantId = liveConversation[1].id;
+        setMessages(liveConversation);
         await props.agentBridge.prompt({
           sessionId: session.sessionId,
           message: initialPrompt(),
@@ -278,10 +353,20 @@ export function ConversationView(props: ConversationViewProps) {
     if (sessionId) void props.agentBridge.close({ sessionId });
   });
 
-  const conversationStatus = (): ConversationRunStatus =>
-    messages().some((message) => message.execution?.status === "running")
-      ? "running"
-      : "completed";
+  const conversationStatus = (): ConversationRunStatus => {
+    const execution = latestAssistant()?.execution;
+    if (execution?.status === "running") return "running";
+    if (execution?.status === "error") return "error";
+    return "completed";
+  };
+
+  createEffect(() => {
+    messages();
+    if (!messageList) return;
+    queueMicrotask(() => {
+      if (messageList) messageList.scrollTop = messageList.scrollHeight;
+    });
+  });
 
   return (
     <main class="conversation-view">
@@ -296,6 +381,9 @@ export function ConversationView(props: ConversationViewProps) {
         <section
           aria-label="Conversation"
           class="conversation-view__messages"
+          ref={(element) => {
+            messageList = element;
+          }}
           role="log"
         >
           <For each={messages()}>
@@ -319,6 +407,7 @@ export function ConversationView(props: ConversationViewProps) {
             </button>
           </Show>
           <TaskComposer
+            disabled={!liveSessionId() || conversationStatus() === "running"}
             formLabel="Send a follow-up message"
             initialFolder={props.task.folderPath}
             placeholder="继续告诉我下一步，我会接着处理"

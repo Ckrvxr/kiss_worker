@@ -39,6 +39,7 @@ export type AgentEvent =
   | { type: "session_ready"; sessionId: string }
   | { type: "agent_start"; sessionId: string }
   | { type: "text_delta"; sessionId: string; delta: string }
+  | { type: "thinking_delta"; sessionId: string; delta: string }
   | {
       type: "tool_start";
       sessionId: string;

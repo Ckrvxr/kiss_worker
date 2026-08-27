@@ -2,7 +2,7 @@ import type { AgentSessionHistory } from "../../../bridge/agent-contract";
 
 export type ConversationRole = "user" | "assistant";
 export type ExecutionStepKind = "thinking" | "execution" | "tool";
-export type ExecutionStatus = "running" | "completed";
+export type ExecutionStatus = "running" | "completed" | "error";
 
 export type ExecutionStep = {
   id: string;
@@ -26,9 +26,9 @@ export type ConversationMessage = {
 };
 
 function executionSummary(status: ExecutionStatus, stepCount: number): string {
-  return status === "running"
-    ? `正在执行 · ${stepCount} 个步骤`
-    : `已完成 · ${stepCount} 个步骤`;
+  if (status === "running") return `正在执行 · ${stepCount} 个步骤`;
+  if (status === "error") return `执行失败 · ${stepCount} 个步骤`;
+  return `已完成 · ${stepCount} 个步骤`;
 }
 
 export function createLiveConversation(
@@ -84,10 +84,13 @@ export function createConversationFromHistory(
       role: "assistant",
       content,
       execution: {
-        status: "completed",
+        status: message.status === "error" ? "error" : "completed",
         isExpanded: false,
         steps,
-        summary: executionSummary("completed", steps.length),
+        summary: executionSummary(
+          message.status === "error" ? "error" : "completed",
+          steps.length,
+        ),
       },
     };
   });
@@ -99,6 +102,15 @@ export function completeExecution(process: ExecutionProcess): ExecutionProcess {
     status: "completed",
     isExpanded: false,
     summary: executionSummary("completed", process.steps.length),
+  };
+}
+
+export function failExecution(process: ExecutionProcess): ExecutionProcess {
+  return {
+    ...process,
+    status: "error",
+    isExpanded: false,
+    summary: executionSummary("error", process.steps.length),
   };
 }
 

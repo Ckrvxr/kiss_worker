@@ -107,7 +107,7 @@ void PiProcessTest::writesOpenAiCompatibleModelConfigAndThinkingLevel() {
   options.model = "gpt-5.6-luna";
   options.apiKey = "test-local-key";
   options.baseUrl = "http://127.0.0.1:8317/v1";
-  options.thinkingLevel = "off";
+  options.thinkingLevel = "minimal";
 
   PiProcess process;
   QSignalSpy events(&process, &PiProcess::jsonObjectReceived);
@@ -124,13 +124,14 @@ void PiProcessTest::writesOpenAiCompatibleModelConfigAndThinkingLevel() {
   const QJsonObject provider =
       config.value("providers").toObject().value("openai-compatible").toObject();
   QCOMPARE(provider.value("baseUrl").toString(), options.baseUrl);
-  QCOMPARE(provider.value("api").toString(), QString("openai-completions"));
+  QCOMPARE(provider.value("api").toString(), QString("openai-responses"));
   QCOMPARE(provider.value("apiKey").toString(),
            QString("$KISS_WORKER_PI_API_KEY"));
   const QJsonObject model = provider.value("models").toArray().first().toObject();
   QCOMPARE(model.value("id").toString(), options.model);
-  QCOMPARE(model.value("thinkingLevelMap").toObject().value("off").toString(),
-           QString("none"));
+  QCOMPARE(model.value("api").toString(), QString("openai-responses"));
+  QCOMPARE(model.value("thinkingLevelMap").toObject().value("minimal").toString(),
+           QString("minimal"));
   QVERIFY(!configContents.contains(options.apiKey.toUtf8()));
 
   const QJsonObject session = waitForEvent(events, "session");

@@ -21,6 +21,7 @@ export function TaskComposer(props: TaskComposerProps) {
     <form
       aria-label={composer.formLabel()}
       class="task-composer"
+      data-disabled={props.disabled ? "true" : "false"}
       onSubmit={composer.submit}
     >
       <Show when={composer.showFolderPicker() && !props.picker}>
@@ -69,13 +70,14 @@ export function TaskComposer(props: TaskComposerProps) {
             onQueryChange={composer.setToolQuery}
             onRemoveCapability={composer.removeCapability}
             onToggleTools={composer.toggleTools}
+            disabled={props.disabled}
           />
         </div>
 
         <button
           aria-label={composer.submitLabel()}
           class="send-button"
-          disabled={!composer.canSubmit()}
+          disabled={props.disabled || !composer.canSubmit()}
           title={composer.submitLabel()}
           type="submit"
         >
@@ -96,6 +98,7 @@ export function TaskComposer(props: TaskComposerProps) {
         ref={composer.setPromptInput}
         rows="3"
         value={composer.prompt()}
+        disabled={props.disabled}
         onInput={composer.handlePromptInput}
       />
 

@@ -3,6 +3,7 @@ import {
   completeExecution,
   createConversationFromHistory,
   createLiveConversation,
+  failExecution,
   toggleExecutionProcess,
   type ExecutionProcess,
 } from "../src/ui/features/conversation/conversation-state";
@@ -122,7 +123,25 @@ describe("conversation state", () => {
     expect(message).toMatchObject({
       role: "assistant",
       content: "执行失败：模型请求失败",
-      execution: { status: "completed" },
+      execution: {
+        status: "error",
+        summary: "执行失败 · 0 个步骤",
+      },
+    });
+  });
+
+  it("marks a failed execution separately from a completed execution", () => {
+    const process: ExecutionProcess = {
+      status: "running",
+      isExpanded: true,
+      steps: [],
+      summary: "正在执行 · 0 个步骤",
+    };
+
+    expect(failExecution(process)).toMatchObject({
+      status: "error",
+      isExpanded: false,
+      summary: "执行失败 · 0 个步骤",
     });
   });
 });

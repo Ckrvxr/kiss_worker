@@ -15,6 +15,11 @@
 
 namespace {
 
+QString configuredOrDefault(const char *name, const QString &fallback) {
+  const QString configured = qEnvironmentVariable(name);
+  return configured.isEmpty() ? fallback : configured;
+}
+
 QString uiUrl() {
   const QString configured = qEnvironmentVariable("KISS_WORKER_UI_URL");
   return configured.isEmpty() ? QStringLiteral("http://127.0.0.1:4173")
@@ -61,14 +66,18 @@ int main(int argc, char *argv[]) {
   }
 
   PiLaunchOptions piLaunchOptions;
-  piLaunchOptions.provider =
-      qEnvironmentVariable("KISS_WORKER_PI_PROVIDER");
-  piLaunchOptions.model = qEnvironmentVariable("KISS_WORKER_PI_MODEL");
-  piLaunchOptions.baseUrl =
-      qEnvironmentVariable("KISS_WORKER_PI_BASE_URL");
-  piLaunchOptions.thinkingLevel =
-      qEnvironmentVariable("KISS_WORKER_PI_THINKING_LEVEL");
+  piLaunchOptions.provider = configuredOrDefault(
+      "KISS_WORKER_PI_PROVIDER", QStringLiteral("openai-compatible"));
+  piLaunchOptions.model = configuredOrDefault("KISS_WORKER_PI_MODEL",
+                                             QStringLiteral("gpt-5.6-luna"));
+  piLaunchOptions.baseUrl = configuredOrDefault(
+      "KISS_WORKER_PI_BASE_URL", QStringLiteral("http://127.0.0.1:8317/v1"));
+  piLaunchOptions.thinkingLevel = configuredOrDefault(
+      "KISS_WORKER_PI_THINKING_LEVEL", QStringLiteral("minimal"));
   piLaunchOptions.apiKey = qEnvironmentVariable("KISS_WORKER_PI_API_KEY");
+  if (piLaunchOptions.apiKey.isEmpty()) {
+    piLaunchOptions.apiKey = qEnvironmentVariable("OPENAI_API_KEY");
+  }
   if (piLaunchOptions.apiKey.isEmpty()) {
     piLaunchOptions.apiKey = qEnvironmentVariable("OPENROUTER_API_KEY");
   }

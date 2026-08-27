@@ -19,6 +19,7 @@ export type ComposerToolbarProps = {
   onChooseCapability: (capability: Capability) => void;
   onCloseTools: () => void;
   onQueryChange: (query: string) => void;
+  disabled?: boolean;
 };
 
 export function ComposerToolbar(props: ComposerToolbarProps) {
@@ -47,7 +48,7 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
               : "Open project folder"
           }
           class="folder-picker"
-          disabled={props.isPicking}
+          disabled={props.disabled || props.isPicking}
           title={props.folderPath ?? "Open project folder"}
           type="button"
           onClick={props.onChooseFolder}
@@ -74,6 +75,7 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
             <button
               aria-label={`Remove capability: ${capability.label}`}
               class="selected-capability__remove"
+              disabled={props.disabled}
               title={`Remove ${capability.label}`}
               type="button"
               onClick={() => props.onRemoveCapability(capability.id)}
@@ -93,6 +95,7 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
             props.isToolsOpen ? "Close composer tools" : "Open composer tools"
           }
           class="tool-trigger"
+          disabled={props.disabled}
           title="Add context or choose capability"
           type="button"
           onClick={props.onToggleTools}

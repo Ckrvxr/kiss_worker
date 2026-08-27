@@ -538,7 +538,8 @@ void AgentBridge::handlePiObject(const QJsonObject &object) {
         object.value(QStringLiteral("assistantMessageEvent")).toObject();
     const QString messageType =
         messageEvent.value(QStringLiteral("type")).toString();
-    if (messageType == QStringLiteral("text_delta")) {
+    if (messageType == QStringLiteral("text_delta") ||
+        messageType == QStringLiteral("thinking_delta")) {
       const QString delta =
           messageEvent.value(QStringLiteral("delta")).toString();
       if (!messageEvent.value(QStringLiteral("delta")).isString()) {
@@ -547,7 +548,10 @@ void AgentBridge::handlePiObject(const QJsonObject &object) {
         return;
       }
       QJsonObject event =
-          eventWithSession(QStringLiteral("text_delta"), activeSessionId_);
+          eventWithSession(messageType == QStringLiteral("thinking_delta")
+                               ? QStringLiteral("thinking_delta")
+                               : QStringLiteral("text_delta"),
+                           activeSessionId_);
       event.insert(QStringLiteral("delta"), delta);
       emit agentEvent(event);
     }

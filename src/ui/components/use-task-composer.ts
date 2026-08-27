@@ -18,6 +18,7 @@ export type TaskComposerProps = {
   placeholder?: string;
   submitLabel?: string;
   formLabel?: string;
+  disabled?: boolean;
 };
 
 type DirectoryHandle = {
@@ -58,7 +59,9 @@ export function useTaskComposer(props: TaskComposerProps) {
   const submitLabel = () => props.submitLabel ?? "Send task";
   const formLabel = () => props.formLabel ?? "Create new task";
   const canSubmit = () =>
-    Boolean(prompt().trim()) && (showFolderPicker() ? Boolean(folder()) : true);
+    !props.disabled &&
+    Boolean(prompt().trim()) &&
+    (showFolderPicker() ? Boolean(folder()) : true);
 
   const closeTools = () => {
     setIsToolsOpen(false);
@@ -83,6 +86,7 @@ export function useTaskComposer(props: TaskComposerProps) {
   });
 
   const openContextPicker = () => {
+    if (props.disabled) return;
     if (contextInput) {
       contextInput.value = "";
       contextInput.click();
@@ -96,6 +100,7 @@ export function useTaskComposer(props: TaskComposerProps) {
   };
 
   const chooseCapability = (capability: Capability) => {
+    if (props.disabled) return;
     setSelectedCapabilities((selected) =>
       selected.some(({ id }) => id === capability.id)
         ? selected
@@ -105,6 +110,7 @@ export function useTaskComposer(props: TaskComposerProps) {
   };
 
   const removeCapability = (capabilityId: string) => {
+    if (props.disabled) return;
     setSelectedCapabilities((selected) =>
       selected.filter(({ id }) => id !== capabilityId),
     );
@@ -139,6 +145,7 @@ export function useTaskComposer(props: TaskComposerProps) {
   });
 
   const chooseFolder = async () => {
+    if (props.disabled) return;
     setIsPicking(true);
     try {
       if (props.picker) {

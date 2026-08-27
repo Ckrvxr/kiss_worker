@@ -23,6 +23,7 @@ export function ConversationMessageCard(props: {
 }) {
   const execution = () => props.message.execution;
   const isRunning = () => execution()?.status === "running";
+  const isError = () => execution()?.status === "error";
   const processLabel = () =>
     execution()?.isExpanded
       ? "Collapse execution process"
@@ -56,7 +57,11 @@ export function ConversationMessageCard(props: {
                     aria-expanded={process().isExpanded}
                     aria-label={processLabel()}
                     class={`conversation-process-toggle ${
-                      isRunning() ? "conversation-process-toggle--running" : ""
+                      isRunning()
+                        ? "conversation-process-toggle--running"
+                        : isError()
+                          ? "conversation-process-toggle--error"
+                          : ""
                     }`}
                     type="button"
                     onClick={() => props.onToggleExecution(props.message.id)}
@@ -79,6 +84,13 @@ export function ConversationMessageCard(props: {
                       id={`execution-process-${props.message.id}`}
                       role="region"
                     >
+                      <Show when={process().steps.length === 0}>
+                        <p class="conversation-process__empty">
+                          {isRunning()
+                            ? "等待 Pi 返回执行信息…"
+                            : "本轮没有工具调用"}
+                        </p>
+                      </Show>
                       <ol class="conversation-process__steps">
                         <For each={process().steps}>
                           {(step) => (

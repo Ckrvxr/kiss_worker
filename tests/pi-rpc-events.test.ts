@@ -51,6 +51,28 @@ describe("Pi RPC event mapping", () => {
     });
   });
 
+  it("maps thinking deltas into a stable process event", () => {
+    expect(
+      parsePiRpcLine(
+        JSON.stringify({
+          type: "message_update",
+          assistantMessageEvent: {
+            type: "thinking_delta",
+            delta: "先检查项目结构",
+          },
+        }),
+        "session-1",
+      ),
+    ).toEqual({
+      kind: "event",
+      event: {
+        type: "thinking_delta",
+        sessionId: "session-1",
+        delta: "先检查项目结构",
+      },
+    });
+  });
+
   it("maps tool lifecycle events into stable UI events", () => {
     expect(
       parsePiRpcLine(

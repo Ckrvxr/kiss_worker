@@ -100,7 +100,7 @@ bool writeCustomModelConfig(const QString &agentDir,
   QJsonObject providers = root.value(QStringLiteral("providers")).toObject();
   QJsonObject provider = providers.value(options.provider).toObject();
   provider.insert(QStringLiteral("baseUrl"), options.baseUrl);
-  provider.insert(QStringLiteral("api"), QStringLiteral("openai-completions"));
+  provider.insert(QStringLiteral("api"), QStringLiteral("openai-responses"));
   provider.insert(QStringLiteral("apiKey"),
                  QStringLiteral("$KISS_WORKER_PI_API_KEY"));
 
@@ -115,13 +115,13 @@ bool writeCustomModelConfig(const QString &agentDir,
   }
   model.insert(QStringLiteral("id"), options.model);
   model.insert(QStringLiteral("name"), options.model);
-  model.insert(QStringLiteral("api"), QStringLiteral("openai-completions"));
+  model.insert(QStringLiteral("api"), QStringLiteral("openai-responses"));
   model.insert(QStringLiteral("reasoning"), true);
   model.insert(
       QStringLiteral("thinkingLevelMap"),
       QJsonObject{
-          {QStringLiteral("off"), QStringLiteral("none")},
-          {QStringLiteral("minimal"), QJsonValue(QJsonValue::Null)},
+          {QStringLiteral("off"), QJsonValue(QJsonValue::Null)},
+          {QStringLiteral("minimal"), QStringLiteral("minimal")},
           {QStringLiteral("low"), QStringLiteral("low")},
           {QStringLiteral("medium"), QStringLiteral("medium")},
           {QStringLiteral("high"), QStringLiteral("high")},

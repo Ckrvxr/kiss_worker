@@ -1,0 +1,75 @@
+version: "3"
+
+vars:
+  QT_BUILD_DIR: qt/build
+
+tasks:
+  default:
+    desc: Show available development commands
+    cmds:
+      - task --list
+
+  dev:
+    desc: Start the Vite server and Qt desktop host together
+    cmds:
+      - task: dev:check
+      - task: qt:build
+      - node scripts/dev.mjs
+
+  dev:check:
+    internal: true
+    preconditions:
+      - sh: command -v node >/dev/null 2>&1
+        msg: "Node.js is required to run the development server."
+      - sh: test -n "${KISS_WORKER_PI_PROGRAM:-}" && test -x "$KISS_WORKER_PI_PROGRAM"
+        msg: "KISS_WORKER_PI_PROGRAM must point to an executable absolute Pi path."
+
+  test:
+    desc: Run frontend unit and Qt tests
+    deps:
+      - web:test
+      - qt:test
+
+  build:
+    desc: Build the frontend and Qt desktop host
+    deps:
+      - web:build
+      - qt:build
+
+  web:build:
+    internal: true
+    preconditions:
+      - sh: command -v npm >/dev/null 2>&1
+        msg: "npm is required to build the frontend."
+    cmds:
+      - npm run build
+
+  web:test:
+    internal: true
+    preconditions:
+      - sh: command -v npm >/dev/null 2>&1
+        msg: "npm is required to run frontend tests."
+    cmds:
+      - npm test
+
+  qt:configure:
+    internal: true
+    preconditions:
+      - sh: command -v cmake >/dev/null 2>&1
+        msg: "CMake is required to configure the Qt host."
+    cmds:
+      - cmake -S qt -B "{{.QT_BUILD_DIR}}" -DCMAKE_BUILD_TYPE=Debug
+
+  qt:build:
+    internal: true
+    deps:
+      - qt:configure
+    cmds:
+      - cmake --build "{{.QT_BUILD_DIR}}"
+
+  qt:test:
+    internal: true
+    deps:
+      - qt:build
+    cmds:
+      - ctest --test-dir "{{.QT_BUILD_DIR}}" --output-on-failure
