@@ -57,8 +57,17 @@ try {
   runBrowser(["click", 'button[aria-label="Send task"]']);
   runBrowser(["wait", "300"]);
   const snapshot = runBrowser(["snapshot", "-i", "--compact"]);
+  const conversationUrl = runBrowser(["get", "url"]).trim();
 
-  for (const expected of ["Workspace preview", "验证本地目录和首条任务流程"]) {
+  if (!conversationUrl.startsWith(`${url}conversation/`)) {
+    throw new Error(`Expected conversation route, received ${conversationUrl}`);
+  }
+
+  for (const expected of [
+    "验证本地目录和首条任务流程",
+    "Collapse execution process",
+    "Send message",
+  ]) {
     if (!snapshot.includes(expected)) {
       throw new Error(
         `Expected ${JSON.stringify(expected)} in browser snapshot`,
@@ -66,8 +75,15 @@ try {
     }
   }
 
+  runBrowser(["click", 'button[aria-label="Back to Home"]']);
+  runBrowser(["wait", "200"]);
+  const homeUrl = runBrowser(["get", "url"]).trim();
+  if (homeUrl !== url) {
+    throw new Error(`Expected home route, received ${homeUrl}`);
+  }
+
   console.log(
-    "agent-browser e2e passed: choose folder → submit task → workspace preview",
+    "agent-browser e2e passed: choose folder → submit task → route → home",
   );
 } finally {
   try {

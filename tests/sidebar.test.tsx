@@ -23,6 +23,25 @@ describe("Sidebar", () => {
     expect(screen.queryByText("Ready to explore")).toBeNull();
   });
 
+  it("keeps chat controls outside the scrollable navigation content", () => {
+    render(() => <Sidebar />);
+
+    const sidebar = screen.getByRole("navigation", {
+      name: "Main navigation",
+    });
+    const fixedControls = sidebar.querySelector(".sidebar__fixed-controls");
+    const scrollContent = sidebar.querySelector(".sidebar__scroll-content");
+
+    expect(
+      fixedControls?.contains(screen.getByRole("button", { name: "New chat" })),
+    ).toBe(true);
+    expect(
+      fixedControls?.contains(screen.getByRole("button", { name: "Search" })),
+    ).toBe(true);
+    expect(scrollContent?.contains(screen.getByText("Navigate"))).toBe(true);
+    expect(scrollContent?.contains(screen.getByText("Recents"))).toBe(true);
+  });
+
   it("keeps icons fixed when task labels are long", () => {
     render(() => (
       <Sidebar
@@ -76,6 +95,20 @@ describe("Sidebar", () => {
     expect(onNewChat).toHaveBeenCalledOnce();
   });
 
+  it("calls the conversation action for a selected sidebar item", async () => {
+    const onConversationSelect = vi.fn();
+
+    render(() => <Sidebar onConversationSelect={onConversationSelect} />);
+
+    await fireEvent.click(
+      screen.getByRole("button", { name: "Polish the home experience" }),
+    );
+
+    expect(onConversationSelect).toHaveBeenCalledWith(
+      "Polish the home experience",
+    );
+  });
+
   it("filters conversation groups from the sidebar search", async () => {
     render(() => <Sidebar />);
 
@@ -91,6 +124,16 @@ describe("Sidebar", () => {
     expect(screen.queryByText("Fix API retry loop")).toBeNull();
     expect(screen.queryByText("Kiss Worker roadmap")).toBeNull();
     expect(screen.queryByText("Study sprint")).toBeNull();
+  });
+
+  it("focuses the search input when search opens", async () => {
+    render(() => <Sidebar />);
+
+    await fireEvent.click(screen.getByRole("button", { name: "Search" }));
+
+    expect(screen.getByRole("searchbox", { name: "Search" })).toBe(
+      document.activeElement,
+    );
   });
 
   it("nests project conversations and loads four more at a time", async () => {

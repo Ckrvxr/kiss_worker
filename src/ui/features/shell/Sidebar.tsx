@@ -134,6 +134,7 @@ function ProjectGroup(props: {
   visibleCount: number;
   onToggle: () => void;
   onLoadMore: () => void;
+  onConversationSelect?: (title: string) => void;
 }) {
   return (
     <Show
@@ -166,6 +167,7 @@ function ProjectGroup(props: {
                   class="sidebar-link sidebar-link--subtle sidebar-link--nested"
                   title={conversation}
                   type="button"
+                  onClick={() => props.onConversationSelect?.(conversation)}
                 >
                   <Icon name="message" size={17} />
                   <span class="sidebar-link__label">{conversation}</span>
@@ -189,9 +191,13 @@ function ProjectGroup(props: {
   );
 }
 
-export function Sidebar(
-  props: { recentTasks?: string[]; onNewChat?: () => void } = {},
-) {
+export type SidebarProps = {
+  recentTasks?: string[];
+  onNewChat?: () => void;
+  onConversationSelect?: (title: string) => void;
+};
+
+export function Sidebar(props: SidebarProps = {}) {
   const [collapsed, setCollapsed] = createSignal(false);
   const [sidebarWidth, setSidebarWidth] = createSignal(SIDEBAR_DEFAULT_WIDTH);
   const [isResizing, setIsResizing] = createSignal(false);
@@ -382,164 +388,172 @@ export function Sidebar(
       </header>
 
       <div class="sidebar__content">
-        <button
-          aria-label="New chat"
-          class="new-chat"
-          type="button"
-          onClick={props.onNewChat}
-        >
-          <Icon name="plus" size={19} />
-          <Show when={!collapsed()}>
-            <span>New chat</span>
-          </Show>
-        </button>
+        <div class="sidebar__fixed-controls">
+          <button
+            aria-label="New chat"
+            class="new-chat"
+            type="button"
+            onClick={props.onNewChat}
+          >
+            <Icon name="plus" size={19} />
+            <Show when={!collapsed()}>
+              <span>New chat</span>
+            </Show>
+          </button>
 
-        <Show when={!collapsed()}>
-          <Show
-            when={isSearchOpen()}
-            fallback={
-              <button
-                aria-label="Search"
-                class="sidebar-search"
-                title="Search"
-                type="button"
-                onClick={() => setIsSearchOpen(true)}
-              >
+          <Show when={!collapsed()}>
+            <Show
+              when={isSearchOpen()}
+              fallback={
+                <button
+                  aria-label="Search"
+                  class="sidebar-search"
+                  title="Search"
+                  type="button"
+                  onClick={() => setIsSearchOpen(true)}
+                >
+                  <Icon name="search" size={19} />
+                  <span>Search</span>
+                </button>
+              }
+            >
+              <div class="sidebar-search sidebar-search--input">
                 <Icon name="search" size={19} />
-                <span>Search</span>
-              </button>
+                <input
+                  ref={(element) => {
+                    queueMicrotask(() => {
+                      if (element.isConnected) element.focus();
+                    });
+                  }}
+                  aria-label="Search"
+                  class="sidebar-search__input"
+                  placeholder="Search"
+                  type="search"
+                  value={searchQuery()}
+                  onInput={(event) => setSearchQuery(event.currentTarget.value)}
+                  onKeyDown={handleSearchKeyDown}
+                />
+                <button
+                  aria-label="Close conversation search"
+                  class="sidebar-search__close"
+                  title="Close search"
+                  type="button"
+                  onClick={closeSearch}
+                >
+                  <Icon name="close" size={15} />
+                </button>
+              </div>
+            </Show>
+          </Show>
+        </div>
+
+        <div class="sidebar__scroll-content">
+          <SidebarSection
+            collapsed={collapsed()}
+            expanded={isSectionExpanded("Navigate")}
+            label="Navigate"
+            onToggle={() => toggleSection("Navigate")}
+          >
+            <For each={appNavigation}>
+              {(item) => <SidebarLink {...item} collapsed={collapsed()} />}
+            </For>
+          </SidebarSection>
+
+          <Show when={filteredPinnedItems().length > 0}>
+            <SidebarSection
+              collapsed={collapsed()}
+              expanded={isSectionExpanded("Pinned")}
+              label="Pinned"
+              onToggle={() => toggleSection("Pinned")}
+            >
+              <For each={filteredPinnedItems()}>
+                {(item) => (
+                  <button
+                    aria-label={item}
+                    class="sidebar-link sidebar-link--subtle"
+                    title={collapsed() ? item : undefined}
+                    type="button"
+                  >
+                    <Icon name="pin" size={18} />
+                    <Show when={!collapsed()}>
+                      <span class="sidebar-link__label">{item}</span>
+                    </Show>
+                  </button>
+                )}
+              </For>
+            </SidebarSection>
+          </Show>
+
+          <Show when={filteredProjectItems().length > 0}>
+            <SidebarSection
+              collapsed={collapsed()}
+              expanded={isSectionExpanded("Projects")}
+              label="Projects"
+              onToggle={() => toggleSection("Projects")}
+            >
+              <For each={filteredProjectItems()}>
+                {(item) => (
+                  <ProjectGroup
+                    collapsed={collapsed()}
+                    conversations={filteredProjectConversations(item)}
+                    expanded={isProjectExpanded(item.label)}
+                    project={item}
+                    visibleCount={visibleProjectCount(item.label)}
+                    onLoadMore={() => loadMoreProjectConversations(item.label)}
+                    onConversationSelect={props.onConversationSelect}
+                    onToggle={() => toggleProject(item.label)}
+                  />
+                )}
+              </For>
+            </SidebarSection>
+          </Show>
+
+          <Show when={visibleRecentItems().length > 0}>
+            <SidebarSection
+              collapsed={collapsed()}
+              expanded={isSectionExpanded("Recents")}
+              label="Recents"
+              onToggle={() => toggleSection("Recents")}
+            >
+              <For each={visibleRecentItems()}>
+                {(item) => (
+                  <button
+                    aria-label={item}
+                    class="sidebar-link sidebar-link--subtle"
+                    title={collapsed() ? item : undefined}
+                    type="button"
+                    onClick={() => props.onConversationSelect?.(item)}
+                  >
+                    <Icon name="clock" size={18} />
+                    <Show when={!collapsed()}>
+                      <span class="sidebar-link__label">{item}</span>
+                    </Show>
+                  </button>
+                )}
+              </For>
+              <Show when={filteredRecentItems().length > recentVisibleCount()}>
+                <button
+                  aria-label="Load more recent conversations"
+                  class="sidebar-load-more sidebar-load-more--recent"
+                  type="button"
+                  onClick={loadMoreRecentItems}
+                >
+                  Load more
+                </button>
+              </Show>
+            </SidebarSection>
+          </Show>
+
+          <Show
+            when={
+              isSearchOpen() && normalizedSearchQuery() && !hasSearchResults()
             }
           >
-            <div class="sidebar-search sidebar-search--input">
-              <Icon name="search" size={19} />
-              <input
-                ref={(element) => {
-                  element.focus();
-                }}
-                aria-label="Search"
-                class="sidebar-search__input"
-                placeholder="Search"
-                type="search"
-                value={searchQuery()}
-                onInput={(event) => setSearchQuery(event.currentTarget.value)}
-                onKeyDown={handleSearchKeyDown}
-              />
-              <button
-                aria-label="Close conversation search"
-                class="sidebar-search__close"
-                title="Close search"
-                type="button"
-                onClick={closeSearch}
-              >
-                <Icon name="close" size={15} />
-              </button>
-            </div>
+            <p class="sidebar-search__empty" role="status">
+              No matching conversations
+            </p>
           </Show>
-        </Show>
-
-        <SidebarSection
-          collapsed={collapsed()}
-          expanded={isSectionExpanded("Navigate")}
-          label="Navigate"
-          onToggle={() => toggleSection("Navigate")}
-        >
-          <For each={appNavigation}>
-            {(item) => <SidebarLink {...item} collapsed={collapsed()} />}
-          </For>
-        </SidebarSection>
-
-        <Show when={filteredPinnedItems().length > 0}>
-          <SidebarSection
-            collapsed={collapsed()}
-            expanded={isSectionExpanded("Pinned")}
-            label="Pinned"
-            onToggle={() => toggleSection("Pinned")}
-          >
-            <For each={filteredPinnedItems()}>
-              {(item) => (
-                <button
-                  aria-label={item}
-                  class="sidebar-link sidebar-link--subtle"
-                  title={collapsed() ? item : undefined}
-                  type="button"
-                >
-                  <Icon name="pin" size={18} />
-                  <Show when={!collapsed()}>
-                    <span class="sidebar-link__label">{item}</span>
-                  </Show>
-                </button>
-              )}
-            </For>
-          </SidebarSection>
-        </Show>
-
-        <Show when={filteredProjectItems().length > 0}>
-          <SidebarSection
-            collapsed={collapsed()}
-            expanded={isSectionExpanded("Projects")}
-            label="Projects"
-            onToggle={() => toggleSection("Projects")}
-          >
-            <For each={filteredProjectItems()}>
-              {(item) => (
-                <ProjectGroup
-                  collapsed={collapsed()}
-                  conversations={filteredProjectConversations(item)}
-                  expanded={isProjectExpanded(item.label)}
-                  project={item}
-                  visibleCount={visibleProjectCount(item.label)}
-                  onLoadMore={() => loadMoreProjectConversations(item.label)}
-                  onToggle={() => toggleProject(item.label)}
-                />
-              )}
-            </For>
-          </SidebarSection>
-        </Show>
-
-        <Show when={visibleRecentItems().length > 0}>
-          <SidebarSection
-            collapsed={collapsed()}
-            expanded={isSectionExpanded("Recents")}
-            label="Recents"
-            onToggle={() => toggleSection("Recents")}
-          >
-            <For each={visibleRecentItems()}>
-              {(item) => (
-                <button
-                  aria-label={item}
-                  class="sidebar-link sidebar-link--subtle"
-                  title={collapsed() ? item : undefined}
-                  type="button"
-                >
-                  <Icon name="clock" size={18} />
-                  <Show when={!collapsed()}>
-                    <span class="sidebar-link__label">{item}</span>
-                  </Show>
-                </button>
-              )}
-            </For>
-            <Show when={filteredRecentItems().length > recentVisibleCount()}>
-              <button
-                aria-label="Load more recent conversations"
-                class="sidebar-load-more sidebar-load-more--recent"
-                type="button"
-                onClick={loadMoreRecentItems}
-              >
-                Load more
-              </button>
-            </Show>
-          </SidebarSection>
-        </Show>
-
-        <Show
-          when={
-            isSearchOpen() && normalizedSearchQuery() && !hasSearchResults()
-          }
-        >
-          <p class="sidebar-search__empty" role="status">
-            No matching conversations
-          </p>
-        </Show>
+        </div>
       </div>
 
       <Show when={!collapsed()}>

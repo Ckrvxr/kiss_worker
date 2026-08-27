@@ -1,0 +1,239 @@
+import { createSignal, onCleanup, onMount } from "solid-js";
+import type { Capability } from "./ComposerTools";
+
+export type FolderPicker = {
+  pick: () => Promise<string | null>;
+};
+
+export type ComposerSubmission = {
+  folderPath: string | null;
+  prompt: string;
+};
+
+export type TaskComposerProps = {
+  picker?: FolderPicker;
+  initialFolder?: string | null;
+  showFolderPicker?: boolean;
+  onSubmit: (submission: ComposerSubmission) => void;
+  placeholder?: string;
+  submitLabel?: string;
+  formLabel?: string;
+};
+
+type DirectoryHandle = {
+  name: string;
+};
+
+type DirectoryPickerWindow = Window & {
+  showDirectoryPicker?: () => Promise<DirectoryHandle>;
+};
+
+const PROMPT_MIN_HEIGHT = 74;
+const PROMPT_MAX_VIEWPORT_RATIO = 0.5;
+
+export function folderName(path: string | null): string {
+  if (!path) return "Open project folder";
+  return path.split(/[\\/]/).filter(Boolean).at(-1) ?? path;
+}
+
+export function useTaskComposer(props: TaskComposerProps) {
+  const [folder, setFolder] = createSignal<string | null>(
+    props.initialFolder ?? null,
+  );
+  const [prompt, setPrompt] = createSignal("");
+  const [isPicking, setIsPicking] = createSignal(false);
+  const [isToolsOpen, setIsToolsOpen] = createSignal(false);
+  const [toolQuery, setToolQuery] = createSignal("");
+  const [selectedCapabilities, setSelectedCapabilities] = createSignal<
+    Capability[]
+  >([]);
+  const [contextFiles, setContextFiles] = createSignal<string[]>([]);
+  let folderInput: HTMLInputElement | undefined;
+  let contextInput: HTMLInputElement | undefined;
+  let promptInput: HTMLTextAreaElement | undefined;
+  let promptDefaultHeight = 0;
+  let toolMenu: HTMLDivElement | undefined;
+
+  const showFolderPicker = () => props.showFolderPicker ?? true;
+  const submitLabel = () => props.submitLabel ?? "Send task";
+  const formLabel = () => props.formLabel ?? "Create new task";
+  const canSubmit = () =>
+    Boolean(prompt().trim()) && (showFolderPicker() ? Boolean(folder()) : true);
+
+  const closeTools = () => {
+    setIsToolsOpen(false);
+    setToolQuery("");
+  };
+
+  const handleDocumentClick = (event: MouseEvent) => {
+    if (!isToolsOpen()) return;
+
+    const target = event.target;
+    if (target instanceof Node && toolMenu?.contains(target)) return;
+
+    closeTools();
+  };
+
+  onMount(() => {
+    document.addEventListener("click", handleDocumentClick);
+  });
+
+  onCleanup(() => {
+    document.removeEventListener("click", handleDocumentClick);
+  });
+
+  const openContextPicker = () => {
+    if (contextInput) {
+      contextInput.value = "";
+      contextInput.click();
+    }
+  };
+
+  const handleContextInput = (event: Event) => {
+    const input = event.currentTarget as HTMLInputElement;
+    setContextFiles(Array.from(input.files ?? []).map((file) => file.name));
+    closeTools();
+  };
+
+  const chooseCapability = (capability: Capability) => {
+    setSelectedCapabilities((selected) =>
+      selected.some(({ id }) => id === capability.id)
+        ? selected
+        : [...selected, capability],
+    );
+    closeTools();
+  };
+
+  const removeCapability = (capabilityId: string) => {
+    setSelectedCapabilities((selected) =>
+      selected.filter(({ id }) => id !== capabilityId),
+    );
+  };
+
+  const resizePrompt = () => {
+    if (!promptInput) return;
+
+    if (!promptDefaultHeight) {
+      promptDefaultHeight =
+        promptInput.getBoundingClientRect().height || PROMPT_MIN_HEIGHT;
+    }
+
+    promptInput.style.height = "auto";
+    const maxHeight = window.innerHeight * PROMPT_MAX_VIEWPORT_RATIO;
+    const contentHeight = promptInput.scrollHeight;
+    const nextHeight = Math.min(
+      maxHeight,
+      Math.max(promptDefaultHeight, contentHeight),
+    );
+
+    promptInput.style.height = `${nextHeight}px`;
+    promptInput.style.overflowY = contentHeight > maxHeight ? "auto" : "hidden";
+  };
+
+  onMount(() => {
+    window.addEventListener("resize", resizePrompt);
+  });
+
+  onCleanup(() => {
+    window.removeEventListener("resize", resizePrompt);
+  });
+
+  const chooseFolder = async () => {
+    setIsPicking(true);
+    try {
+      if (props.picker) {
+        setFolder(await props.picker.pick());
+        return;
+      }
+
+      const directoryPicker = (window as DirectoryPickerWindow)
+        .showDirectoryPicker;
+      if (directoryPicker) {
+        const directory = await directoryPicker();
+        setFolder(directory.name);
+        return;
+      }
+
+      if (folderInput) {
+        folderInput.value = "";
+        folderInput.click();
+      }
+    } catch (error) {
+      if (!(error instanceof DOMException && error.name === "AbortError")) {
+        console.error("Unable to open project folder", error);
+      }
+    } finally {
+      setIsPicking(false);
+    }
+  };
+
+  const handleFolderInput = (event: Event) => {
+    const input = event.currentTarget as HTMLInputElement;
+    const firstFile = input.files?.[0];
+    const relativePath = firstFile?.webkitRelativePath;
+    const selectedFolder =
+      relativePath?.split(/[\\/]/).filter(Boolean)[0] ?? firstFile?.name;
+    setFolder(selectedFolder ?? null);
+  };
+
+  const handlePromptInput = (
+    event: InputEvent & { currentTarget: HTMLTextAreaElement },
+  ) => {
+    setPrompt(event.currentTarget.value);
+    resizePrompt();
+  };
+
+  const submit = (event: SubmitEvent) => {
+    event.preventDefault();
+    if (!canSubmit()) return;
+
+    props.onSubmit({
+      folderPath: folder(),
+      prompt: prompt(),
+    });
+    setPrompt("");
+    if (promptInput) {
+      promptInput.value = "";
+      resizePrompt();
+    }
+  };
+
+  return {
+    canSubmit,
+    chooseCapability,
+    chooseFolder,
+    closeTools,
+    contextFiles,
+    formLabel,
+    folder,
+    folderName,
+    handleContextInput,
+    handleFolderInput,
+    handlePromptInput,
+    isPicking,
+    isToolsOpen,
+    openContextPicker,
+    prompt,
+    removeCapability,
+    selectedCapabilities,
+    setContextInput: (element: HTMLInputElement) => {
+      contextInput = element;
+    },
+    setFolderInput: (element: HTMLInputElement) => {
+      folderInput = element;
+      element.setAttribute("webkitdirectory", "");
+    },
+    setPromptInput: (element: HTMLTextAreaElement) => {
+      promptInput = element;
+    },
+    setToolMenu: (element: HTMLDivElement) => {
+      toolMenu = element;
+    },
+    setToolQuery: (query: string) => setToolQuery(query),
+    showFolderPicker,
+    submit,
+    submitLabel,
+    toggleTools: () => setIsToolsOpen((open) => !open),
+    toolQuery,
+  };
+}
