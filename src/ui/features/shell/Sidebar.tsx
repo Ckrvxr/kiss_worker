@@ -7,6 +7,7 @@ import {
   type JSX,
 } from "solid-js";
 import { Icon, type IconName } from "../../components/Icon";
+import type { TaskRecord } from "../home/task-state";
 
 type SidebarItem = {
   label: string;
@@ -14,52 +15,14 @@ type SidebarItem = {
 };
 
 type ProjectItem = SidebarItem & {
-  conversations: string[];
+  folderPath: string;
+  conversations: TaskRecord[];
 };
 
 const appNavigation: SidebarItem[] = [
   { label: "Scheduled", icon: "calendar" },
   { label: "Plugins", icon: "puzzle" },
   { label: "Settings", icon: "settings" },
-];
-
-const pinnedItems = ["Kiss Worker roadmap"];
-const projectItems: ProjectItem[] = [
-  {
-    label: "Kiss Worker",
-    icon: "code",
-    conversations: [
-      "Polish the Home workspace",
-      "Review the local-first architecture",
-      "Add project folder flow",
-      "Design a friendly local-first workspace for everyday agent work",
-      "Connect local providers safely",
-      "Prepare the first public release",
-      "Write the project README",
-    ],
-  },
-  {
-    label: "Study sprint",
-    icon: "graduation",
-    conversations: [
-      "Plan the next study sprint",
-      "Organize this week's notes",
-      "Summarize the paper collection",
-      "Build a spaced repetition routine",
-      "Prepare a focused reading list",
-      "Review the learning goals",
-    ],
-  },
-];
-const recentItems = [
-  "Polish the home experience",
-  "Sketch a research plan",
-  "Fix API retry loop",
-  "Review the onboarding flow",
-  "Plan the next release",
-  "Compare provider settings",
-  "Write a project README",
-  "Clean up the workspace notes",
 ];
 
 const SIDEBAR_PAGE_SIZE = 4;
@@ -71,6 +34,34 @@ const SIDEBAR_RESIZE_STEP = 16;
 
 function clampSidebarWidth(width: number): number {
   return Math.min(SIDEBAR_MAX_WIDTH, Math.max(SIDEBAR_MIN_WIDTH, width));
+}
+
+function projectLabel(folderPath: string): string {
+  const name = folderPath.split(/[\\/]/).filter(Boolean).at(-1) ?? folderPath;
+  return name
+    .replace(/[-_]+/g, " ")
+    .replace(/\b[a-z]/g, (letter) => letter.toUpperCase());
+}
+
+function groupProjects(tasks: TaskRecord[]): ProjectItem[] {
+  const groups = new Map<string, ProjectItem>();
+
+  for (const task of tasks) {
+    const project = groups.get(task.folderPath);
+    if (project) {
+      project.conversations.push(task);
+      continue;
+    }
+
+    groups.set(task.folderPath, {
+      label: projectLabel(task.folderPath),
+      icon: "code",
+      folderPath: task.folderPath,
+      conversations: [task],
+    });
+  }
+
+  return [...groups.values()];
 }
 
 function SidebarLink(
@@ -130,11 +121,11 @@ function ProjectGroup(props: {
   project: ProjectItem;
   collapsed: boolean;
   expanded: boolean;
-  conversations: string[];
+  conversations: TaskRecord[];
   visibleCount: number;
   onToggle: () => void;
   onLoadMore: () => void;
-  onConversationSelect?: (title: string) => void;
+  onConversationSelect?: (task: TaskRecord) => void;
 }) {
   return (
     <Show
@@ -163,14 +154,14 @@ function ProjectGroup(props: {
             <For each={props.conversations.slice(0, props.visibleCount)}>
               {(conversation) => (
                 <button
-                  aria-label={conversation}
+                  aria-label={conversation.title}
                   class="sidebar-link sidebar-link--subtle sidebar-link--nested"
-                  title={conversation}
+                  title={conversation.title}
                   type="button"
                   onClick={() => props.onConversationSelect?.(conversation)}
                 >
                   <Icon name="message" size={17} />
-                  <span class="sidebar-link__label">{conversation}</span>
+                  <span class="sidebar-link__label">{conversation.title}</span>
                 </button>
               )}
             </For>
@@ -192,9 +183,9 @@ function ProjectGroup(props: {
 }
 
 export type SidebarProps = {
-  recentTasks?: string[];
+  tasks?: TaskRecord[];
   onNewChat?: () => void;
-  onConversationSelect?: (title: string) => void;
+  onConversationSelect?: (task: TaskRecord) => void;
 };
 
 export function Sidebar(props: SidebarProps = {}) {
@@ -217,46 +208,41 @@ export function Sidebar(props: SidebarProps = {}) {
   let resizePointerId: number | null = null;
   let resizeHandle: HTMLElement | null = null;
   let sidebarElement: HTMLElement | null = null;
-  const recents = () => {
-    const dynamicTasks = props.recentTasks ?? [];
-    return [
-      ...dynamicTasks,
-      ...recentItems.filter((item) => !dynamicTasks.includes(item)),
-    ];
-  };
+  const tasks = () => props.tasks ?? [];
+  const projectItems = () => groupProjects(tasks());
+  const recents = () => tasks();
 
   const normalizedSearchQuery = () => searchQuery().trim().toLowerCase();
   const matchesSearch = (label: string) => {
     const query = normalizedSearchQuery();
     return !query || label.toLowerCase().includes(query);
   };
-  const filteredPinnedItems = () => pinnedItems.filter(matchesSearch);
   const filteredProjectItems = () =>
-    projectItems.filter(
+    projectItems().filter(
       (item) =>
-        matchesSearch(item.label) || item.conversations.some(matchesSearch),
+        matchesSearch(item.label) ||
+        item.conversations.some((task) => matchesSearch(task.title)),
     );
-  const filteredRecentItems = () => recents().filter(matchesSearch);
+  const filteredRecentItems = () =>
+    recents().filter((task) => matchesSearch(task.title));
   const filteredProjectConversations = (item: ProjectItem) => {
     const query = normalizedSearchQuery();
     if (!query || item.label.toLowerCase().includes(query)) {
       return item.conversations;
     }
 
-    return item.conversations.filter(matchesSearch);
+    return item.conversations.filter((task) => matchesSearch(task.title));
   };
   const visibleRecentItems = () =>
     filteredRecentItems().slice(0, recentVisibleCount());
-  const visibleProjectCount = (label: string) =>
-    projectVisibleCounts()[label] ?? SIDEBAR_PAGE_SIZE;
+  const visibleProjectCount = (folderPath: string) =>
+    projectVisibleCounts()[folderPath] ?? SIDEBAR_PAGE_SIZE;
   const isProjectExpanded = (label: string) =>
     expandedProjects()[label] ?? true;
   const isSectionExpanded = (label: string) =>
     expandedSections()[label] ?? true;
   const hasSearchResults = () =>
-    filteredPinnedItems().length > 0 ||
-    filteredProjectItems().length > 0 ||
-    filteredRecentItems().length > 0;
+    filteredProjectItems().length > 0 || filteredRecentItems().length > 0;
 
   const closeSearch = () => {
     setIsSearchOpen(false);
@@ -281,10 +267,10 @@ export function Sidebar(props: SidebarProps = {}) {
     }));
   };
 
-  const loadMoreProjectConversations = (label: string) => {
+  const loadMoreProjectConversations = (folderPath: string) => {
     setProjectVisibleCounts((counts) => ({
       ...counts,
-      [label]: visibleProjectCount(label) + SIDEBAR_PAGE_SIZE,
+      [folderPath]: visibleProjectCount(folderPath) + SIDEBAR_PAGE_SIZE,
     }));
   };
 
@@ -459,31 +445,6 @@ export function Sidebar(props: SidebarProps = {}) {
             </For>
           </SidebarSection>
 
-          <Show when={filteredPinnedItems().length > 0}>
-            <SidebarSection
-              collapsed={collapsed()}
-              expanded={isSectionExpanded("Pinned")}
-              label="Pinned"
-              onToggle={() => toggleSection("Pinned")}
-            >
-              <For each={filteredPinnedItems()}>
-                {(item) => (
-                  <button
-                    aria-label={item}
-                    class="sidebar-link sidebar-link--subtle"
-                    title={collapsed() ? item : undefined}
-                    type="button"
-                  >
-                    <Icon name="pin" size={18} />
-                    <Show when={!collapsed()}>
-                      <span class="sidebar-link__label">{item}</span>
-                    </Show>
-                  </button>
-                )}
-              </For>
-            </SidebarSection>
-          </Show>
-
           <Show when={filteredProjectItems().length > 0}>
             <SidebarSection
               collapsed={collapsed()}
@@ -498,8 +459,10 @@ export function Sidebar(props: SidebarProps = {}) {
                     conversations={filteredProjectConversations(item)}
                     expanded={isProjectExpanded(item.label)}
                     project={item}
-                    visibleCount={visibleProjectCount(item.label)}
-                    onLoadMore={() => loadMoreProjectConversations(item.label)}
+                    visibleCount={visibleProjectCount(item.folderPath)}
+                    onLoadMore={() =>
+                      loadMoreProjectConversations(item.folderPath)
+                    }
                     onConversationSelect={props.onConversationSelect}
                     onToggle={() => toggleProject(item.label)}
                   />
@@ -518,15 +481,15 @@ export function Sidebar(props: SidebarProps = {}) {
               <For each={visibleRecentItems()}>
                 {(item) => (
                   <button
-                    aria-label={item}
+                    aria-label={item.title}
                     class="sidebar-link sidebar-link--subtle"
-                    title={collapsed() ? item : undefined}
+                    title={collapsed() ? item.title : undefined}
                     type="button"
                     onClick={() => props.onConversationSelect?.(item)}
                   >
                     <Icon name="clock" size={18} />
                     <Show when={!collapsed()}>
-                      <span class="sidebar-link__label">{item}</span>
+                      <span class="sidebar-link__label">{item.title}</span>
                     </Show>
                   </button>
                 )}

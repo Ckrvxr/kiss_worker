@@ -7,6 +7,8 @@ import { App } from "../src/ui/app/App";
 function createBridge(): AgentBridge {
   const listeners = new Set<(event: AgentEvent) => void>();
   return {
+    listTasks: vi.fn(async () => []),
+    saveTask: vi.fn(async () => undefined),
     openProjectSession: vi.fn(async ({ projectPath }) => ({
       sessionId: "session-app",
       projectPath,
@@ -61,5 +63,34 @@ describe("App with AgentBridge", () => {
       sessionId: "session-app",
       message: "Connect this project",
     });
+    expect(bridge.saveTask).toHaveBeenCalledWith({
+      id: expect.any(String),
+      title: "Connect this project",
+      prompt: "Connect this project",
+      folderPath: "/Users/me/kiss-worker",
+      status: "recent",
+    });
+  });
+
+  it("loads persisted tasks into the real sidebar", async () => {
+    const bridge = createBridge();
+    vi.mocked(bridge.listTasks).mockResolvedValue([
+      {
+        id: "persisted-task",
+        title: "恢复的真实任务",
+        prompt: "继续恢复",
+        folderPath: "/Users/me/kiss-worker",
+        status: "recent",
+      },
+    ]);
+
+    render(() => <App agentBridge={bridge} />);
+
+    await waitFor(() =>
+      expect(
+        screen.getAllByRole("button", { name: "恢复的真实任务" }).length,
+      ).toBeGreaterThan(0),
+    );
+    expect(bridge.listTasks).toHaveBeenCalledOnce();
   });
 });

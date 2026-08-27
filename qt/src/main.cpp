@@ -3,7 +3,6 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
-#include <QStandardPaths>
 #include <QUrl>
 #include <QWebChannel>
 #include <QWebEnginePage>
@@ -12,14 +11,9 @@
 #include <QWebEngineView>
 
 #include "AgentBridge.h"
+#include "StoragePaths.h"
 
 namespace {
-
-QString applicationDataRoot() {
-  const QString configured = qEnvironmentVariable("KISS_WORKER_DATA_DIR");
-  if (!configured.isEmpty()) return configured;
-  return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
-}
 
 QString uiUrl() {
   const QString configured = qEnvironmentVariable("KISS_WORKER_UI_URL");
@@ -54,11 +48,15 @@ int main(int argc, char *argv[]) {
     return 2;
   }
 
-  const QString dataRoot = applicationDataRoot();
-  const QFileInfo dataRootInfo(dataRoot);
-  if (dataRoot.isEmpty() || !dataRootInfo.isAbsolute() ||
+  const QString homePath = QDir::homePath();
+  const QString configurationRoot =
+      KissWorkerStorage::configurationRoot(homePath);
+  const QString dataRoot = KissWorkerStorage::dataRoot(homePath);
+  if (configurationRoot.isEmpty() || dataRoot.isEmpty() ||
+      !QFileInfo(configurationRoot).isAbsolute() ||
+      !QFileInfo(dataRoot).isAbsolute() || !QDir().mkpath(configurationRoot) ||
       !QDir().mkpath(dataRoot)) {
-    qCritical("Kiss Worker application data root is unavailable");
+    qCritical("Kiss Worker private storage roots are unavailable");
     return 3;
   }
 
@@ -81,7 +79,8 @@ int main(int argc, char *argv[]) {
     return 4;
   }
 
-  AgentBridge agentBridge(piProgram, dataRoot, piLaunchOptions, &view);
+  AgentBridge agentBridge(piProgram, configurationRoot, dataRoot,
+                          piLaunchOptions, &view);
   QWebChannel channel(&view);
   channel.registerObject(QStringLiteral("agentBridge"), &agentBridge);
   view.page()->setWebChannel(&channel);

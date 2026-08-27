@@ -1,10 +1,6 @@
-export type TaskRecord = {
-  id: string;
-  title: string;
-  prompt?: string;
-  folderPath: string;
-  status: "recent";
-};
+import type { AgentTask } from "../../../bridge/agent-contract";
+
+export type TaskRecord = AgentTask;
 
 export function canSubmitTask(
   folderPath: string | null,

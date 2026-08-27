@@ -1,11 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import type {
+  AgentTask,
   AgentEvent,
   AgentSessionHistory,
 } from "../src/bridge/agent-contract";
 import {
-  createMockAgentBridge,
   createQWebChannelAgentBridge,
+  createRuntimeAgentBridge,
   type QWebChannelNativeBridge,
   type QWebChannelSignal,
 } from "../src/bridge/agent-bridge";
@@ -48,6 +49,18 @@ function createNativeBridge(): TestNativeBridge {
     agentEvent: new FakeSignal(),
     agentError: new FakeSignal(),
     sessionClosed: new FakeSignal(),
+    listTasks: vi.fn((callback: (response: unknown) => void) =>
+      callback({ ok: true, tasks: [] }),
+    ),
+    saveTask: vi.fn(
+      (
+        _id: string,
+        _title: string,
+        _prompt: string,
+        _folderPath: string,
+        callback: (accepted: boolean) => void,
+      ) => callback(true),
+    ),
     openProjectSession: vi.fn((projectPath: string) => {
       queueMicrotask(() =>
         native.sessionReady.emit("kiss-session", projectPath),
@@ -140,6 +153,75 @@ describe("QWebChannel AgentBridge adapter", () => {
     });
   });
 
+  it("loads and saves persisted tasks through the native bridge", async () => {
+    const native = {
+      ...createNativeBridge(),
+      listTasks: vi.fn((callback: (response: unknown) => void) =>
+        callback({
+          ok: true,
+          tasks: [
+            {
+              id: "task-1",
+              title: "持久化任务",
+              prompt: "继续处理",
+              folderPath: "/tmp/project",
+              status: "recent" as const,
+            },
+          ],
+        }),
+      ),
+      saveTask: vi.fn(
+        (
+          _id: string,
+          _title: string,
+          _prompt: string,
+          _folderPath: string,
+          callback: (accepted: boolean) => void,
+        ) => callback(true),
+      ),
+    };
+    const bridge = await createQWebChannelAgentBridge({ native });
+
+    await expect(bridge.listTasks()).resolves.toEqual([
+      {
+        id: "task-1",
+        title: "持久化任务",
+        prompt: "继续处理",
+        folderPath: "/tmp/project",
+        status: "recent",
+      },
+    ]);
+    const task: AgentTask = {
+      id: "task-2",
+      title: "新任务",
+      prompt: "保存我",
+      folderPath: "/tmp/project",
+      status: "recent",
+    };
+    await bridge.saveTask(task);
+    expect(native.saveTask).toHaveBeenCalledWith(
+      task.id,
+      task.title,
+      task.prompt,
+      task.folderPath,
+      expect.any(Function),
+    );
+  });
+
+  it("rejects malformed persisted task data", async () => {
+    const native = {
+      ...createNativeBridge(),
+      listTasks: vi.fn((callback: (response: unknown) => void) =>
+        callback({ ok: true, tasks: [{ id: "missing-required-fields" }] }),
+      ),
+    };
+    const bridge = await createQWebChannelAgentBridge({ native });
+
+    await expect(bridge.listTasks()).rejects.toThrow(
+      "Invalid persisted task data",
+    );
+  });
+
   it("converts native errors into agent_error events and rejects calls", async () => {
     const native = createNativeBridge();
     const bridge = await createQWebChannelAgentBridge({ native });
@@ -189,50 +271,10 @@ describe("QWebChannel AgentBridge adapter", () => {
       bridge.openProjectSession({ projectPath: "/tmp/project" }),
     ).resolves.toMatchObject({ sessionId: "kiss-session" });
   });
-});
 
-describe("mock AgentBridge", () => {
-  it("is usable when the UI runs outside the Qt host", async () => {
-    const bridge = createMockAgentBridge();
-    const events: string[] = [];
-    bridge.subscribe((event) => {
-      if (event.type === "text_delta") events.push(event.delta);
-    });
-
-    const first = await bridge.openProjectSession({
-      projectPath: "/tmp/project",
-    });
-    const second = await bridge.openProjectSession({
-      projectPath: "/tmp/project",
-    });
-    expect(first.sessionId).toBe(second.sessionId);
-    await bridge.prompt({ sessionId: first.sessionId, message: "hi" });
-    expect(events).toEqual(["mock response"]);
-  });
-
-  it("keeps mock session history across close and reopen", async () => {
-    const bridge = createMockAgentBridge();
-    const first = await bridge.openProjectSession({
-      projectPath: "/tmp/project",
-    });
-    await bridge.prompt({
-      sessionId: first.sessionId,
-      message: "保存这次对话",
-    });
-    await bridge.close({ sessionId: first.sessionId });
-
-    const reopened = await bridge.openProjectSession({
-      projectPath: "/tmp/project",
-    });
-    expect(reopened.history?.messages).toEqual([
-      expect.objectContaining({
-        role: "user",
-        content: "保存这次对话",
-      }),
-      expect.objectContaining({
-        role: "assistant",
-        content: "mock response",
-      }),
-    ]);
+  it("does not fall back to a mock bridge outside the Qt host", async () => {
+    await expect(createRuntimeAgentBridge()).rejects.toThrow(
+      "the mock bridge is disabled",
+    );
   });
 });

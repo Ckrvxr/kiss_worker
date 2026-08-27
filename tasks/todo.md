@@ -59,8 +59,8 @@
   - Verify: Qt bridge unit/integration tests and `cmake --build qt/build`.
   - Files: `qt/src/AgentBridge.h`, `qt/src/AgentBridge.cpp`, `qt/src/main.cpp`, `qt/CMakeLists.txt`, `qt/tests/agent_bridge_test.cpp`
 
-- [x] Task 4: Add the Web UI adapter while preserving the mock bridge.
-  - Acceptance: Browser tests can use a mock; Qt runtime uses `qt.webChannelTransport`; UI never references raw Pi RPC JSON.
+- [x] Task 4: Add the Web UI adapter and require the Qt bridge at runtime.
+  - Acceptance: Browser tests explicitly inject a fake; Qt runtime uses `qt.webChannelTransport`; UI never references raw Pi RPC JSON.
   - Verify: `npm test -- tests/agent-bridge.test.ts tests/app.test.tsx` and `npm run build`.
   - Files: `src/bridge/agent-bridge.ts`, `src/main.tsx`, `tests/qwebchannel-agent-bridge.test.ts`
 
@@ -96,18 +96,37 @@
 
 # Storage Layout Standardization Tasks
 
-- [ ] Task 1: 固定配置根与数据/session 根，并让 Qt bridge 分离使用。
+- [x] Task 1: 固定配置根与数据/session 根，并让 Qt bridge 分离使用。
   - Acceptance: `~/.config/kiss_worker_beta` 作为配置根；`~/.local/share/kiss_worker_beta` 作为数据/session 根；不再读取 `KISS_WORKER_DATA_DIR`。
   - Verify: `cmake -S qt -B qt/build -DCMAKE_BUILD_TYPE=Debug && cmake --build qt/build && ctest --test-dir qt/build --output-on-failure`。
   - Files: `qt/src/StoragePaths.*`, `qt/src/main.cpp`, `qt/src/AgentBridge.*`, `qt/tests/storage_paths_test.cpp`, `qt/tests/agent_bridge_test.cpp`。
 
-- [ ] Task 2: 编写并同步存储管理规范与开发说明。
+- [x] Task 2: 编写并同步存储管理规范与开发说明。
   - Acceptance: 文档明确两个固定根目录、职责边界、不迁移旧路径和暂不细分的范围；旧开发命令不再要求自定义数据根。
   - Verify: `rg -n "KISS_WORKER_DATA_DIR|AppDataLocation|pi-agent/|sessions/" docs SPEC-pi-rpc-integration.md` 只保留历史说明中必要的内容，且文档内容与实现一致。
   - Files: `docs/data-and-config-management.md`, `docs/pi-rpc-dev.md`, `SPEC-pi-rpc-integration.md`。
 
 ## Checkpoint: Storage Layout Complete
 
-- [ ] `npm test && npm run build && npm run lint && npm run format:check` 通过。
-- [ ] Qt 构建与测试通过。
-- [ ] 未执行 commit 或 push；保留本次之前工作区的既有改动。
+- [x] `npm test && npm run build && npm run lint && npm run format:check` 通过。
+- [x] Qt 构建与测试通过。
+- [x] 未执行 commit 或 push；保留本次之前工作区的既有改动。
+
+---
+
+# Real Runtime and Persistent Tasks
+
+- [x] Task 1: 扩展 AgentBridge 任务读写契约并实现 Qt 持久化索引。
+  - Acceptance: 任务可通过 QWebChannel 读取和原子保存到数据根；无效输入或损坏文件不会覆盖原文件；缺少 Qt bridge 时不创建 mock。
+  - Verify: `npm test -- tests/qwebchannel-agent-bridge.test.ts tests/agent-contract.test.ts` 与 `ctest --test-dir qt/build --output-on-failure`。
+  - Files: `src/bridge/agent-contract.ts`, `src/bridge/agent-bridge.ts`, `qt/src/AgentBridge.*`, `qt/tests/agent_bridge_test.cpp`, `tests/qwebchannel-agent-bridge.test.ts`。
+
+- [x] Task 2: 切换生产 UI 到真实 bridge 和持久化任务。
+  - Acceptance: App 启动加载真实任务；创建任务先持久化再导航；Sidebar 只显示真实任务；Conversation 不再使用 demo 分支；无 Qt host 显示连接错误。
+  - Verify: `npm test && npm run build && npm run lint && npm run format:check`，再运行 Qt 构建/测试。
+  - Files: `src/main.tsx`, `src/ui/app/App.tsx`, `src/ui/features/shell/Sidebar.tsx`, `src/ui/features/conversation/ConversationView.tsx`, `src/ui/features/home/task-state.ts`, `tests/`。
+
+## Checkpoint: Real Runtime Complete
+
+- [x] 关闭并重新启动真实 Qt 宿主后，任务索引和 Pi session 历史仍可恢复。
+- [x] 未执行 commit 或 push。

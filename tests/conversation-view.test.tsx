@@ -1,22 +1,21 @@
-import { fireEvent, screen, within } from "@testing-library/dom";
+import { fireEvent, screen, waitFor, within } from "@testing-library/dom";
 import { render } from "@solidjs/testing-library";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { ConversationView } from "../src/ui/features/conversation/ConversationView";
+import { createExplicitTestBridge } from "./support/test-agent-bridge";
 
 const task = {
   id: "task-1",
   title: "Polish the home experience",
+  prompt: "Polish the home experience",
   folderPath: "/Users/me/kiss-worker",
   status: "recent" as const,
 };
 
 describe("ConversationView", () => {
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
-  it("keeps the conversation header compact", () => {
-    render(() => <ConversationView task={task} />);
+  it("keeps the real conversation header compact", () => {
+    const bridge = createExplicitTestBridge({ completePrompt: false });
+    render(() => <ConversationView task={task} agentBridge={bridge} />);
 
     const header = screen.getByRole("banner");
 
@@ -39,40 +38,36 @@ describe("ConversationView", () => {
     ).toBe(true);
   });
 
-  it("shows the execution process while running and folds it after completion", async () => {
-    vi.useFakeTimers();
-    render(() => <ConversationView task={task} />);
+  it("folds the execution process after a real bridge completion event", async () => {
+    const bridge = createExplicitTestBridge({ response: "真实响应" });
+    render(() => <ConversationView task={task} agentBridge={bridge} />);
 
-    expect(
-      screen.getByRole("button", { name: "Collapse execution process" }),
-    ).toBeTruthy();
-    expect(screen.getByText("理解任务")).toBeTruthy();
-
-    await vi.runAllTimersAsync();
-
-    expect(
-      screen.getByRole("button", { name: "Expand execution process" }),
-    ).toBeTruthy();
-    expect(screen.queryByText("理解任务")).toBeNull();
-    expect(screen.getByText("已完成 · 3 个步骤")).toBeTruthy();
-    const statusLight = screen.getByRole("status", {
-      name: "运行状态：已完成",
+    await waitFor(() => {
+      expect(
+        screen.getByRole("button", { name: "Expand execution process" }),
+      ).toBeTruthy();
     });
+    expect(screen.getByText("真实响应")).toBeTruthy();
+    expect(screen.getByText("已完成 · 0 个步骤")).toBeTruthy();
+    expect(screen.queryByText("理解任务")).toBeNull();
     expect(
-      statusLight.classList.contains("conversation-status-light--completed"),
-    ).toBe(true);
+      screen.getByRole("status", { name: "运行状态：已完成" }),
+    ).toBeTruthy();
   });
 
   it("lets a user reopen a completed execution process", async () => {
-    vi.useFakeTimers();
-    render(() => <ConversationView task={task} />);
-    await vi.runAllTimersAsync();
+    const bridge = createExplicitTestBridge();
+    render(() => <ConversationView task={task} agentBridge={bridge} />);
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Expand execution process" }),
+      ).toBeTruthy(),
+    );
 
     await fireEvent.click(
       screen.getByRole("button", { name: "Expand execution process" }),
     );
 
-    expect(screen.getByText("思考")).toBeTruthy();
     expect(
       screen.getByRole("button", { name: "Collapse execution process" }),
     ).toBeTruthy();

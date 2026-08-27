@@ -45,16 +45,16 @@ Qt 必须负责：
 
 ### Private storage
 
-逻辑目录结构如下，实际 macOS 路径由 Qt 的应用数据目录 API 决定：
+固定目录结构如下，路径以当前用户的 home 目录为基准，由 Qt 使用 `QDir::homePath()` 解析：
 
 ```text
-<KissWorkerAppData>/
-  pi-agent/             # Pi 的 agent/config/data 根目录
-  sessions/             # Pi 原生 Session 文件
-  # 首版使用 pi-agent/ 和 sessions/；projects/、logs/ 留作后续扩展
+~/.config/kiss_worker_beta/             # 配置根目录
+~/.local/share/kiss_worker_beta/        # 数据与 Pi 原生 Session 根目录
 ```
 
-Pi 原生 Session 文件可以被 Pi 解析，但 Kiss Worker 不向系统 Pi 注册这些目录，也不从系统 Pi 目录发现 Session。
+`PI_CODING_AGENT_DIR` 和子进程 `HOME` 指向配置根目录；`PI_CODING_AGENT_SESSION_DIR` 与 `--session-dir` 指向数据/session 根目录。当前实现还在数据根目录使用 Qt 原子写入的 `tasks.json` 保存任务索引。除该任务索引外，不预先规定其他子目录、具体文件名、文件格式或权限策略。Pi 原生 Session 文件可以被 Pi 解析，但 Kiss Worker 不向系统 Pi 注册这些目录，也不从系统 Pi 目录发现 Session。
+
+本版本不兼容、不迁移旧的应用数据根目录；旧位置中的文件不会自动搬迁。详细约定见[数据与配置文件管理规范](docs/data-and-config-management.md)。
 
 BYOK 不得进入 `localStorage`、URL、普通 UI 日志或 Session 文本。优先存放在应用专属 macOS Keychain 项下，由 Qt 在启动 Pi 时按需提供。
 
@@ -92,6 +92,14 @@ export type AgentSessionHistory = {
   }>;
 };
 
+export type AgentTask = {
+  id: string;
+  title: string;
+  prompt: string;
+  folderPath: string;
+  status: "recent";
+};
+
 export type AgentEvent =
   | { type: "session_ready"; sessionId: string }
   | { type: "agent_start"; sessionId: string }
@@ -121,6 +129,8 @@ export type AgentEvent =
   | { type: "agent_error"; sessionId: string; code: string; message: string };
 
 export interface AgentBridge {
+  listTasks(): Promise<AgentTask[]>;
+  saveTask(task: AgentTask): Promise<void>;
   openProjectSession(input: { projectPath: string }): Promise<AgentSession>;
   prompt(input: { sessionId: string; message: string }): Promise<void>;
   abort(input: { sessionId: string }): Promise<void>;
@@ -159,7 +169,7 @@ Qt 还向宿主提供 `pickProjectDirectory(callback)`，由原生 `QFileDialog`
 src/
   bridge/
     agent-contract.ts       # Web UI/Qt 共用的类型契约
-    agent-bridge.ts         # QWebChannel 实现与 mock 实现
+    agent-bridge.ts         # QWebChannel 适配器
   ui/features/conversation/
     ConversationView.tsx    # 现有演示页替换为真实事件消费
     conversation-state.ts   # UI 消息和执行状态
@@ -169,11 +179,11 @@ qt/
     AgentBridge.*            # QWebChannel 对外接口
     main.cpp                 # QWebEngineView/QWebChannel 宿主入口
 tests/
-  bridge/                    # 契约、JSONL 映射、mock bridge
+  bridge/                    # 契约、JSONL 映射、显式 fake bridge
   qt/                        # QProcess/目录/生命周期集成测试
 ```
 
-现有 `FolderPicker` 必须在 Qt 实现中返回绝对路径；浏览器 fallback 只适用于无真实 Agent 的 UI 测试。
+现有 `FolderPicker` 必须在 Qt 实现中返回绝对路径；无 Qt host 时生产 UI 不启动，测试通过显式注入 fake bridge。
 
 ## Code Style
 
@@ -188,7 +198,7 @@ tests/
 ### TypeScript
 
 - `AgentEvent` 映射和未知事件处理的单元测试。
-- mock/QWebChannel `AgentBridge` 驱动 Conversation UI 的组件测试。
+- 显式 fake/QWebChannel `AgentBridge` 驱动 Conversation UI 的组件测试。
 - 验证发送、流式文本、工具状态、取消、错误和 Session 恢复状态。
 
 ### Qt/C++
@@ -213,7 +223,7 @@ ctest --test-dir qt/build --output-on-failure
 
 ## Boundaries
 
-- Always：Pi 由 Qt 直接管理；使用 Pi 原生 Session；数据/config 使用应用私有根目录；通过 `QWebChannel` 类型化通信；失败时 fail closed；保留 mock bridge。
+- Always：Pi 由 Qt 直接管理；使用 Pi 原生 Session；数据/config 使用应用私有根目录；任务索引通过 Qt 持久化；通过 `QWebChannel` 类型化通信；失败时 fail closed；测试如需替身必须显式注入。
 - Ask first：新增生产依赖；修改 Pi RPC 协议；修改 Qt/Web bridge 公共契约；增加后台常驻服务；启用 macOS Keychain、App Sandbox 或签名发布配置；实现 Kiss Worker 专属 Pi 扩展。
 - Never：读取或覆盖系统 Pi/CLIProxyAPI/Codex 配置；把 API Key 放入 Web 存储或日志；通过 shell 拼接用户路径或 prompt；修改 Pi 核心源码；把 Pi 原始 TUI 嵌入软件；未经明确授权 commit 或 push。
 
@@ -226,12 +236,13 @@ ctest --test-dir qt/build --output-on-failure
 5. BYOK 不经过 Web 可持久化存储、不出现在日志或 Session 文本中。
 6. Pi RPC 原始协议被 Qt 隔离，Solid.js 只依赖稳定的 `AgentBridge`/`AgentEvent` 契约。
 7. Pi 进程启动失败、非法输出、异常退出和取消超时均有可观察且不泄露内部信息的错误状态。
-8. 现有 Conversation UI 可用 mock bridge 测试，真实 Pi 集成测试不依赖模型响应的确定文本。
+8. 现有 Conversation UI 可用显式 fake bridge 测试，真实 Pi 集成测试不依赖模型响应的确定文本。
 9. 在未完成 macOS bundle/sandbox 前，文档明确区分“应用数据隔离”和“OS 文件访问隔离”。
+10. 任务索引在关闭并重新启动 Qt 宿主后仍可恢复，且对应 Pi 原生 Session 历史可继续读取。
 
 ## Open Questions
 
-- 首版开发运行通过 `KISS_WORKER_PI_PROGRAM` 注入 Pi 可执行文件，通过 `KISS_WORKER_DATA_DIR`、`KISS_WORKER_UI_URL` 注入宿主开发配置；最终 bundle 再替换为应用内路径。
+- 首版开发运行通过 `KISS_WORKER_PI_PROGRAM` 注入 Pi 可执行文件，通过 `KISS_WORKER_UI_URL` 注入宿主开发配置；存储根目录固定为 `~/.config/kiss_worker_beta` 与 `~/.local/share/kiss_worker_beta`，最终 bundle 再补充安装与沙箱策略。
 - 当前实现基于 Pi `0.84.3` 的 `PI_CODING_AGENT_DIR`、`PI_CODING_AGENT_SESSION_DIR`、`--session-dir` 和 `--session-id`；升级 Pi 时需重新验证 RPC 事件字段。
 - BYOK 首版支持哪些 provider，以及 Pi 期望从 Keychain、环境变量还是私有 auth 文件读取凭证？
 - “项目级 Session”是否允许同一项目多分支/多会话；首版默认一个项目一个活动 Session。

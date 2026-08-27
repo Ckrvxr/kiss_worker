@@ -11,6 +11,7 @@ import { ConversationView } from "../src/ui/features/conversation/ConversationVi
 const task = {
   id: "task-live",
   title: "Use the private Pi session",
+  prompt: "Use the private Pi session",
   folderPath: "/Users/me/kiss-worker",
   status: "recent" as const,
 };
@@ -28,6 +29,8 @@ function createLiveBridge(
   };
 
   return {
+    listTasks: vi.fn(async () => []),
+    saveTask: vi.fn(async () => undefined),
     openProjectSession: vi.fn(async () => ({
       sessionId: "session-live",
       projectPath: task.folderPath,
@@ -97,7 +100,7 @@ describe("ConversationView with AgentBridge", () => {
     });
     expect(bridge.prompt).toHaveBeenCalledWith({
       sessionId: "session-live",
-      message: task.title,
+      message: task.prompt,
     });
     expect(
       screen.getByRole("status", { name: "运行状态：已完成" }),

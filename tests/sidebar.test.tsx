@@ -1,11 +1,42 @@
 import { fireEvent, screen, within } from "@testing-library/dom";
 import { render } from "@solidjs/testing-library";
-import { vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import type { TaskRecord } from "../src/ui/features/home/task-state";
 import { Sidebar } from "../src/ui/features/shell/Sidebar";
 
+function task(title: string, folderPath = "/Users/me/kiss-worker"): TaskRecord {
+  return {
+    id: title.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
+    title,
+    prompt: title,
+    folderPath,
+    status: "recent",
+  };
+}
+
+const sidebarTasks = [
+  task("Polish the home experience"),
+  task("Review the local-first architecture"),
+  task("Add project folder flow"),
+  task("Design a friendly local-first workspace for everyday agent work"),
+  task("Connect local providers safely"),
+  task("Prepare the first public release"),
+  task("Fix API retry loop"),
+  task("Sketch a research plan", "/Users/me/study-sprint"),
+  task("Organize this week's notes", "/Users/me/study-sprint"),
+  task("Summarize the paper collection", "/Users/me/study-sprint"),
+  task("Build a spaced repetition routine", "/Users/me/study-sprint"),
+  task("Prepare a focused reading list", "/Users/me/study-sprint"),
+  task("Review the learning goals", "/Users/me/study-sprint"),
+];
+
+function renderSidebar() {
+  return render(() => <Sidebar tasks={sidebarTasks} />);
+}
+
 describe("Sidebar", () => {
-  it("shows the app navigation and task groups when expanded", () => {
-    render(() => <Sidebar />);
+  it("shows only persisted task groups when expanded", () => {
+    renderSidebar();
 
     expect(
       screen.getByRole("navigation", { name: "Main navigation" }),
@@ -14,17 +45,17 @@ describe("Sidebar", () => {
     expect(screen.getByText("Scheduled")).toBeTruthy();
     expect(screen.getByText("Plugins")).toBeTruthy();
     expect(screen.getByText("Settings")).toBeTruthy();
-    expect(screen.getByText("Pinned")).toBeTruthy();
+    expect(screen.queryByText("Pinned")).toBeNull();
     expect(screen.getByText("Projects")).toBeTruthy();
     expect(screen.getByText("Recents")).toBeTruthy();
     expect(screen.getAllByText("Kiss Worker").length).toBeGreaterThan(0);
-    expect(screen.getByText("Polish the home experience")).toBeTruthy();
-    expect(screen.queryByText("Local workspace")).toBeNull();
-    expect(screen.queryByText("Ready to explore")).toBeNull();
+    expect(
+      screen.getAllByText("Polish the home experience").length,
+    ).toBeGreaterThan(0);
   });
 
   it("keeps chat controls outside the scrollable navigation content", () => {
-    render(() => <Sidebar />);
+    renderSidebar();
 
     const sidebar = screen.getByRole("navigation", {
       name: "Main navigation",
@@ -43,17 +74,13 @@ describe("Sidebar", () => {
   });
 
   it("keeps icons fixed when task labels are long", () => {
-    render(() => (
-      <Sidebar
-        recentTasks={[
-          "这是一条非常长的任务名称，用来验证侧栏省略不会挤压左侧图标",
-        ]}
-      />
-    ));
+    const longTitle =
+      "这是一条非常长的任务名称，用来验证侧栏省略不会挤压左侧图标";
+    render(() => <Sidebar tasks={[task(longTitle)]} />);
 
-    const recentTask = screen.getByRole("button", {
-      name: "这是一条非常长的任务名称，用来验证侧栏省略不会挤压左侧图标",
-    });
+    const recentTask = screen
+      .getAllByRole("button", { name: longTitle })
+      .at(-1)!;
     const icon = recentTask.querySelector("svg");
     const label = recentTask.querySelector(".sidebar-link__label");
 
@@ -63,7 +90,7 @@ describe("Sidebar", () => {
   });
 
   it("collapses to an icon-only navigation and can expand again", async () => {
-    render(() => <Sidebar />);
+    renderSidebar();
 
     const collapseButton = screen.getByRole("button", {
       name: "Collapse sidebar",
@@ -95,22 +122,27 @@ describe("Sidebar", () => {
     expect(onNewChat).toHaveBeenCalledOnce();
   });
 
-  it("calls the conversation action for a selected sidebar item", async () => {
+  it("calls the conversation action with the persisted task", async () => {
     const onConversationSelect = vi.fn();
 
-    render(() => <Sidebar onConversationSelect={onConversationSelect} />);
+    render(() => (
+      <Sidebar
+        tasks={sidebarTasks}
+        onConversationSelect={onConversationSelect}
+      />
+    ));
 
     await fireEvent.click(
-      screen.getByRole("button", { name: "Polish the home experience" }),
+      screen.getAllByRole("button", {
+        name: "Polish the home experience",
+      })[0],
     );
 
-    expect(onConversationSelect).toHaveBeenCalledWith(
-      "Polish the home experience",
-    );
+    expect(onConversationSelect).toHaveBeenCalledWith(sidebarTasks[0]);
   });
 
-  it("filters conversation groups from the sidebar search", async () => {
-    render(() => <Sidebar />);
+  it("filters persisted conversation groups from the sidebar search", async () => {
+    renderSidebar();
 
     await fireEvent.click(screen.getByRole("button", { name: "Search" }));
     const search = screen.getByRole("searchbox", {
@@ -119,15 +151,21 @@ describe("Sidebar", () => {
 
     await fireEvent.input(search, { target: { value: "research" } });
 
-    expect(screen.getByText("Sketch a research plan")).toBeTruthy();
+    expect(
+      screen.getAllByText("Sketch a research plan").length,
+    ).toBeGreaterThan(0);
     expect(screen.queryByText("Polish the home experience")).toBeNull();
     expect(screen.queryByText("Fix API retry loop")).toBeNull();
-    expect(screen.queryByText("Kiss Worker roadmap")).toBeNull();
-    expect(screen.queryByText("Study sprint")).toBeNull();
+    expect(screen.getByText("Study Sprint")).toBeTruthy();
+    expect(
+      within(screen.getByRole("region", { name: "Projects" })).queryByText(
+        "Kiss Worker",
+      ),
+    ).toBeNull();
   });
 
   it("focuses the search input when search opens", async () => {
-    render(() => <Sidebar />);
+    renderSidebar();
 
     await fireEvent.click(screen.getByRole("button", { name: "Search" }));
 
@@ -137,13 +175,15 @@ describe("Sidebar", () => {
   });
 
   it("nests project conversations and loads four more at a time", async () => {
-    render(() => <Sidebar />);
+    renderSidebar();
 
-    expect(screen.getByText("Polish the Home workspace")).toBeTruthy();
     expect(
-      screen.getByText(
+      screen.getAllByText("Add project folder flow").length,
+    ).toBeGreaterThan(0);
+    expect(
+      screen.getAllByText(
         "Design a friendly local-first workspace for everyday agent work",
-      ),
+      ).length,
     ).toBeTruthy();
     expect(screen.queryByText("Connect local providers safely")).toBeNull();
     expect(screen.queryByText("Prepare a focused reading list")).toBeNull();
@@ -154,7 +194,7 @@ describe("Sidebar", () => {
     ).toBeTruthy();
     expect(
       screen.getByRole("button", {
-        name: "Load more conversations in Study sprint",
+        name: "Load more conversations in Study Sprint",
       }),
     ).toBeTruthy();
     expect(
@@ -167,7 +207,9 @@ describe("Sidebar", () => {
       }),
     );
 
-    expect(screen.getByText("Connect local providers safely")).toBeTruthy();
+    expect(
+      screen.getAllByText("Connect local providers safely").length,
+    ).toBeGreaterThan(0);
     expect(
       screen.queryByRole("button", {
         name: "Load more conversations in Kiss Worker",
@@ -176,29 +218,34 @@ describe("Sidebar", () => {
   });
 
   it("can collapse and expand a project conversation group", async () => {
-    render(() => <Sidebar />);
+    renderSidebar();
 
     const projects = screen.getByRole("region", { name: "Projects" });
     const project = within(projects).getByRole("button", {
       name: "Kiss Worker",
     });
+    const projectContainer = project.closest(".sidebar-project") as HTMLElement;
     expect(project.getAttribute("aria-expanded")).toBe("true");
 
     await fireEvent.click(project);
 
     expect(project.getAttribute("aria-expanded")).toBe("false");
-    expect(screen.queryByText("Polish the Home workspace")).toBeNull();
+    expect(
+      within(projectContainer).queryByText("Add project folder flow"),
+    ).toBeNull();
 
     await fireEvent.click(project);
 
     expect(project.getAttribute("aria-expanded")).toBe("true");
-    expect(screen.getByText("Polish the Home workspace")).toBeTruthy();
+    expect(
+      within(projectContainer).getByText("Add project folder flow"),
+    ).toBeTruthy();
   });
 
-  it("collapses each sidebar section from its heading control", async () => {
-    render(() => <Sidebar />);
+  it("collapses each dynamic sidebar section from its heading control", async () => {
+    renderSidebar();
 
-    for (const label of ["Navigate", "Pinned", "Projects", "Recents"]) {
+    for (const label of ["Navigate", "Projects", "Recents"]) {
       expect(
         screen.getByRole("button", { name: `Collapse ${label}` }),
       ).toBeTruthy();
@@ -222,7 +269,7 @@ describe("Sidebar", () => {
   });
 
   it("resizes with the edge handle and keyboard arrows", async () => {
-    render(() => <Sidebar />);
+    renderSidebar();
 
     const sidebar = screen.getByRole("navigation", {
       name: "Main navigation",

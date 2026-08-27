@@ -25,60 +25,10 @@ export type ConversationMessage = {
   execution?: ExecutionProcess;
 };
 
-const demoSteps: ExecutionStep[] = [
-  {
-    id: "understand-request",
-    kind: "thinking",
-    label: "理解任务",
-    detail: "整理目标，确认这次修改需要保持现有的 Home 体验。",
-  },
-  {
-    id: "inspect-project",
-    kind: "execution",
-    label: "检查项目结构",
-    detail: "查看页面、组件和样式 token，寻找可以复用的实现。",
-  },
-  {
-    id: "prepare-plan",
-    kind: "tool",
-    label: "整理执行计划",
-    detail: "准备一个小步、可验证的改进顺序。",
-  },
-];
-
 function executionSummary(status: ExecutionStatus, stepCount: number): string {
   return status === "running"
     ? `正在执行 · ${stepCount} 个步骤`
     : `已完成 · ${stepCount} 个步骤`;
-}
-
-export function createDemoConversation(
-  prompt: string,
-  idPrefix = "demo",
-): ConversationMessage[] {
-  const steps = demoSteps.map((step) => ({
-    ...step,
-    id: `${idPrefix}-${step.id}`,
-  }));
-
-  return [
-    {
-      id: `${idPrefix}-user`,
-      role: "user",
-      content: prompt,
-    },
-    {
-      id: `${idPrefix}-assistant`,
-      role: "assistant",
-      content: "我已经梳理好方向，接下来会把改动拆成几个清晰的小步骤。",
-      execution: {
-        status: "running",
-        isExpanded: true,
-        steps,
-        summary: executionSummary("running", steps.length),
-      },
-    },
-  ];
 }
 
 export function createLiveConversation(

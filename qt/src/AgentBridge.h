@@ -2,6 +2,7 @@
 
 #include <memory>
 
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QObject>
 #include <QProcess>
@@ -12,14 +13,20 @@ class AgentBridge : public QObject {
   Q_OBJECT
 
  public:
-  explicit AgentBridge(const QString &piProgram, const QString &appDataRoot,
+  explicit AgentBridge(const QString &piProgram,
+                       const QString &configurationRoot,
+                       const QString &dataRoot,
                        QObject *parent = nullptr);
-  AgentBridge(const QString &piProgram, const QString &appDataRoot,
+  AgentBridge(const QString &piProgram, const QString &configurationRoot,
+              const QString &dataRoot,
               const PiLaunchOptions &launchOptions,
               QObject *parent = nullptr);
   ~AgentBridge() override;
 
  public slots:
+  QJsonObject listTasks() const;
+  bool saveTask(const QString &taskId, const QString &title,
+               const QString &prompt, const QString &folderPath);
   void openProjectSession(const QString &projectPath);
   bool prompt(const QString &sessionId, const QString &message);
   bool abort(const QString &sessionId);
@@ -49,9 +56,13 @@ class AgentBridge : public QObject {
                  const QString &message);
   void maybeMarkSessionReady();
   void clearSession();
+  QString taskIndexPath() const;
+  bool readTaskIndex(QJsonArray *tasks, QString *error) const;
+  bool writeTaskIndex(const QJsonArray &tasks, QString *error) const;
 
   QString piProgram_;
-  QString appDataRoot_;
+  QString configurationRoot_;
+  QString dataRoot_;
   PiLaunchOptions launchOptions_;
   QString activeSessionId_;
   QString activeProjectPath_;

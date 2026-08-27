@@ -27,6 +27,8 @@ add_library(kiss_pi_bridge STATIC
   src/PiProcess.h
   src/AgentBridge.cpp
   src/AgentBridge.h
+  src/StoragePaths.cpp
+  src/StoragePaths.h
 )
 target_link_libraries(kiss_pi_bridge PUBLIC Qt6::Core Qt6::Widgets)
 target_include_directories(kiss_pi_bridge PUBLIC src)
@@ -77,3 +79,9 @@ add_test(NAME agent_bridge_test COMMAND agent_bridge_test)
 set_tests_properties(agent_bridge_test PROPERTIES
   ENVIRONMENT "FAKE_PI_PROGRAM=$<TARGET_FILE:fake_pi>"
 )
+
+add_executable(storage_paths_test
+  tests/storage_paths_test.cpp
+)
+target_link_libraries(storage_paths_test PRIVATE kiss_pi_bridge Qt6::Core Qt6::Test)
+add_test(NAME storage_paths_test COMMAND storage_paths_test)

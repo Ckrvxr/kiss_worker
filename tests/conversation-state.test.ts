@@ -2,14 +2,14 @@ import { describe, expect, it } from "vitest";
 import {
   completeExecution,
   createConversationFromHistory,
-  createDemoConversation,
+  createLiveConversation,
   toggleExecutionProcess,
   type ExecutionProcess,
 } from "../src/ui/features/conversation/conversation-state";
 
 describe("conversation state", () => {
-  it("starts a demo assistant response with its execution process open", () => {
-    const messages = createDemoConversation("Polish the home experience");
+  it("starts a live assistant response with an empty execution process", () => {
+    const messages = createLiveConversation("Polish the home experience");
     const assistantMessage = messages.find(({ role }) => role === "assistant");
 
     expect(messages[0]).toMatchObject({
@@ -20,7 +20,7 @@ describe("conversation state", () => {
       status: "running",
       isExpanded: true,
     });
-    expect(assistantMessage?.execution?.steps).toHaveLength(3);
+    expect(assistantMessage?.execution?.steps).toHaveLength(0);
   });
 
   it("collapses the execution process when the response completes", () => {

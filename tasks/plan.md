@@ -2,14 +2,14 @@
 
 ## Overview
 
-用演示数据把提交任务后的占位工作区替换为可交互的对话页，先完成消息流、AI 执行过程折叠状态和共享 composer，再做响应式与可访问性收尾。所有变化沿用现有 Home 视觉 token，不引入真实 Agent 或新依赖。
+用真实任务和 Pi Session 把提交任务后的占位工作区替换为可交互的对话页，先完成消息流、AI 执行过程折叠状态和共享 composer，再做响应式与可访问性收尾。所有变化沿用现有 Home 视觉 token，不引入额外运行时依赖。
 
 ## Architecture Decisions
 
-- `ConversationView` 作为新的对话路由入口，`App` 负责路由、当前任务映射和 recent task 状态。
+- `ConversationView` 作为新的对话路由入口，`App` 负责路由、持久化任务索引加载和当前任务映射。
 - 路由使用轻量 History API 实现，不引入第三方路由依赖；`/` 为 Home，`/conversation/:taskId` 为对话页。
-- `TaskComposer` 抽取为共享展示/交互组件；Home 负责创建任务，对话页负责追加演示消息。
-- 对话状态使用本地 Solid signal；演示执行用可清理的计时器模拟，避免引入全局状态。
+- `TaskComposer` 抽取为共享展示/交互组件；Home 负责创建任务，对话页负责追加真实 bridge 消息。
+- 对话状态使用本地 Solid signal；执行状态来自 Pi bridge 事件，不用计时器模拟。
 - 每条 AI 回复只有一个过程区，过程步骤是统一列表；过程区的展开状态由执行状态驱动，并允许完成后手动切换。
 
 ## Task List
@@ -61,7 +61,7 @@
 
 ## Overview
 
-在现有 Solid.js 对话 UI 后接入 macOS Qt 宿主：Qt 使用 `QProcess` 启动本地 Pi RPC，设置 `PI_CODING_AGENT_DIR` 和 `PI_CODING_AGENT_SESSION_DIR` 到 Kiss Worker 私有目录，再经 `QWebChannel` 向 Web UI 提供业务级事件。首版保留 mock bridge，真实 Pi 运行不依赖模型文本的确定性。
+在现有 Solid.js 对话 UI 后接入 macOS Qt 宿主：Qt 使用 `QProcess` 启动本地 Pi RPC，设置 `PI_CODING_AGENT_DIR` 和 `PI_CODING_AGENT_SESSION_DIR` 到 Kiss Worker 私有目录，再经 `QWebChannel` 向 Web UI 提供业务级事件。测试显式注入 fake bridge，真实 Pi 运行不依赖模型文本的确定性。
 
 ## Architecture Decisions
 
@@ -70,7 +70,7 @@
 - 所有 Pi 原始 JSON 在 Qt 内解析和映射，Solid.js 只消费 `AgentBridge` 事件。
 - 首版开发运行支持显式 runtime 路径；未完成 bundle 前不从系统 `PATH` 随机选择 Pi。
 - 项目级 Session 使用 `--session-dir`/`PI_CODING_AGENT_SESSION_DIR`，应用 agent 数据使用 `PI_CODING_AGENT_DIR`。
-- 先完成可测试的 bridge 和 fake Pi 流程，再接入真实 Conversation UI。
+- 先完成可测试的 bridge 和 fake Pi 流程，再接入真实 Conversation UI；fake 只存在于测试边界。
 
 ## Task List
 
@@ -88,7 +88,7 @@
 ### Phase 2: Host Bridge
 
 - [x] Task 3: Expose the process wrapper through a Qt `QWebChannel` QObject.
-- [x] Task 4: Add the Web UI QWebChannel adapter and keep the mock bridge for browser tests.
+- [x] Task 4: Add the Web UI QWebChannel adapter and require the Qt bridge at runtime.
 
 ### Checkpoint: Host Bridge
 
@@ -114,7 +114,7 @@
 | Pi CLI startup touches system data before parsing options | Critical | Set `PI_CODING_AGENT_DIR` and `PI_CODING_AGENT_SESSION_DIR` in the child environment; fail closed if the private root is unavailable |
 | Pi JSONL protocol changes                                 | High     | Keep raw protocol inside Qt and map only the small stable event contract; fixture tests cover unknown events                         |
 | QWebChannel leaks a powerful host object                  | High     | Expose only typed business slots; validate project paths and never expose arbitrary process/shell methods                            |
-| Existing demo conversation regresses                      | Medium   | Preserve mock bridge and add UI tests before replacing demo behavior                                                                 |
+| Real bridge event handling regresses                      | Medium   | Keep explicit fake-bridge component tests and Qt event fixtures                                                                      |
 | Development mode is not an OS filesystem sandbox          | High     | Document this limit; defer App Sandbox/entitlements to packaging, while enforcing private data roots now                             |
 
 ## Open Questions
@@ -142,26 +142,69 @@
 
 ### Phase 1: Runtime Boundary
 
-- [ ] 添加固定路径解析测试，并修改 Qt 宿主与 `AgentBridge` 使用分离的配置根、数据/session 根。
+- [x] 添加固定路径解析测试，并修改 Qt 宿主与 `AgentBridge` 使用分离的配置根、数据/session 根。
 
 ### Phase 2: Documentation
 
-- [ ] 新增存储管理规范，更新 Pi RPC 开发说明和现有集成规格中的路径描述。
+- [x] 新增存储管理规范，更新 Pi RPC 开发说明和现有集成规格中的路径描述。
 
 ### Checkpoint: Complete
 
-- [ ] TypeScript 测试、构建、格式检查通过。
-- [ ] Qt 构建与测试通过，fake Pi 收到的配置/session 环境路径符合规范。
-- [ ] 差异中不再保留旧的 `KISS_WORKER_DATA_DIR` 运行说明或嵌套根目录约定。
+- [x] TypeScript 测试、构建、格式检查通过。
+- [x] Qt 构建与测试通过，fake Pi 收到的配置/session 环境路径符合规范。
+- [x] Qt 实现和开发文档中不再保留旧的 `KISS_WORKER_DATA_DIR` 运行说明或嵌套根目录约定。
 
 ## Risks and Mitigations
 
-| Risk | Impact | Mitigation |
-| --- | --- | --- |
-| 现有 bridge 构造参数只接受单一根目录 | High | 先新增分离根目录测试，再最小化修改构造参数和目录准备逻辑 |
-| 用户误以为本次会迁移历史文件 | Medium | 文档明确“不兼容、不迁移旧路径” |
-| macOS 主目录路径与测试临时目录混淆 | Medium | 路径解析使用可注入 home 的纯函数，bridge 集成继续使用临时根目录 |
+| Risk                                 | Impact | Mitigation                                                      |
+| ------------------------------------ | ------ | --------------------------------------------------------------- |
+| 现有 bridge 构造参数只接受单一根目录 | High   | 先新增分离根目录测试，再最小化修改构造参数和目录准备逻辑        |
+| 用户误以为本次会迁移历史文件         | Medium | 文档明确“不兼容、不迁移旧路径”                                  |
+| macOS 主目录路径与测试临时目录混淆   | Medium | 路径解析使用可注入 home 的纯函数，bridge 集成继续使用临时根目录 |
 
 ## Open Questions
 
 - 子目录、具体文件名、格式和权限策略留待后续开发按实际功能细化。
+
+---
+
+# Implementation Plan: Real Runtime and Persistent Tasks
+
+## Overview
+
+移除生产运行时的隐式 mock bridge 与演示会话，要求 Web UI 连接真实 Qt/QWebChannel；任务索引通过数据根目录持久化，Pi 原生 session 继续作为对话历史的真实来源。
+
+## Architecture Decisions
+
+- `createRuntimeAgentBridge` 在没有 Qt WebChannel 时失败，不再自动创建 mock bridge。
+- 任务索引由 Qt `AgentBridge` 以数据根目录下的原子 JSON 文件保存，Web UI 只通过类型化契约读写。
+- 生产 UI 不再展示 seeded sidebar、路由 fallback task 或 demo conversation；测试可以显式注入 fake bridge 和 fixture。
+- 不改变 Pi 原生 Session schema；对话历史继续由 Pi 的 session 文件恢复。
+
+## Task List
+
+### Phase 1: Contract and Persistence
+
+- [x] 扩展任务 bridge 契约，补充 Qt 任务索引读写测试和 QWebChannel adapter 测试。
+
+### Phase 2: Real Runtime UI
+
+- [x] 移除运行时 mock/demo fallback，加载持久化任务并让 Sidebar、路由和 Conversation 使用真实任务。
+
+### Checkpoint: Complete
+
+- [x] 新任务关闭并重新打开宿主后仍可出现在 Recents，并恢复对应 Pi session 历史。
+- [x] 无 Qt host 时不再启动 mock UI，而是显示明确的宿主连接错误。
+- [x] 前端与 Qt 全量测试、构建和格式检查通过。
+
+## Risks and Mitigations
+
+| Risk                                         | Impact | Mitigation                                            |
+| -------------------------------------------- | ------ | ----------------------------------------------------- |
+| 任务 JSON 被手工修改或损坏                   | High   | Qt 边界严格校验，读取失败时返回稳定错误且不覆盖原文件 |
+| 新增 bridge 方法破坏现有 QWebChannel adapter | Medium | 先更新类型契约和 adapter 测试，再修改 Qt slot         |
+| 移除演示数据后未知路由无任务可渲染           | Medium | 未知任务明确显示不可用状态并返回 Home，不构造伪任务   |
+
+## Open Questions
+
+- 任务索引首版使用单个 `tasks.json` 文件；任务数量增长后的分页/索引优化留待后续。

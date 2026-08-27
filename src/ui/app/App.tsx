@@ -1,4 +1,4 @@
-import { createSignal, onCleanup, Show } from "solid-js";
+import { createSignal, onCleanup, onMount, Show } from "solid-js";
 import { HomeView, type FolderPicker } from "../features/home/HomeView";
 import type { TaskRecord } from "../features/home/task-state";
 import { ConversationView } from "../features/conversation/ConversationView";
@@ -8,86 +8,80 @@ import type { AgentBridge } from "../../bridge/agent-contract";
 
 type AppProps = {
   folderPicker?: FolderPicker;
-  agentBridge?: AgentBridge;
+  agentBridge: AgentBridge;
 };
 
-const DEMO_FOLDER_PATH = "/Users/ckrvxr/MyWorkSpace/kiss_worker";
-
-function demoTaskId(title: string): string {
-  const slug = title
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "");
-  return `demo-${slug || "conversation"}`;
-}
-
-function createSidebarTask(title: string): TaskRecord {
-  return {
-    id: demoTaskId(title),
-    title,
-    prompt: title,
-    folderPath: DEMO_FOLDER_PATH,
-    status: "recent",
-  };
-}
-
-function createRouteFallbackTask(taskId: string): TaskRecord {
-  const readableTitle = taskId
-    .replace(/^demo-/, "")
-    .split("-")
-    .filter(Boolean)
-    .join(" ");
-  const title = readableTitle
-    ? `${readableTitle[0].toUpperCase()}${readableTitle.slice(1)}`
-    : "Conversation";
-
-  return {
-    id: taskId,
-    title: title || "Conversation",
-    prompt: title || "Conversation",
-    folderPath: DEMO_FOLDER_PATH,
-    status: "recent",
-  };
-}
-
-export function App(props: AppProps = {}) {
+export function App(props: AppProps) {
   const router = createAppRouter();
-  const [tasksById, setTasksById] = createSignal<Record<string, TaskRecord>>(
-    {},
-  );
-  const [recentTasks, setRecentTasks] = createSignal<string[]>([]);
+  const [tasks, setTasks] = createSignal<TaskRecord[]>([]);
+  const [tasksLoaded, setTasksLoaded] = createSignal(false);
+  const [storageError, setStorageError] = createSignal<string>();
 
   onCleanup(router.dispose);
 
-  const openTask = (task: TaskRecord) => {
-    setTasksById((tasks) => ({ ...tasks, [task.id]: task }));
-    setRecentTasks((tasks) => [
-      task.title,
-      ...tasks.filter((title) => title !== task.title),
+  const rememberTask = (task: TaskRecord) => {
+    setTasks((currentTasks) => [
+      task,
+      ...currentTasks.filter((currentTask) => currentTask.id !== task.id),
     ]);
+  };
+
+  const openTask = async (task: TaskRecord) => {
+    try {
+      await props.agentBridge.saveTask(task);
+      setStorageError(undefined);
+      rememberTask(task);
+      router.navigate({ name: "conversation", taskId: task.id });
+    } catch (error: unknown) {
+      setStorageError(
+        `任务保存失败：${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  };
+
+  const openPersistedTask = (task: TaskRecord) => {
+    rememberTask(task);
     router.navigate({ name: "conversation", taskId: task.id });
   };
 
-  const openSidebarConversation = (title: string) => {
-    openTask(createSidebarTask(title));
-  };
+  onMount(() => {
+    void props.agentBridge
+      .listTasks()
+      .then((loadedTasks) => {
+        setTasks(loadedTasks);
+        setStorageError(undefined);
+      })
+      .catch((error: unknown) => {
+        setStorageError(
+          `任务加载失败：${error instanceof Error ? error.message : String(error)}`,
+        );
+      })
+      .finally(() => setTasksLoaded(true));
+  });
 
   const goHome = () => router.navigate({ name: "home" }, "replace");
 
   const activeTask = () => {
     const route = router.route();
     if (route.name !== "conversation") return null;
-    return tasksById()[route.taskId] ?? createRouteFallbackTask(route.taskId);
+    return tasks().find((task) => task.id === route.taskId) ?? null;
   };
 
   return (
     <div class="app-shell">
       <Sidebar
-        onConversationSelect={openSidebarConversation}
+        tasks={tasks()}
+        onConversationSelect={openPersistedTask}
         onNewChat={goHome}
-        recentTasks={recentTasks()}
       />
       <div class="app-shell__main">
+        <Show when={storageError()}>
+          {(message) => (
+            <p class="app-shell__storage-error" role="alert">
+              {message()}
+            </p>
+          )}
+        </Show>
         <Show when={router.route().name === "home"}>
           <HomeView picker={props.folderPicker} onTaskCreated={openTask} />
         </Show>
@@ -95,6 +89,21 @@ export function App(props: AppProps = {}) {
           {(task) => (
             <ConversationView task={task()} agentBridge={props.agentBridge} />
           )}
+        </Show>
+        <Show
+          when={
+            router.route().name === "conversation" &&
+            tasksLoaded() &&
+            !activeTask()
+          }
+        >
+          <main class="conversation-view conversation-view--unavailable">
+            <h1>Conversation unavailable</h1>
+            <p>This conversation is not present in the local task index.</p>
+            <button type="button" onClick={goHome}>
+              Back to Home
+            </button>
+          </main>
         </Show>
       </div>
     </div>

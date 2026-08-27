@@ -3,6 +3,7 @@ import type {
   AgentEvent,
   AgentSession,
   AgentSessionHistory,
+  AgentTask,
 } from "./agent-contract";
 
 export type RuntimeAgentBridge = AgentBridge & {
@@ -26,6 +27,14 @@ export interface QWebChannelNativeBridge {
     (sessionId: string, code: string, message: string) => void
   >;
   sessionClosed: QWebChannelSignal<(sessionId: string) => void>;
+  listTasks(callback: (response: unknown) => void): void;
+  saveTask(
+    id: string,
+    title: string,
+    prompt: string,
+    folderPath: string,
+    callback: (accepted: boolean) => void,
+  ): void;
   openProjectSession(projectPath: string): void;
   prompt(
     sessionId: string,
@@ -97,14 +106,42 @@ class QWebChannelAgentBridge implements RuntimeAgentBridge {
     return promise;
   }
 
+  listTasks(): Promise<AgentTask[]> {
+    return new Promise((resolve, reject) => {
+      try {
+        this.native.listTasks((response) => {
+          try {
+            resolve(parseTaskListResponse(response));
+          } catch (error) {
+            reject(asError(error));
+          }
+        });
+      } catch (error) {
+        reject(asError(error));
+      }
+    });
+  }
+
+  saveTask(task: AgentTask): Promise<void> {
+    return this.callBoolean("saveTask", (callback) =>
+      this.native.saveTask(
+        task.id,
+        task.title,
+        task.prompt,
+        task.folderPath,
+        callback,
+      ),
+    );
+  }
+
   prompt(input: { sessionId: string; message: string }): Promise<void> {
-    return this.callBoolean((callback) =>
+    return this.callBoolean("prompt", (callback) =>
       this.native.prompt(input.sessionId, input.message, callback),
     );
   }
 
   abort(input: { sessionId: string }): Promise<void> {
-    return this.callBoolean((callback) =>
+    return this.callBoolean("abort", (callback) =>
       this.native.abort(input.sessionId, callback),
     );
   }
@@ -131,6 +168,7 @@ class QWebChannelAgentBridge implements RuntimeAgentBridge {
   }
 
   private callBoolean(
+    operation: string,
     invoke: (callback: (accepted: boolean) => void) => void,
   ): Promise<void> {
     return new Promise((resolve, reject) => {
@@ -139,7 +177,7 @@ class QWebChannelAgentBridge implements RuntimeAgentBridge {
           if (accepted) {
             resolve();
           } else {
-            reject(new Error("Agent bridge rejected prompt"));
+            reject(new Error(`Agent bridge rejected ${operation}`));
           }
         });
       } catch (error) {
@@ -201,84 +239,53 @@ export async function createRuntimeAgentBridge(): Promise<RuntimeAgentBridge> {
       return createQWebChannelAgentBridge();
     }
   }
-  return createMockAgentBridge();
+  throw new Error(
+    "Kiss Worker requires the native Qt host; the mock bridge is disabled",
+  );
 }
 
-export function createMockAgentBridge(): AgentBridge {
-  const sessions = new Map<string, AgentSession>();
-  const listeners = new Set<AgentEventListener>();
-  let messageSequence = 0;
-
-  const emit = (event: AgentEvent) => {
-    for (const listener of listeners) listener(event);
-  };
-
-  return {
-    async openProjectSession(input) {
-      const sessionId = `mock-${stableProjectKey(input.projectPath)}`;
-      const session = sessions.get(sessionId) ?? {
-        sessionId,
-        projectPath: input.projectPath,
-        state: "ready",
-        history: { messages: [] },
-      };
-      sessions.set(sessionId, session);
-      emit({ type: "session_ready", sessionId });
-      return session;
-    },
-    async prompt(input) {
-      const session = sessions.get(input.sessionId);
-      if (!session) {
-        throw new Error("Session is not open");
-      }
-      const userMessageId = `mock-user-${++messageSequence}`;
-      const assistantMessageId = `mock-assistant-${++messageSequence}`;
-      session.history?.messages.push({
-        id: userMessageId,
-        role: "user",
-        content: input.message,
-        tools: [],
-        status: "completed",
-      });
-      emit({ type: "agent_start", sessionId: input.sessionId });
-      emit({
-        type: "text_delta",
-        sessionId: input.sessionId,
-        delta: "mock response",
-      });
-      emit({ type: "agent_end", sessionId: input.sessionId });
-      session.history?.messages.push({
-        id: assistantMessageId,
-        role: "assistant",
-        content: "mock response",
-        tools: [],
-        status: "completed",
-      });
-    },
-    async abort(input) {
-      if (!sessions.has(input.sessionId))
-        throw new Error("Session is not open");
-      emit({ type: "agent_end", sessionId: input.sessionId });
-    },
-    async close(input) {
-      if (!sessions.has(input.sessionId)) {
-        throw new Error("Session is not open");
-      }
-    },
-    subscribe(listener) {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-  };
-}
-
-function stableProjectKey(projectPath: string): string {
-  let hash = 2166136261;
-  for (const character of projectPath) {
-    hash ^= character.codePointAt(0) ?? 0;
-    hash = Math.imul(hash, 16777619);
+function parseTaskListResponse(value: unknown): AgentTask[] {
+  if (!value || typeof value !== "object") {
+    throw new Error("Invalid persisted task data");
   }
-  return (hash >>> 0).toString(16);
+  const response = value as Record<string, unknown>;
+  if (response.ok !== true) {
+    const message =
+      typeof response.error === "string" && response.error.trim()
+        ? response.error
+        : "Unable to load persisted tasks";
+    throw new Error(message);
+  }
+  if (!Array.isArray(response.tasks)) {
+    throw new Error("Invalid persisted task data");
+  }
+
+  return response.tasks.map((task) => {
+    if (!task || typeof task !== "object") {
+      throw new Error("Invalid persisted task data");
+    }
+    const candidate = task as Record<string, unknown>;
+    if (
+      typeof candidate.id !== "string" ||
+      !candidate.id.trim() ||
+      typeof candidate.title !== "string" ||
+      !candidate.title.trim() ||
+      typeof candidate.prompt !== "string" ||
+      !candidate.prompt.trim() ||
+      typeof candidate.folderPath !== "string" ||
+      !candidate.folderPath.startsWith("/") ||
+      candidate.status !== "recent"
+    ) {
+      throw new Error("Invalid persisted task data");
+    }
+    return {
+      id: candidate.id,
+      title: candidate.title,
+      prompt: candidate.prompt,
+      folderPath: candidate.folderPath,
+      status: "recent",
+    };
+  });
 }
 
 function asError(error: unknown): Error {

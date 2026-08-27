@@ -7,15 +7,12 @@ import { ConversationMessageCard } from "./ConversationMessageCard";
 import {
   completeExecution,
   createConversationFromHistory,
-  createDemoConversation,
   createLiveConversation,
   toggleExecutionProcess,
   type ConversationMessage,
 } from "./conversation-state";
 import type { TaskRecord } from "../home/task-state";
 import type { AgentBridge, AgentEvent } from "../../../bridge/agent-contract";
-
-const DEMO_EXECUTION_DELAY = 900;
 
 type ConversationRunStatus = "running" | "completed";
 
@@ -52,19 +49,16 @@ function ConversationStatusLight(props: { status: ConversationRunStatus }) {
 
 export type ConversationViewProps = {
   task: TaskRecord;
-  agentBridge?: AgentBridge;
+  agentBridge: AgentBridge;
 };
 
 export function ConversationView(props: ConversationViewProps) {
-  const initialPrompt = () => props.task.prompt ?? props.task.title;
+  const initialPrompt = () => props.task.prompt;
   const [messages, setMessages] = createSignal<ConversationMessage[]>(
-    props.agentBridge
-      ? createLiveConversation(initialPrompt(), props.task.id)
-      : createDemoConversation(props.task.title, props.task.id),
+    createLiveConversation(initialPrompt(), props.task.id),
   );
   const [turn, setTurn] = createSignal(1);
   const [liveSessionId, setLiveSessionId] = createSignal<string>();
-  const timers = new Set<number>();
 
   const updateMessage = (
     messageId: string,
@@ -75,26 +69,6 @@ export function ConversationView(props: ConversationViewProps) {
         message.id === messageId ? update(message) : message,
       ),
     );
-  };
-
-  const completeMessage = (messageId: string) => {
-    updateMessage(messageId, (message) =>
-      message.execution
-        ? {
-            ...message,
-            content: "我已经梳理好方向，接下来会把改动拆成几个清晰的小步骤。",
-            execution: completeExecution(message.execution),
-          }
-        : message,
-    );
-  };
-
-  const scheduleCompletion = (messageId: string) => {
-    const timer = window.setTimeout(() => {
-      timers.delete(timer);
-      completeMessage(messageId);
-    }, DEMO_EXECUTION_DELAY);
-    timers.add(timer);
   };
 
   const toggleMessageExecution = (messageId: string) => {
@@ -232,37 +206,26 @@ export function ConversationView(props: ConversationViewProps) {
   };
 
   const sendFollowUp = ({ prompt }: ComposerSubmission) => {
-    if (props.agentBridge) {
-      const sessionId = liveSessionId();
-      if (!sessionId) return;
+    const sessionId = liveSessionId();
+    if (!sessionId) return;
 
-      const assistantId = appendLiveConversation(prompt);
-      void props.agentBridge
-        .prompt({ sessionId, message: prompt })
-        .catch((error: unknown) => {
-          updateMessage(assistantId, (message) => ({
-            ...message,
-            content: `执行失败：${error instanceof Error ? error.message : String(error)}`,
-            execution: message.execution
-              ? completeExecution(message.execution)
-              : message.execution,
-          }));
-        });
-      return;
-    }
-
-    const nextConversation = createDemoConversation(
-      prompt,
-      `${props.task.id}-follow-up-${turn()}`,
-    );
-    setTurn((value) => value + 1);
-    setMessages((currentMessages) => [...currentMessages, ...nextConversation]);
-    scheduleCompletion(nextConversation[1].id);
+    const assistantId = appendLiveConversation(prompt);
+    void props.agentBridge
+      .prompt({ sessionId, message: prompt })
+      .catch((error: unknown) => {
+        updateMessage(assistantId, (message) => ({
+          ...message,
+          content: `执行失败：${error instanceof Error ? error.message : String(error)}`,
+          execution: message.execution
+            ? completeExecution(message.execution)
+            : message.execution,
+        }));
+      });
   };
 
   const abortLiveSession = () => {
     const sessionId = liveSessionId();
-    if (!props.agentBridge || !sessionId) return;
+    if (!sessionId) return;
     void props.agentBridge.abort({ sessionId }).catch((error: unknown) => {
       handleLiveEvent({
         type: "agent_error",
@@ -273,20 +236,17 @@ export function ConversationView(props: ConversationViewProps) {
     });
   };
 
-  onMount(() => {
-    if (!props.agentBridge) {
-      scheduleCompletion(`${props.task.id}-assistant`);
-      return;
-    }
+  let disposed = false;
+  let unsubscribe: () => void = () => undefined;
 
-    let disposed = false;
-    const unsubscribe = props.agentBridge.subscribe(handleLiveEvent);
+  onMount(() => {
+    unsubscribe = props.agentBridge.subscribe(handleLiveEvent);
 
     void props.agentBridge
       .openProjectSession({ projectPath: props.task.folderPath })
       .then(async (session) => {
         if (disposed) {
-          await props.agentBridge?.close({ sessionId: session.sessionId });
+          await props.agentBridge.close({ sessionId: session.sessionId });
           return;
         }
         setLiveSessionId(session.sessionId);
@@ -295,7 +255,7 @@ export function ConversationView(props: ConversationViewProps) {
           return;
         }
         setMessages(createLiveConversation(initialPrompt(), props.task.id));
-        await props.agentBridge?.prompt({
+        await props.agentBridge.prompt({
           sessionId: session.sessionId,
           message: initialPrompt(),
         });
@@ -309,18 +269,13 @@ export function ConversationView(props: ConversationViewProps) {
           message: error instanceof Error ? error.message : String(error),
         });
       });
-
-    onCleanup(() => {
-      disposed = true;
-      unsubscribe();
-      const sessionId = liveSessionId();
-      if (sessionId) void props.agentBridge?.close({ sessionId });
-    });
   });
 
   onCleanup(() => {
-    timers.forEach((timer) => window.clearTimeout(timer));
-    timers.clear();
+    disposed = true;
+    unsubscribe();
+    const sessionId = liveSessionId();
+    if (sessionId) void props.agentBridge.close({ sessionId });
   });
 
   const conversationStatus = (): ConversationRunStatus =>
@@ -354,7 +309,7 @@ export function ConversationView(props: ConversationViewProps) {
         </section>
 
         <div class="conversation-view__composer">
-          <Show when={props.agentBridge && conversationStatus() === "running"}>
+          <Show when={conversationStatus() === "running"}>
             <button
               class="conversation-abort-button"
               type="button"
@@ -371,11 +326,6 @@ export function ConversationView(props: ConversationViewProps) {
             submitLabel="Send message"
             onSubmit={sendFollowUp}
           />
-          <Show when={!props.agentBridge}>
-            <p class="conversation-view__demo-note">
-              当前为演示模式，发送消息会模拟一轮执行过程。
-            </p>
-          </Show>
         </div>
       </div>
     </main>

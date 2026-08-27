@@ -7,7 +7,10 @@
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QJsonParseError>
 #include <QJsonValue>
+#include <QSaveFile>
+#include <QSet>
 #include <QStringList>
 
 #include "PiProcess.h"
@@ -15,6 +18,30 @@
 namespace {
 
 constexpr qsizetype kMaxPromptCharacters = 1024 * 1024;
+constexpr qsizetype kMaxTaskIdCharacters = 128;
+constexpr qsizetype kMaxTaskTitleCharacters = 256;
+constexpr qsizetype kMaxTaskPathCharacters = 4096;
+
+bool validTaskText(const QString &value, qsizetype maxCharacters) {
+  if (value.isEmpty() || value.size() > maxCharacters || value.contains(QChar(0))) {
+    return false;
+  }
+  return !value.trimmed().isEmpty();
+}
+
+bool validTaskObject(const QJsonObject &task) {
+  const QString id = task.value(QStringLiteral("id")).toString();
+  const QString title = task.value(QStringLiteral("title")).toString();
+  const QString prompt = task.value(QStringLiteral("prompt")).toString();
+  const QString folderPath = task.value(QStringLiteral("folderPath")).toString();
+  return validTaskText(id, kMaxTaskIdCharacters) &&
+         validTaskText(title, kMaxTaskTitleCharacters) &&
+         validTaskText(prompt, kMaxPromptCharacters) &&
+         validTaskText(folderPath, kMaxTaskPathCharacters) &&
+         QFileInfo(folderPath).isAbsolute() &&
+         task.value(QStringLiteral("status")).toString() ==
+             QStringLiteral("recent");
+}
 
 QString jsonValueText(const QJsonValue &value) {
   if (value.isString()) return value.toString();
@@ -214,18 +241,73 @@ QString piAssistantError(const QJsonObject &message) {
 
 }  // namespace
 
-AgentBridge::AgentBridge(const QString &piProgram, const QString &appDataRoot,
-                         QObject *parent)
-    : AgentBridge(piProgram, appDataRoot, {}, parent) {}
+AgentBridge::AgentBridge(const QString &piProgram,
+                         const QString &configurationRoot,
+                         const QString &dataRoot, QObject *parent)
+    : AgentBridge(piProgram, configurationRoot, dataRoot, {}, parent) {}
 
-AgentBridge::AgentBridge(const QString &piProgram, const QString &appDataRoot,
+AgentBridge::AgentBridge(const QString &piProgram,
+                         const QString &configurationRoot,
+                         const QString &dataRoot,
                          const PiLaunchOptions &launchOptions, QObject *parent)
     : QObject(parent),
       piProgram_(piProgram),
-      appDataRoot_(appDataRoot),
+      configurationRoot_(configurationRoot),
+      dataRoot_(dataRoot),
       launchOptions_(launchOptions) {}
 
 AgentBridge::~AgentBridge() { clearSession(); }
+
+QJsonObject AgentBridge::listTasks() const {
+  QJsonArray tasks;
+  QString error;
+  if (!readTaskIndex(&tasks, &error)) {
+    return {{QStringLiteral("ok"), false}, {QStringLiteral("error"), error}};
+  }
+  return {{QStringLiteral("ok"), true}, {QStringLiteral("tasks"), tasks}};
+}
+
+bool AgentBridge::saveTask(const QString &taskId, const QString &title,
+                           const QString &prompt, const QString &folderPath) {
+  QJsonArray tasks;
+  QString error;
+  if (!readTaskIndex(&tasks, &error)) {
+    emitError({}, QStringLiteral("TASK_STORAGE_ERROR"), error);
+    return false;
+  }
+
+  const QFileInfo folderInfo(folderPath);
+  const QString canonicalFolderPath = folderInfo.canonicalFilePath();
+  if (!validTaskText(taskId, kMaxTaskIdCharacters) ||
+      !validTaskText(title, kMaxTaskTitleCharacters) ||
+      !validTaskText(prompt, kMaxPromptCharacters) ||
+      !folderInfo.isAbsolute() || !folderInfo.isDir() ||
+      canonicalFolderPath.isEmpty() ||
+      !validTaskText(canonicalFolderPath, kMaxTaskPathCharacters)) {
+    emitError({}, QStringLiteral("INVALID_TASK"),
+              QStringLiteral("Task data is invalid."));
+    return false;
+  }
+
+  QJsonArray updatedTasks;
+  for (const QJsonValue &value : tasks) {
+    if (value.toObject().value(QStringLiteral("id")).toString() != taskId) {
+      updatedTasks.append(value);
+    }
+  }
+  updatedTasks.prepend(
+      QJsonObject{{QStringLiteral("id"), taskId},
+                  {QStringLiteral("title"), title.trimmed()},
+                  {QStringLiteral("prompt"), prompt},
+                  {QStringLiteral("folderPath"), canonicalFolderPath},
+                  {QStringLiteral("status"), QStringLiteral("recent")}});
+
+  if (!writeTaskIndex(updatedTasks, &error)) {
+    emitError({}, QStringLiteral("TASK_STORAGE_ERROR"), error);
+    return false;
+  }
+  return true;
+}
 
 void AgentBridge::openProjectSession(const QString &projectPath) {
   const QFileInfo projectInfo(projectPath);
@@ -539,52 +621,33 @@ bool AgentBridge::hasSession(const QString &sessionId) const {
 bool AgentBridge::ensurePrivateDirectories(QString *agentDir,
                                            QString *sessionDir,
                                            QString *error) const {
-  const QFileInfo rootInfo(appDataRoot_);
-  if (appDataRoot_.isEmpty() || !rootInfo.isAbsolute() || !rootInfo.isDir()) {
-    if (error) *error = QStringLiteral("Application data root is unavailable.");
+  if (configurationRoot_.isEmpty() || dataRoot_.isEmpty() ||
+      !QFileInfo(configurationRoot_).isAbsolute() ||
+      !QFileInfo(dataRoot_).isAbsolute() ||
+      !QDir().mkpath(configurationRoot_) || !QDir().mkpath(dataRoot_)) {
+    if (error) *error = QStringLiteral("Private storage roots are unavailable.");
     return false;
   }
 
-  const QString canonicalRootPath = rootInfo.canonicalFilePath();
-  if (canonicalRootPath.isEmpty()) {
-    if (error) *error = QStringLiteral("Application data root is unavailable.");
-    return false;
-  }
-
-  QDir root(canonicalRootPath);
-  if (!root.mkpath(QStringLiteral("pi-agent")) ||
-      !root.mkpath(QStringLiteral("sessions"))) {
-    if (error) *error = QStringLiteral("Cannot create private Pi directories.");
+  const QString canonicalConfigurationRoot =
+      QFileInfo(configurationRoot_).canonicalFilePath();
+  const QString canonicalDataRoot = QFileInfo(dataRoot_).canonicalFilePath();
+  if (canonicalConfigurationRoot.isEmpty() || canonicalDataRoot.isEmpty() ||
+      canonicalConfigurationRoot == canonicalDataRoot) {
+    if (error) *error = QStringLiteral("Private storage roots must be distinct.");
     return false;
   }
 
   const QFile::Permissions privatePermissions =
       QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner;
-  if (!QFile::setPermissions(canonicalRootPath, privatePermissions) ||
-      !QFile::setPermissions(root.filePath(QStringLiteral("pi-agent")),
-                             privatePermissions) ||
-      !QFile::setPermissions(root.filePath(QStringLiteral("sessions")),
-                             privatePermissions)) {
-    if (error) *error = QStringLiteral("Cannot secure private Pi directories.");
+  if (!QFile::setPermissions(canonicalConfigurationRoot, privatePermissions) ||
+      !QFile::setPermissions(canonicalDataRoot, privatePermissions)) {
+    if (error) *error = QStringLiteral("Cannot secure private storage roots.");
     return false;
   }
 
-  const QString rootPrefix = canonicalRootPath.endsWith(QDir::separator())
-                                 ? canonicalRootPath
-                                 : canonicalRootPath + QDir::separator();
-  const QString canonicalAgentDir =
-      QFileInfo(root.filePath(QStringLiteral("pi-agent"))).canonicalFilePath();
-  const QString canonicalSessionDir =
-      QFileInfo(root.filePath(QStringLiteral("sessions"))).canonicalFilePath();
-  if (canonicalAgentDir.isEmpty() || canonicalSessionDir.isEmpty() ||
-      !canonicalAgentDir.startsWith(rootPrefix) ||
-      !canonicalSessionDir.startsWith(rootPrefix)) {
-    if (error) *error = QStringLiteral("Private Pi directories escape the application root.");
-    return false;
-  }
-
-  *agentDir = canonicalAgentDir;
-  *sessionDir = canonicalSessionDir;
+  *agentDir = canonicalConfigurationRoot;
+  *sessionDir = canonicalDataRoot;
   return true;
 }
 
@@ -624,4 +687,80 @@ void AgentBridge::clearSession() {
   historyResponseReceived_ = false;
   pendingSessionSetupResponses_ = 0;
   currentTurnErrorReported_ = false;
+}
+
+QString AgentBridge::taskIndexPath() const {
+  return QDir(dataRoot_).filePath(QStringLiteral("tasks.json"));
+}
+
+bool AgentBridge::readTaskIndex(QJsonArray *tasks, QString *error) const {
+  if (!tasks || dataRoot_.isEmpty() || !QFileInfo(dataRoot_).isAbsolute() ||
+      !QDir().mkpath(dataRoot_) || !QFileInfo(dataRoot_).isDir()) {
+    if (error) *error = QStringLiteral("Task data root is unavailable.");
+    return false;
+  }
+
+  QFile file(taskIndexPath());
+  if (!file.exists()) {
+    *tasks = {};
+    return true;
+  }
+  if (!file.open(QIODevice::ReadOnly)) {
+    if (error) *error = QStringLiteral("Cannot read task index.");
+    return false;
+  }
+
+  QJsonParseError parseError;
+  const QJsonDocument document =
+      QJsonDocument::fromJson(file.readAll(), &parseError);
+  if (parseError.error != QJsonParseError::NoError || !document.isObject()) {
+    if (error) *error = QStringLiteral("Task index is invalid.");
+    return false;
+  }
+
+  const QJsonObject root = document.object();
+  const QJsonValue taskValue = root.value(QStringLiteral("tasks"));
+  if (root.value(QStringLiteral("version")).toInt() != 1 ||
+      !taskValue.isArray()) {
+    if (error) *error = QStringLiteral("Task index is invalid.");
+    return false;
+  }
+
+  QSet<QString> taskIds;
+  const QJsonArray storedTasks = taskValue.toArray();
+  for (const QJsonValue &value : storedTasks) {
+    if (!value.isObject() || !validTaskObject(value.toObject())) {
+      if (error) *error = QStringLiteral("Task index is invalid.");
+      return false;
+    }
+    const QString id = value.toObject().value(QStringLiteral("id")).toString();
+    if (taskIds.contains(id)) {
+      if (error) *error = QStringLiteral("Task index is invalid.");
+      return false;
+    }
+    taskIds.insert(id);
+  }
+
+  *tasks = storedTasks;
+  return true;
+}
+
+bool AgentBridge::writeTaskIndex(const QJsonArray &tasks, QString *error) const {
+  if (!QDir().mkpath(dataRoot_)) {
+    if (error) *error = QStringLiteral("Task data root is unavailable.");
+    return false;
+  }
+
+  const QJsonObject root{{QStringLiteral("version"), 1},
+                         {QStringLiteral("tasks"), tasks}};
+  const QByteArray contents =
+      QJsonDocument(root).toJson(QJsonDocument::Indented);
+  QSaveFile file(taskIndexPath());
+  if (!file.open(QIODevice::WriteOnly) || file.write(contents) != contents.size() ||
+      !file.commit()) {
+    if (error) *error = QStringLiteral("Cannot write task index.");
+    return false;
+  }
+  QFile::setPermissions(taskIndexPath(), QFile::ReadOwner | QFile::WriteOwner);
+  return true;
 }
