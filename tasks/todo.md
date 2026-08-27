@@ -21,7 +21,7 @@
   - Files: `src/ui/app/App.tsx`, `src/ui/features/conversation/ConversationView.tsx`, `tests/app.test.tsx`
 
 - [x] Task 5: 补充对话页样式、响应式布局、键盘焦点和减少动效处理。
-  - Acceptance: 复用现有视觉 token；320/768/1024/1440 宽度可用；无横向滚动。
+  - Acceptance: 复用现有视觉 token；运行状态灯清晰可读；320/768/1024/1440 宽度可用；无横向滚动。
   - Verify: `npm run build && npm run lint && npm run format:check`，再做浏览器检查。
   - Files: `src/ui/styles/global.css`, `tests/conversation-view.test.tsx`
 

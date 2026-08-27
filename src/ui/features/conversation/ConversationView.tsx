@@ -14,13 +14,41 @@ import type { TaskRecord } from "../home/task-state";
 
 const DEMO_EXECUTION_DELAY = 900;
 
-function folderName(path: string): string {
-  return path.split(/[\\/]/).filter(Boolean).at(-1) ?? path;
+type ConversationRunStatus = "running" | "completed";
+
+const conversationStatusLabels: Record<ConversationRunStatus, string> = {
+  running: "执行中",
+  completed: "已完成",
+};
+
+function ConversationStatusLight(props: { status: ConversationRunStatus }) {
+  const label = () => `运行状态：${conversationStatusLabels[props.status]}`;
+
+  return (
+    <div
+      aria-label={label()}
+      aria-live="polite"
+      class={`conversation-status-light conversation-status-light--${props.status}`}
+      role="status"
+    >
+      <span
+        aria-hidden="true"
+        class="conversation-status-light__bulb conversation-status-light__bulb--red"
+      />
+      <span
+        aria-hidden="true"
+        class="conversation-status-light__bulb conversation-status-light__bulb--yellow"
+      />
+      <span
+        aria-hidden="true"
+        class="conversation-status-light__bulb conversation-status-light__bulb--green"
+      />
+    </div>
+  );
 }
 
 export type ConversationViewProps = {
   task: TaskRecord;
-  onBack?: () => void;
 };
 
 export function ConversationView(props: ConversationViewProps) {
@@ -81,30 +109,17 @@ export function ConversationView(props: ConversationViewProps) {
     scheduleCompletion(nextConversation[1].id);
   };
 
+  const conversationStatus = (): ConversationRunStatus =>
+    messages().some((message) => message.execution?.status === "running")
+      ? "running"
+      : "completed";
+
   return (
     <main class="conversation-view">
       <header class="conversation-view__header">
         <div class="conversation-view__heading">
-          {props.onBack && (
-            <button
-              aria-label="Back to Home"
-              class="conversation-view__back"
-              title="Back to Home"
-              type="button"
-              onClick={props.onBack}
-            >
-              ←
-            </button>
-          )}
-          <div>
-            <h1>{props.task.title}</h1>
-            <p class="conversation-view__context">
-              <span class="conversation-view__context-dot" />
-              {folderName(props.task.folderPath)}
-              <span>·</span>
-              <span>演示对话</span>
-            </p>
-          </div>
+          <ConversationStatusLight status={conversationStatus()} />
+          <h1>{props.task.title}</h1>
         </div>
       </header>
 

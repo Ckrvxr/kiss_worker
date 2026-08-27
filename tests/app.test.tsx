@@ -50,7 +50,8 @@ describe("Kiss Worker app shell", () => {
 
     expect(screen.getAllByText("Add a friendly progress note").length).toBe(1);
 
-    await fireEvent.click(screen.getByRole("button", { name: "Back to Home" }));
+    window.history.replaceState({}, "", "/");
+    window.dispatchEvent(new PopStateEvent("popstate"));
 
     expect(window.location.pathname).toBe("/");
     expect(

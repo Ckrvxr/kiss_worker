@@ -75,7 +75,7 @@ try {
     }
   }
 
-  runBrowser(["click", 'button[aria-label="Back to Home"]']);
+  runBrowser(["back"]);
   runBrowser(["wait", "200"]);
   const homeUrl = runBrowser(["get", "url"]).trim();
   if (homeUrl !== url) {

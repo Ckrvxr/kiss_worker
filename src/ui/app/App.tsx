@@ -88,7 +88,7 @@ export function App(props: AppProps = {}) {
           <HomeView picker={props.folderPicker} onTaskCreated={openTask} />
         </Show>
         <Show when={router.route().name === "conversation" && activeTask()}>
-          {(task) => <ConversationView task={task()} onBack={goHome} />}
+          {(task) => <ConversationView task={task()} />}
         </Show>
       </div>
     </div>
