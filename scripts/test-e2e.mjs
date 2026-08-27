@@ -53,6 +53,7 @@ try {
     'textarea[aria-label="Task prompt"]',
     "验证本地目录和首条任务流程",
   ]);
+  runBrowser(["wait", "500"]);
   runBrowser(["click", 'button[aria-label="Send task"]']);
   runBrowser(["wait", "300"]);
   const snapshot = runBrowser(["snapshot", "-i", "--compact"]);

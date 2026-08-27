@@ -148,9 +148,9 @@ export function FolderSelector(props: { picker: FolderPicker }) {
     <button
       type="button"
       onClick={chooseFolder}
-      aria-label="Choose project folder"
+      aria-label="Open project folder"
     >
-      {folder() ?? "Choose project folder"}
+      {folder() ?? "Open project folder"}
     </button>
   );
 }

@@ -13,7 +13,7 @@ describe("Kiss Worker app shell", () => {
     ));
 
     await fireEvent.click(
-      screen.getByRole("button", { name: "Choose project folder" }),
+      screen.getByRole("button", { name: "Open project folder" }),
     );
     await fireEvent.input(
       screen.getByRole("textbox", { name: "Task prompt" }),

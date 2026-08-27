@@ -19,6 +19,8 @@ describe("Sidebar", () => {
     expect(screen.getByText("Recents")).toBeTruthy();
     expect(screen.getAllByText("Kiss Worker").length).toBeGreaterThan(0);
     expect(screen.getByText("Polish the home experience")).toBeTruthy();
+    expect(screen.queryByText("Local workspace")).toBeNull();
+    expect(screen.queryByText("Ready to explore")).toBeNull();
   });
 
   it("collapses to an icon-only navigation and can expand again", async () => {
@@ -52,5 +54,37 @@ describe("Sidebar", () => {
     await fireEvent.click(screen.getByRole("button", { name: "New chat" }));
 
     expect(onNewChat).toHaveBeenCalledOnce();
+  });
+
+  it("resizes with the edge handle and keyboard arrows", async () => {
+    render(() => <Sidebar />);
+
+    const sidebar = screen.getByRole("navigation", {
+      name: "Main navigation",
+    });
+    const resizeHandle = screen.getByRole("separator", {
+      name: "Resize sidebar",
+    });
+
+    expect(sidebar.getAttribute("style")).toContain("--sidebar-width: 260px");
+
+    await fireEvent.pointerDown(resizeHandle, {
+      clientX: 260,
+      button: 0,
+      pointerId: 1,
+    });
+    expect(sidebar.getAttribute("data-resizing")).toBe("true");
+
+    await fireEvent.pointerMove(window, {
+      clientX: 340,
+      pointerId: 1,
+    });
+    await fireEvent.pointerUp(window, { pointerId: 1 });
+
+    expect(sidebar.getAttribute("style")).toContain("--sidebar-width: 340px");
+    expect(sidebar.getAttribute("data-resizing")).toBe("false");
+
+    await fireEvent.keyDown(resizeHandle, { key: "ArrowLeft" });
+    expect(sidebar.getAttribute("style")).toContain("--sidebar-width: 324px");
   });
 });

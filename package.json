@@ -13,6 +13,7 @@
     "test:e2e": "node scripts/test-e2e.mjs"
   },
   "dependencies": {
+    "@tabler/icons": "^3.46.0",
     "solid-js": "latest"
   },
   "devDependencies": {
