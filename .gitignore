@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.agents/
+.codex/
+playwright-report/
+test-results/
+.env
+.env.local
+*.pem
+.DS_Store
