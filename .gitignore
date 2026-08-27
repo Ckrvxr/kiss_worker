@@ -7,6 +7,7 @@ test-results/
 .env
 .env.local
 *.pem
+*.bak
 .DS_Store
 CMakeFiles/
 qt/build/
