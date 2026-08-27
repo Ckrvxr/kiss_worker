@@ -35,7 +35,7 @@ function renderSidebar() {
 }
 
 describe("Sidebar", () => {
-  it("shows only persisted task groups when expanded", () => {
+  it("shows one flat persisted task list when expanded", () => {
     renderSidebar();
 
     expect(
@@ -46,12 +46,10 @@ describe("Sidebar", () => {
     expect(screen.getByText("Plugins")).toBeTruthy();
     expect(screen.getByText("Settings")).toBeTruthy();
     expect(screen.queryByText("Pinned")).toBeNull();
-    expect(screen.getByText("Projects")).toBeTruthy();
-    expect(screen.getByText("Recents")).toBeTruthy();
-    expect(screen.getAllByText("Kiss Worker").length).toBeGreaterThan(0);
-    expect(
-      screen.getAllByText("Polish the home experience").length,
-    ).toBeGreaterThan(0);
+    expect(screen.getByText("Tasks")).toBeTruthy();
+    expect(screen.queryByText("Projects")).toBeNull();
+    expect(screen.queryByText("Recents")).toBeNull();
+    expect(screen.getAllByText("Polish the home experience")).toHaveLength(1);
   });
 
   it("keeps chat controls outside the scrollable navigation content", () => {
@@ -70,7 +68,7 @@ describe("Sidebar", () => {
       fixedControls?.contains(screen.getByRole("button", { name: "Search" })),
     ).toBe(true);
     expect(scrollContent?.contains(screen.getByText("Navigate"))).toBe(true);
-    expect(scrollContent?.contains(screen.getByText("Recents"))).toBe(true);
+    expect(scrollContent?.contains(screen.getByText("Tasks"))).toBe(true);
   });
 
   it("keeps icons fixed when task labels are long", () => {
@@ -78,11 +76,9 @@ describe("Sidebar", () => {
       "这是一条非常长的任务名称，用来验证侧栏省略不会挤压左侧图标";
     render(() => <Sidebar tasks={[task(longTitle)]} />);
 
-    const recentTask = screen
-      .getAllByRole("button", { name: longTitle })
-      .at(-1)!;
-    const icon = recentTask.querySelector("svg");
-    const label = recentTask.querySelector(".sidebar-link__label");
+    const taskButton = screen.getByRole("button", { name: longTitle });
+    const icon = taskButton.querySelector("svg");
+    const label = taskButton.querySelector(".sidebar-link__label");
 
     expect(icon?.getAttribute("width")).toBe("18");
     expect(icon?.getAttribute("height")).toBe("18");
@@ -141,7 +137,7 @@ describe("Sidebar", () => {
     expect(onConversationSelect).toHaveBeenCalledWith(sidebarTasks[0]);
   });
 
-  it("filters persisted conversation groups from the sidebar search", async () => {
+  it("filters persisted tasks from the sidebar search", async () => {
     renderSidebar();
 
     await fireEvent.click(screen.getByRole("button", { name: "Search" }));
@@ -156,12 +152,12 @@ describe("Sidebar", () => {
     ).toBeGreaterThan(0);
     expect(screen.queryByText("Polish the home experience")).toBeNull();
     expect(screen.queryByText("Fix API retry loop")).toBeNull();
-    expect(screen.getByText("Study Sprint")).toBeTruthy();
+    expect(screen.queryByText("Study Sprint")).toBeNull();
     expect(
-      within(screen.getByRole("region", { name: "Projects" })).queryByText(
-        "Kiss Worker",
+      within(screen.getByRole("region", { name: "Tasks" })).getByText(
+        "Sketch a research plan",
       ),
-    ).toBeNull();
+    ).toBeTruthy();
   });
 
   it("focuses the search input when search opens", async () => {
@@ -174,7 +170,7 @@ describe("Sidebar", () => {
     );
   });
 
-  it("nests project conversations and loads four more at a time", async () => {
+  it("shows tasks flat and loads four more at a time", async () => {
     renderSidebar();
 
     expect(
@@ -188,64 +184,65 @@ describe("Sidebar", () => {
     expect(screen.queryByText("Connect local providers safely")).toBeNull();
     expect(screen.queryByText("Prepare a focused reading list")).toBeNull();
     expect(
-      screen.getByRole("button", {
-        name: "Load more conversations in Kiss Worker",
-      }),
-    ).toBeTruthy();
-    expect(
-      screen.getByRole("button", {
-        name: "Load more conversations in Study Sprint",
-      }),
-    ).toBeTruthy();
-    expect(
-      screen.getByRole("button", { name: "Load more recent conversations" }),
+      screen.getByRole("button", { name: "Load more tasks" }),
     ).toBeTruthy();
 
     await fireEvent.click(
       screen.getByRole("button", {
-        name: "Load more conversations in Kiss Worker",
+        name: "Load more tasks",
       }),
     );
 
     expect(
       screen.getAllByText("Connect local providers safely").length,
     ).toBeGreaterThan(0);
+    expect(screen.queryByText("Prepare a focused reading list")).toBeNull();
+
+    await fireEvent.click(
+      screen.getByRole("button", { name: "Load more tasks" }),
+    );
+
+    expect(screen.getByText("Prepare a focused reading list")).toBeTruthy();
     expect(
-      screen.queryByRole("button", {
-        name: "Load more conversations in Kiss Worker",
-      }),
+      screen.getByRole("button", { name: "Load more tasks" }),
+    ).toBeTruthy();
+
+    await fireEvent.click(
+      screen.getByRole("button", { name: "Load more tasks" }),
+    );
+
+    expect(screen.getByText("Review the learning goals")).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: "Load more tasks" }),
     ).toBeNull();
   });
 
-  it("can collapse and expand a project conversation group", async () => {
+  it("can collapse and expand the task section", async () => {
     renderSidebar();
 
-    const projects = screen.getByRole("region", { name: "Projects" });
-    const project = within(projects).getByRole("button", {
-      name: "Kiss Worker",
+    const tasks = screen.getByRole("region", { name: "Tasks" });
+    const toggle = within(tasks).getByRole("button", {
+      name: "Collapse Tasks",
     });
-    const projectContainer = project.closest(".sidebar-project") as HTMLElement;
-    expect(project.getAttribute("aria-expanded")).toBe("true");
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
 
-    await fireEvent.click(project);
+    await fireEvent.click(toggle);
 
-    expect(project.getAttribute("aria-expanded")).toBe("false");
-    expect(
-      within(projectContainer).queryByText("Add project folder flow"),
-    ).toBeNull();
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(within(tasks).queryByText("Add project folder flow")).toBeNull();
 
-    await fireEvent.click(project);
+    await fireEvent.click(
+      within(tasks).getByRole("button", { name: "Expand Tasks" }),
+    );
 
-    expect(project.getAttribute("aria-expanded")).toBe("true");
-    expect(
-      within(projectContainer).getByText("Add project folder flow"),
-    ).toBeTruthy();
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(within(tasks).getByText("Add project folder flow")).toBeTruthy();
   });
 
   it("collapses each dynamic sidebar section from its heading control", async () => {
     renderSidebar();
 
-    for (const label of ["Navigate", "Projects", "Recents"]) {
+    for (const label of ["Navigate", "Tasks"]) {
       expect(
         screen.getByRole("button", { name: `Collapse ${label}` }),
       ).toBeTruthy();

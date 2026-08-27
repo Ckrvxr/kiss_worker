@@ -471,43 +471,10 @@ button:disabled {
   color: var(--ink-faint);
 }
 
-.sidebar-project {
-  min-width: 0;
-}
-
-.sidebar-project__toggle {
-  font-weight: 900;
-}
-
-.sidebar-project__chevron {
-  flex: 0 0 auto;
-  margin-left: auto;
-  color: var(--ink-faint);
-}
-
-.sidebar-project__sessions {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin-top: 1px;
-}
-
-.sidebar-link--nested {
-  min-height: 32px;
-  padding-left: 32px;
-  gap: 8px;
-  font-size: 12px;
-}
-
-.sidebar-link--nested > svg {
-  flex: 0 0 auto;
-  opacity: 0.82;
-}
-
 .sidebar-load-more {
   align-self: flex-start;
   min-height: 28px;
-  margin: 2px 0 0 32px;
+  margin: 2px 0 0 11px;
   padding: 0 8px;
   color: var(--green-strong);
   background: transparent;
@@ -524,10 +491,6 @@ button:disabled {
   color: var(--ink);
   background: var(--green-pale);
   transform: translateX(2px);
-}
-
-.sidebar-load-more--recent {
-  margin-left: 11px;
 }
 
 .sidebar--collapsed .sidebar-link {
