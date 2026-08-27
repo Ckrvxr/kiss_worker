@@ -4,9 +4,11 @@ import type { TaskRecord } from "../features/home/task-state";
 import { ConversationView } from "../features/conversation/ConversationView";
 import { Sidebar } from "../features/shell/Sidebar";
 import { createAppRouter } from "./app-router";
+import type { AgentBridge } from "../../bridge/agent-contract";
 
 type AppProps = {
   folderPicker?: FolderPicker;
+  agentBridge?: AgentBridge;
 };
 
 const DEMO_FOLDER_PATH = "/Users/ckrvxr/MyWorkSpace/kiss_worker";
@@ -23,6 +25,7 @@ function createSidebarTask(title: string): TaskRecord {
   return {
     id: demoTaskId(title),
     title,
+    prompt: title,
     folderPath: DEMO_FOLDER_PATH,
     status: "recent",
   };
@@ -41,6 +44,7 @@ function createRouteFallbackTask(taskId: string): TaskRecord {
   return {
     id: taskId,
     title: title || "Conversation",
+    prompt: title || "Conversation",
     folderPath: DEMO_FOLDER_PATH,
     status: "recent",
   };
@@ -88,7 +92,9 @@ export function App(props: AppProps = {}) {
           <HomeView picker={props.folderPicker} onTaskCreated={openTask} />
         </Show>
         <Show when={router.route().name === "conversation" && activeTask()}>
-          {(task) => <ConversationView task={task()} />}
+          {(task) => (
+            <ConversationView task={task()} agentBridge={props.agentBridge} />
+          )}
         </Show>
       </div>
     </div>

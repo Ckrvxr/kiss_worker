@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   completeExecution,
+  createConversationFromHistory,
   createDemoConversation,
   toggleExecutionProcess,
   type ExecutionProcess,
@@ -48,5 +49,80 @@ describe("conversation state", () => {
 
     expect(expanded.isExpanded).toBe(true);
     expect(toggleExecutionProcess(expanded).isExpanded).toBe(false);
+  });
+
+  it("turns persisted Pi messages into displayable conversation messages", () => {
+    expect(
+      createConversationFromHistory({
+        messages: [
+          {
+            id: "user-1",
+            role: "user",
+            content: "先检查项目",
+            tools: [],
+            status: "completed",
+          },
+          {
+            id: "assistant-1",
+            role: "assistant",
+            content: "我检查好了。",
+            tools: [
+              {
+                id: "tool-1",
+                name: "read",
+                output: "package.json",
+                isError: false,
+              },
+            ],
+            status: "completed",
+          },
+        ],
+      }),
+    ).toEqual([
+      {
+        id: "history-user-1",
+        role: "user",
+        content: "先检查项目",
+      },
+      {
+        id: "history-assistant-1",
+        role: "assistant",
+        content: "我检查好了。",
+        execution: {
+          status: "completed",
+          isExpanded: false,
+          summary: "已完成 · 1 个步骤",
+          steps: [
+            {
+              id: "tool-1",
+              kind: "tool",
+              label: "read",
+              detail: "package.json",
+            },
+          ],
+        },
+      },
+    ]);
+  });
+
+  it("keeps persisted assistant errors visible", () => {
+    const [message] = createConversationFromHistory({
+      messages: [
+        {
+          id: "assistant-error",
+          role: "assistant",
+          content: "",
+          tools: [],
+          status: "error",
+          error: "模型请求失败",
+        },
+      ],
+    });
+
+    expect(message).toMatchObject({
+      role: "assistant",
+      content: "执行失败：模型请求失败",
+      execution: { status: "completed" },
+    });
   });
 });

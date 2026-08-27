@@ -40,6 +40,7 @@ describe("HomeView", () => {
     expect(onTaskCreated).toHaveBeenCalledWith({
       id: expect.any(String),
       title: "Polish the home experience",
+      prompt: "Polish the home experience",
       folderPath: "/Users/me/kiss-worker",
       status: "recent",
     });

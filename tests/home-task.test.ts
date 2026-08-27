@@ -30,6 +30,7 @@ describe("Home task creation", () => {
     expect(task).toEqual({
       id: "task-1",
       title: "Polish the home experience",
+      prompt: "Polish the home experience",
       folderPath: "/Users/me/kiss-worker",
       status: "recent",
     });

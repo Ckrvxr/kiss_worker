@@ -1,3 +1,5 @@
+import type { AgentSessionHistory } from "../../../bridge/agent-contract";
+
 export type ConversationRole = "user" | "assistant";
 export type ExecutionStepKind = "thinking" | "execution" | "tool";
 export type ExecutionStatus = "running" | "completed";
@@ -77,6 +79,68 @@ export function createDemoConversation(
       },
     },
   ];
+}
+
+export function createLiveConversation(
+  prompt: string,
+  idPrefix = "live",
+): ConversationMessage[] {
+  return [
+    {
+      id: `${idPrefix}-user`,
+      role: "user",
+      content: prompt,
+    },
+    {
+      id: `${idPrefix}-assistant`,
+      role: "assistant",
+      content: "",
+      execution: {
+        status: "running",
+        isExpanded: true,
+        steps: [],
+        summary: executionSummary("running", 0),
+      },
+    },
+  ];
+}
+
+export function createConversationFromHistory(
+  history: AgentSessionHistory,
+): ConversationMessage[] {
+  return history.messages.map((message) => {
+    if (message.role === "user") {
+      return {
+        id: `history-${message.id}`,
+        role: "user",
+        content: message.content,
+      };
+    }
+
+    const steps: ExecutionStep[] = message.tools.map((tool) => ({
+      id: tool.id,
+      kind: "tool",
+      label: tool.name,
+      detail: tool.output || (tool.isError ? "执行失败" : "已完成"),
+    }));
+    const content = message.error
+      ? message.content
+        ? `${message.content}\n\n执行失败：${message.error}`
+        : `执行失败：${message.error}`
+      : message.content;
+
+    return {
+      id: `history-${message.id}`,
+      role: "assistant",
+      content,
+      execution: {
+        status: "completed",
+        isExpanded: false,
+        steps,
+        summary: executionSummary("completed", steps.length),
+      },
+    };
+  });
 }
 
 export function completeExecution(process: ExecutionProcess): ExecutionProcess {

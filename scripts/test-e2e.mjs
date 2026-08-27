@@ -63,16 +63,18 @@ try {
     throw new Error(`Expected conversation route, received ${conversationUrl}`);
   }
 
-  for (const expected of [
-    "验证本地目录和首条任务流程",
-    "Collapse execution process",
-    "Send message",
-  ]) {
+  for (const expected of ["验证本地目录和首条任务流程", "Send message"]) {
     if (!snapshot.includes(expected)) {
       throw new Error(
         `Expected ${JSON.stringify(expected)} in browser snapshot`,
       );
     }
+  }
+  if (
+    !snapshot.includes("Collapse execution process") &&
+    !snapshot.includes("Expand execution process")
+  ) {
+    throw new Error("Expected an execution-process toggle in browser snapshot");
   }
 
   runBrowser(["back"]);

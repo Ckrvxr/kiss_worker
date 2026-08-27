@@ -1,0 +1,226 @@
+import { fireEvent, screen, waitFor } from "@testing-library/dom";
+import { render } from "@solidjs/testing-library";
+import { describe, expect, it, vi } from "vitest";
+import type {
+  AgentBridge,
+  AgentEvent,
+  AgentSessionHistory,
+} from "../src/bridge/agent-contract";
+import { ConversationView } from "../src/ui/features/conversation/ConversationView";
+
+const task = {
+  id: "task-live",
+  title: "Use the private Pi session",
+  folderPath: "/Users/me/kiss-worker",
+  status: "recent" as const,
+};
+
+function createLiveBridge(
+  completePrompt = true,
+  history: AgentSessionHistory = { messages: [] },
+  streamingText?: string,
+  errorMessage?: string,
+  tool?: { name: string; output: string; isError: boolean },
+): AgentBridge {
+  const listeners = new Set<(event: AgentEvent) => void>();
+  const emit = (event: AgentEvent) => {
+    for (const listener of listeners) listener(event);
+  };
+
+  return {
+    openProjectSession: vi.fn(async () => ({
+      sessionId: "session-live",
+      projectPath: task.folderPath,
+      state: "ready" as const,
+      history,
+    })),
+    prompt: vi.fn(async ({ sessionId }) => {
+      emit({ type: "agent_start", sessionId });
+      if (tool) {
+        emit({
+          type: "tool_start",
+          sessionId,
+          toolCallId: "tool-live",
+          toolName: tool.name,
+        });
+      }
+      if (streamingText) {
+        emit({ type: "text_delta", sessionId, delta: streamingText });
+      }
+      if (tool) {
+        emit({
+          type: "tool_end",
+          sessionId,
+          toolCallId: "tool-live",
+          toolName: tool.name,
+          output: tool.output,
+          isError: tool.isError,
+        });
+      }
+      if (errorMessage) {
+        emit({
+          type: "agent_error",
+          sessionId,
+          code: "PI_AGENT_ERROR",
+          message: errorMessage,
+        });
+      }
+      if (!completePrompt) return;
+      emit({
+        type: "text_delta",
+        sessionId,
+        delta: "来自 Pi 的真实响应",
+      });
+      emit({ type: "agent_end", sessionId });
+    }),
+    abort: vi.fn(async ({ sessionId }) => {
+      emit({ type: "agent_end", sessionId });
+    }),
+    close: vi.fn(async () => undefined),
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+}
+
+describe("ConversationView with AgentBridge", () => {
+  it("opens the project session and renders Pi response events", async () => {
+    const bridge = createLiveBridge();
+    render(() => <ConversationView task={task} agentBridge={bridge} />);
+
+    await waitFor(() => {
+      expect(screen.getByText("来自 Pi 的真实响应")).toBeTruthy();
+    });
+    expect(bridge.openProjectSession).toHaveBeenCalledWith({
+      projectPath: task.folderPath,
+    });
+    expect(bridge.prompt).toHaveBeenCalledWith({
+      sessionId: "session-live",
+      message: task.title,
+    });
+    expect(
+      screen.getByRole("status", { name: "运行状态：已完成" }),
+    ).toBeTruthy();
+  });
+
+  it("sends follow-up prompts through the same project session", async () => {
+    const bridge = createLiveBridge();
+    render(() => <ConversationView task={task} agentBridge={bridge} />);
+    await waitFor(() => expect(bridge.prompt).toHaveBeenCalledTimes(1));
+
+    await fireEvent.input(
+      screen.getByRole("textbox", { name: "Task prompt" }),
+      { target: { value: "继续检查一下" } },
+    );
+    await fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+
+    await waitFor(() => expect(bridge.prompt).toHaveBeenCalledTimes(2));
+    expect(bridge.prompt).toHaveBeenLastCalledWith({
+      sessionId: "session-live",
+      message: "继续检查一下",
+    });
+  });
+
+  it("lets the user abort a running Pi turn", async () => {
+    const bridge = createLiveBridge(false);
+    render(() => <ConversationView task={task} agentBridge={bridge} />);
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "停止执行" })).toBeTruthy(),
+    );
+    await fireEvent.click(screen.getByRole("button", { name: "停止执行" }));
+    expect(bridge.abort).toHaveBeenCalledWith({ sessionId: "session-live" });
+  });
+
+  it("shows streamed assistant text before the Pi turn finishes", async () => {
+    const bridge = createLiveBridge(false, { messages: [] }, "流式片段");
+    render(() => <ConversationView task={task} agentBridge={bridge} />);
+
+    await waitFor(() => {
+      expect(screen.getByText("流式片段")).toBeTruthy();
+    });
+  });
+
+  it("keeps runtime errors visible after partial assistant output", async () => {
+    const bridge = createLiveBridge(
+      false,
+      { messages: [] },
+      "已经输出的内容",
+      "模型请求失败",
+    );
+    render(() => <ConversationView task={task} agentBridge={bridge} />);
+
+    await waitFor(() => {
+      expect(
+        screen.getByText("执行失败：模型请求失败", { exact: false }),
+      ).toBeTruthy();
+    });
+  });
+
+  it("shows live tool names and results in the execution process", async () => {
+    const bridge = createLiveBridge(
+      true,
+      { messages: [] },
+      undefined,
+      undefined,
+      {
+        name: "read",
+        output: "文件内容",
+        isError: false,
+      },
+    );
+    render(() => <ConversationView task={task} agentBridge={bridge} />);
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole("button", { name: "Expand execution process" }),
+      ).toBeTruthy();
+    });
+    await fireEvent.click(
+      screen.getByRole("button", { name: "Expand execution process" }),
+    );
+    expect(screen.getByText("read")).toBeTruthy();
+    expect(screen.getByText("文件内容")).toBeTruthy();
+  });
+
+  it("restores persisted history and does not resend the first prompt", async () => {
+    const bridge = createLiveBridge(true, {
+      messages: [
+        {
+          id: "old-user",
+          role: "user",
+          content: "之前的问题",
+          tools: [],
+          status: "completed",
+        },
+        {
+          id: "old-assistant",
+          role: "assistant",
+          content: "之前的回答",
+          tools: [
+            {
+              id: "old-tool",
+              name: "read",
+              output: "历史工具结果",
+              isError: false,
+            },
+          ],
+          status: "completed",
+        },
+      ],
+    });
+    render(() => <ConversationView task={task} agentBridge={bridge} />);
+
+    await waitFor(() => {
+      expect(screen.getByText("之前的问题")).toBeTruthy();
+      expect(screen.getByText("之前的回答")).toBeTruthy();
+    });
+    expect(bridge.prompt).not.toHaveBeenCalled();
+
+    await fireEvent.click(
+      screen.getByRole("button", { name: "Expand execution process" }),
+    );
+    expect(screen.getByText("历史工具结果")).toBeTruthy();
+  });
+});

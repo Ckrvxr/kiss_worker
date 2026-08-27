@@ -104,8 +104,10 @@ export function ConversationMessageCard(props: {
                 </>
               )}
             </Show>
-            <Show when={!execution() || execution()?.status === "completed"}>
-              <p>{props.message.content}</p>
+            <Show when={props.message.content}>
+              <p aria-live={isRunning() ? "polite" : undefined}>
+                {props.message.content}
+              </p>
             </Show>
           </Show>
         </div>

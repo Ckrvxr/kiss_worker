@@ -1,6 +1,7 @@
 export type TaskRecord = {
   id: string;
   title: string;
+  prompt?: string;
   folderPath: string;
   status: "recent";
 };
@@ -29,6 +30,7 @@ export function createTaskRecord(
   return {
     id: createId(),
     title: createTaskTitle(prompt),
+    prompt,
     folderPath,
     status: "recent",
   };

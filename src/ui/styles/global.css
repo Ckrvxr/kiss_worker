@@ -1656,6 +1656,25 @@ kbd {
   box-shadow: 0 10px 28px rgba(72, 108, 78, 0.09);
 }
 
+.conversation-abort-button {
+  display: block;
+  margin: 0 auto 8px;
+  padding: 6px 12px;
+  color: var(--ink-soft);
+  background: rgba(255, 253, 249, 0.74);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-size: 11px;
+  font-weight: 900;
+}
+
+.conversation-abort-button:hover,
+.conversation-abort-button:focus-visible {
+  color: var(--ink);
+  background: var(--surface);
+  border-color: var(--coral);
+}
+
 .conversation-view__demo-note {
   margin: 8px 0 0;
   color: var(--ink-faint);
