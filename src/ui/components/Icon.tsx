@@ -62,11 +62,8 @@ const icons: Record<IconName, string> = {
   study: book,
 };
 
-function iconMarkup(markup: string, size: number): string {
-  return markup
-    .replace(/\bwidth="24"/, `width="${size}"`)
-    .replace(/\bheight="24"/, `height="${size}"`)
-    .replace(/\bstroke-width="2"/, 'stroke-width="1.8"');
+function iconContents(markup: string): string {
+  return markup.replace(/^\s*<svg[^>]*>/, "").replace(/<\/svg>\s*$/, "");
 }
 
 export function Icon(props: {
@@ -75,11 +72,18 @@ export function Icon(props: {
   class?: string;
 }): JSX.Element {
   return (
-    <span
+    <svg
       aria-hidden="true"
-      class={props.class}
-      innerHTML={iconMarkup(icons[props.name], props.size ?? 20)}
-      style={{ display: "inline-flex", "line-height": "0" }}
+      class={`tabler-icon ${props.class ?? ""}`}
+      fill="none"
+      height={props.size ?? 20}
+      innerHTML={iconContents(icons[props.name])}
+      stroke="currentColor"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      stroke-width="1.8"
+      viewBox="0 0 24 24"
+      width={props.size ?? 20}
     />
   );
 }

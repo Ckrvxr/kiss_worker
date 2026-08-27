@@ -51,7 +51,7 @@ function SidebarLink(
     >
       <Icon name={props.icon} size={19} />
       <Show when={!props.collapsed}>
-        <span>{props.label}</span>
+        <span class="sidebar-link__label">{props.label}</span>
       </Show>
     </button>
   );
@@ -209,7 +209,7 @@ export function Sidebar(
               >
                 <Icon name="pin" size={18} />
                 <Show when={!collapsed()}>
-                  <span>{item}</span>
+                  <span class="sidebar-link__label">{item}</span>
                 </Show>
               </button>
             )}
@@ -233,7 +233,7 @@ export function Sidebar(
               >
                 <Icon name="clock" size={18} />
                 <Show when={!collapsed()}>
-                  <span>{item}</span>
+                  <span class="sidebar-link__label">{item}</span>
                 </Show>
               </button>
             )}

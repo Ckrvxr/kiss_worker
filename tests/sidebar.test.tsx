@@ -23,6 +23,26 @@ describe("Sidebar", () => {
     expect(screen.queryByText("Ready to explore")).toBeNull();
   });
 
+  it("keeps icons fixed when task labels are long", () => {
+    render(() => (
+      <Sidebar
+        recentTasks={[
+          "这是一条非常长的任务名称，用来验证侧栏省略不会挤压左侧图标",
+        ]}
+      />
+    ));
+
+    const recentTask = screen.getByRole("button", {
+      name: "这是一条非常长的任务名称，用来验证侧栏省略不会挤压左侧图标",
+    });
+    const icon = recentTask.querySelector("svg");
+    const label = recentTask.querySelector(".sidebar-link__label");
+
+    expect(icon?.getAttribute("width")).toBe("18");
+    expect(icon?.getAttribute("height")).toBe("18");
+    expect(label?.textContent).toContain("这是一条非常长的任务名称");
+  });
+
   it("collapses to an icon-only navigation and can expand again", async () => {
     render(() => <Sidebar />);
 

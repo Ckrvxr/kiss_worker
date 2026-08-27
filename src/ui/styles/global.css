@@ -302,7 +302,13 @@ button:disabled {
     transform 170ms var(--ease-spring);
 }
 
-.sidebar-link span {
+.sidebar-link > svg {
+  flex: 0 0 auto;
+}
+
+.sidebar-link__label {
+  min-width: 0;
+  flex: 1 1 auto;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

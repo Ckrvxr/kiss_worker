@@ -10,7 +10,7 @@ describe("Icon", () => {
       </div>
     ));
 
-    const icons = container.querySelectorAll("svg.icon-tabler");
+    const icons = container.querySelectorAll("svg.tabler-icon");
 
     expect(icons).toHaveLength(2);
     expect(Array.from(icons).every((icon) => icon.querySelector("path"))).toBe(
