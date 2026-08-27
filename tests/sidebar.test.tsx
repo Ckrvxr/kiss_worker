@@ -152,6 +152,32 @@ describe("Sidebar", () => {
     expect(screen.getByText("Polish the Home workspace")).toBeTruthy();
   });
 
+  it("collapses each sidebar section from its heading control", async () => {
+    render(() => <Sidebar />);
+
+    for (const label of ["Navigate", "Pinned", "Projects", "Recents"]) {
+      expect(
+        screen.getByRole("button", { name: `Collapse ${label}` }),
+      ).toBeTruthy();
+    }
+
+    const navigateToggle = screen.getByRole("button", {
+      name: "Collapse Navigate",
+    });
+    await fireEvent.click(navigateToggle);
+
+    expect(navigateToggle.getAttribute("aria-expanded")).toBe("false");
+    expect(
+      screen
+        .getByRole("region", { name: "Navigate" })
+        .classList.contains("sidebar-section--collapsed"),
+    ).toBe(true);
+    expect(screen.queryByRole("button", { name: "Scheduled" })).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Expand Navigate" }),
+    ).toBeTruthy();
+  });
+
   it("resizes with the edge handle and keyboard arrows", async () => {
     render(() => <Sidebar />);
 

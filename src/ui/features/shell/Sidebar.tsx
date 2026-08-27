@@ -94,14 +94,34 @@ function SidebarLink(
 function SidebarSection(props: {
   label: string;
   collapsed: boolean;
+  expanded: boolean;
   children: JSX.Element;
+  onToggle: () => void;
 }) {
   return (
-    <section aria-label={props.label} class="sidebar-section">
+    <section
+      aria-label={props.label}
+      class={`sidebar-section ${props.expanded ? "" : "sidebar-section--collapsed"}`}
+    >
       <Show when={!props.collapsed}>
-        <h2 class="sidebar-section__title">{props.label}</h2>
+        <div class="sidebar-section__header">
+          <h2 class="sidebar-section__title">{props.label}</h2>
+          <button
+            aria-expanded={props.expanded}
+            aria-label={`${props.expanded ? "Collapse" : "Expand"} ${props.label}`}
+            class="sidebar-section__toggle"
+            title={`${props.expanded ? "Collapse" : "Expand"} ${props.label}`}
+            type="button"
+            onClick={props.onToggle}
+          >
+            <Icon
+              name={props.expanded ? "chevron-down" : "chevron-right"}
+              size={15}
+            />
+          </button>
+        </div>
       </Show>
-      {props.children}
+      <Show when={props.expanded}>{props.children}</Show>
     </section>
   );
 }
@@ -185,6 +205,9 @@ export function Sidebar(
   const [expandedProjects, setExpandedProjects] = createSignal<
     Record<string, boolean>
   >({});
+  const [expandedSections, setExpandedSections] = createSignal<
+    Record<string, boolean>
+  >({});
   let resizePointerId: number | null = null;
   let resizeHandle: HTMLElement | null = null;
   let sidebarElement: HTMLElement | null = null;
@@ -222,6 +245,8 @@ export function Sidebar(
     projectVisibleCounts()[label] ?? SIDEBAR_PAGE_SIZE;
   const isProjectExpanded = (label: string) =>
     expandedProjects()[label] ?? true;
+  const isSectionExpanded = (label: string) =>
+    expandedSections()[label] ?? true;
   const hasSearchResults = () =>
     filteredPinnedItems().length > 0 ||
     filteredProjectItems().length > 0 ||
@@ -240,6 +265,13 @@ export function Sidebar(
     setExpandedProjects((projects) => ({
       ...projects,
       [label]: !isProjectExpanded(label),
+    }));
+  };
+
+  const toggleSection = (label: string) => {
+    setExpandedSections((sections) => ({
+      ...sections,
+      [label]: !isSectionExpanded(label),
     }));
   };
 
@@ -405,14 +437,24 @@ export function Sidebar(
           </Show>
         </Show>
 
-        <SidebarSection collapsed={collapsed()} label="Navigate">
+        <SidebarSection
+          collapsed={collapsed()}
+          expanded={isSectionExpanded("Navigate")}
+          label="Navigate"
+          onToggle={() => toggleSection("Navigate")}
+        >
           <For each={appNavigation}>
             {(item) => <SidebarLink {...item} collapsed={collapsed()} />}
           </For>
         </SidebarSection>
 
         <Show when={filteredPinnedItems().length > 0}>
-          <SidebarSection collapsed={collapsed()} label="Pinned">
+          <SidebarSection
+            collapsed={collapsed()}
+            expanded={isSectionExpanded("Pinned")}
+            label="Pinned"
+            onToggle={() => toggleSection("Pinned")}
+          >
             <For each={filteredPinnedItems()}>
               {(item) => (
                 <button
@@ -432,7 +474,12 @@ export function Sidebar(
         </Show>
 
         <Show when={filteredProjectItems().length > 0}>
-          <SidebarSection collapsed={collapsed()} label="Projects">
+          <SidebarSection
+            collapsed={collapsed()}
+            expanded={isSectionExpanded("Projects")}
+            label="Projects"
+            onToggle={() => toggleSection("Projects")}
+          >
             <For each={filteredProjectItems()}>
               {(item) => (
                 <ProjectGroup
@@ -450,7 +497,12 @@ export function Sidebar(
         </Show>
 
         <Show when={visibleRecentItems().length > 0}>
-          <SidebarSection collapsed={collapsed()} label="Recents">
+          <SidebarSection
+            collapsed={collapsed()}
+            expanded={isSectionExpanded("Recents")}
+            label="Recents"
+            onToggle={() => toggleSection("Recents")}
+          >
             <For each={visibleRecentItems()}>
               {(item) => (
                 <button
