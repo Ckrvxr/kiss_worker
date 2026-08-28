@@ -9,6 +9,8 @@ const configuredAgentDir = process.env.KISS_WORKER_PI_AGENT_DIR;
 const levels = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
 const pendingPrompts = new Map();
 let promptSequence = 0;
+let turnSequence = 0;
+let eventSequence = 0;
 let runtime;
 let modelAccess;
 let createAgentSession;
@@ -17,13 +19,15 @@ let activeLogin = false;
 let activeSession;
 let activeSessionId = "";
 let activeUnsubscribe;
+let activeTurn;
+let activePrompt;
 let operationQueue = Promise.resolve();
 
 function write(value) {
   process.stdout.write(`${JSON.stringify(value)}\n`);
 }
 
-function failure(id, message, scope = "model", command = "") {
+function failure(id, message, scope = "model", command = "", extra = {}) {
   write({
     type: "response",
     scope,
@@ -31,6 +35,7 @@ function failure(id, message, scope = "model", command = "") {
     command,
     success: false,
     error: message,
+    ...extra,
   });
 }
 
@@ -172,9 +177,47 @@ function serializeHistory(messages) {
   return { messages: normalized };
 }
 
-function serializeAgentEvent(event, sessionId) {
+function createTurnContext(sessionId, requestedTurnId) {
+  const turnId =
+    typeof requestedTurnId === "string" &&
+    /^[^/\\\0]{1,128}$/.test(requestedTurnId) &&
+    requestedTurnId.trim().length > 0
+      ? requestedTurnId
+      : `turn-${++turnSequence}`;
+  return {
+    sessionId,
+    turnId,
+    assistantSegment: 0,
+    messageId: `${turnId}-assistant-0`,
+    assistantMessageEnded: false,
+    ended: false,
+  };
+}
+
+function eventIdentity(context, includeMessage = false) {
+  if (!context) return {};
+  return {
+    eventId: `${context.sessionId}:${context.turnId}:event-${++eventSequence}`,
+    turnId: context.turnId,
+    ...(includeMessage ? { messageId: context.messageId } : {}),
+  };
+}
+
+function nextAssistantSegment(context) {
+  if (!context) return;
+  if (context.assistantMessageEnded) {
+    context.assistantSegment += 1;
+    context.messageId = `${context.turnId}-assistant-${context.assistantSegment}`;
+    context.assistantMessageEnded = false;
+  }
+}
+
+function serializeAgentEvent(event, sessionId, context = activeTurn) {
   if (!event || typeof event.type !== "string") return null;
-  const base = { type: event.type, sessionId };
+  const identity = eventIdentity(context);
+  const messageIdentity = () =>
+    context ? { messageId: context.messageId } : {};
+  const base = { type: event.type, sessionId, ...identity };
   switch (event.type) {
     case "message_update": {
       const messageEvent = event.assistantMessageEvent;
@@ -186,8 +229,10 @@ function serializeAgentEvent(event, sessionId) {
       ) {
         return null;
       }
+      nextAssistantSegment(context);
       return {
         ...base,
+        ...messageIdentity(),
         assistantMessageEvent: {
           type: messageEvent.type,
           delta: messageEvent.delta,
@@ -197,9 +242,12 @@ function serializeAgentEvent(event, sessionId) {
     case "message_end": {
       const message = event.message;
       if (!message || message.role !== "assistant") return null;
+      if (context) context.assistantMessageEnded = true;
       return {
         type: "assistant_message_end",
         sessionId,
+        ...identity,
+        ...messageIdentity(),
         content: textValue(message.content),
         stopReason: message.stopReason ?? "",
         ...(message.errorMessage
@@ -217,6 +265,7 @@ function serializeAgentEvent(event, sessionId) {
       }
       return {
         ...base,
+        ...messageIdentity(),
         message: {
           stopReason: message.stopReason,
           errorMessage: message.errorMessage ?? "",
@@ -226,12 +275,14 @@ function serializeAgentEvent(event, sessionId) {
     case "tool_execution_start":
       return {
         ...base,
+        ...messageIdentity(),
         toolCallId: event.toolCallId ?? "",
         toolName: event.toolName ?? "",
       };
     case "tool_execution_update":
       return {
         ...base,
+        ...messageIdentity(),
         toolCallId: event.toolCallId ?? "",
         toolName: event.toolName ?? "",
         partialResult: textValue(event.partialResult),
@@ -239,22 +290,26 @@ function serializeAgentEvent(event, sessionId) {
     case "tool_execution_end":
       return {
         ...base,
+        ...messageIdentity(),
         toolCallId: event.toolCallId ?? "",
         toolName: event.toolName ?? "",
         result: textValue(event.result),
         isError: Boolean(event.isError),
       };
     case "agent_start":
+      return base;
     case "agent_end":
     case "agent_settled":
-      return base;
+      if (context?.ended) return null;
+      if (context) context.ended = true;
+      return { ...base, type: "agent_end" };
     default:
       return null;
   }
 }
 
 function emitAgentEvent(event) {
-  const serialized = serializeAgentEvent(event, activeSessionId);
+  const serialized = serializeAgentEvent(event, activeSessionId, activeTurn);
   if (serialized) write(serialized);
 }
 
@@ -289,6 +344,8 @@ async function disposeActiveSession() {
   if (activeSession) activeSession.dispose();
   activeSession = undefined;
   activeSessionId = "";
+  activeTurn = undefined;
+  activePrompt = undefined;
 }
 
 async function openSession(command) {
@@ -404,17 +461,49 @@ function prompt(command) {
     failure(command.id ?? "", "Pi session is not open.", "session", "prompt");
     return;
   }
+  if (typeof command.message !== "string" || !command.message.trim()) {
+    failure(
+      command.id ?? "",
+      "Prompt must not be empty.",
+      "session",
+      "prompt",
+      typeof command.turnId === "string" ? { turnId: command.turnId } : {},
+    );
+    return;
+  }
+  if (activePrompt) {
+    failure(
+      command.id ?? "",
+      "Pi prompt is already running.",
+      "session",
+      "prompt",
+      typeof command.turnId === "string" ? { turnId: command.turnId } : {},
+    );
+    return;
+  }
   const session = activeSession;
   const sessionId = activeSessionId;
+  const context = createTurnContext(sessionId, command.turnId);
+  activeTurn = context;
   success(command.id ?? "", undefined, "session", "prompt");
-  void session.prompt(command.message).catch((error) => {
-    write({
-      type: "agent_error",
-      sessionId,
-      code: "PI_AGENT_ERROR",
-      message: error instanceof Error ? error.message : safeMessage("prompt"),
+  const promptPromise = Promise.resolve().then(() => session.prompt(command.message));
+  activePrompt = promptPromise;
+  void promptPromise
+    .catch((error) => {
+      if (activeSession !== session || activeSessionId !== sessionId || activeTurn !== context) {
+        return;
+      }
+      write({
+        type: "agent_error",
+        sessionId,
+        ...eventIdentity(context, true),
+        code: "PI_AGENT_ERROR",
+        message: error instanceof Error ? error.message : safeMessage("prompt"),
+      });
+    })
+    .finally(() => {
+      if (activePrompt === promptPromise) activePrompt = undefined;
     });
-  });
 }
 
 async function abort(command) {

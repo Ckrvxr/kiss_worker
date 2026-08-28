@@ -331,24 +331,57 @@ void PiNodeSidecarTest::refreshesAndPersistsCustomProviderModels() {
       {QStringLiteral("id"), QStringLiteral("custom-prompt")},
       {QStringLiteral("sessionId"), QStringLiteral("custom-session")},
       {QStringLiteral("message"), QStringLiteral("hello")},
+      {QStringLiteral("turnId"), QStringLiteral("custom-turn-1")},
   }));
   const QJsonObject promptResponse =
       waitForResponse(events, QStringLiteral("custom-prompt"));
   QVERIFY2(!promptResponse.isEmpty(),
            "Pi SDK sidecar did not accept the custom-provider prompt.");
   QVERIFY(promptResponse.value(QStringLiteral("success")).toBool());
-  QVERIFY2(!waitForTextDelta(events, QStringLiteral("hello ")).isEmpty(),
+  const QJsonObject firstDelta =
+      waitForTextDelta(events, QStringLiteral("hello "));
+  QVERIFY2(!firstDelta.isEmpty(),
            "Pi SDK sidecar did not stream the first custom-provider response frame.");
+  QVERIFY(process.send({
+      {QStringLiteral("type"), QStringLiteral("prompt")},
+      {QStringLiteral("id"), QStringLiteral("overlapping-prompt")},
+      {QStringLiteral("sessionId"), QStringLiteral("custom-session")},
+      {QStringLiteral("message"), QStringLiteral("should be rejected")},
+      {QStringLiteral("turnId"), QStringLiteral("custom-turn-overlap")},
+  }));
+  const QJsonObject overlappingResponse =
+      waitForResponse(events, QStringLiteral("overlapping-prompt"));
+  QVERIFY(!overlappingResponse.isEmpty());
+  QVERIFY(!overlappingResponse.value(QStringLiteral("success")).toBool());
+  QCOMPARE(overlappingResponse.value(QStringLiteral("turnId")).toString(),
+           QStringLiteral("custom-turn-overlap"));
   QVERIFY(!hasTextDelta(events, QStringLiteral("from Pi")));
-  QVERIFY2(!waitForTextDelta(events, QStringLiteral("from Pi")).isEmpty(),
+  const QJsonObject secondDelta =
+      waitForTextDelta(events, QStringLiteral("from Pi"));
+  QVERIFY2(!secondDelta.isEmpty(),
            "Pi SDK sidecar did not stream the second custom-provider response frame.");
+  QVERIFY(!firstDelta.value(QStringLiteral("eventId")).toString().isEmpty());
+  QCOMPARE(firstDelta.value(QStringLiteral("turnId")).toString(),
+           QStringLiteral("custom-turn-1"));
+  QVERIFY(!firstDelta.value(QStringLiteral("messageId")).toString().isEmpty());
+  QCOMPARE(secondDelta.value(QStringLiteral("turnId")).toString(),
+           firstDelta.value(QStringLiteral("turnId")).toString());
+  QCOMPARE(secondDelta.value(QStringLiteral("messageId")).toString(),
+           firstDelta.value(QStringLiteral("messageId")).toString());
   const QJsonObject finalMessage =
       waitForEvent(events, QStringLiteral("assistant_message_end"));
   QVERIFY2(!finalMessage.isEmpty(),
            "Pi SDK sidecar did not publish the final assistant snapshot.");
   QCOMPARE(finalMessage.value(QStringLiteral("content")).toString(),
            QStringLiteral("hello from Pi"));
-  QVERIFY(!waitForEvent(events, QStringLiteral("agent_end")).isEmpty());
+  QCOMPARE(finalMessage.value(QStringLiteral("turnId")).toString(),
+           firstDelta.value(QStringLiteral("turnId")).toString());
+  QCOMPARE(finalMessage.value(QStringLiteral("messageId")).toString(),
+           firstDelta.value(QStringLiteral("messageId")).toString());
+  const QJsonObject end = waitForEvent(events, QStringLiteral("agent_end"));
+  QVERIFY(!end.isEmpty());
+  QCOMPARE(end.value(QStringLiteral("turnId")).toString(),
+           firstDelta.value(QStringLiteral("turnId")).toString());
   QVERIFY(lastRequest.contains("X-Kiss-Test-Key: sidecar-test-key"));
   QVERIFY(!lastRequest.toLower().contains("\nauthorization:"));
 

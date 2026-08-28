@@ -6,6 +6,7 @@
 #include <QJsonObject>
 #include <QObject>
 #include <QProcess>
+#include <QSet>
 #include <QString>
 
 #include "PiControlProcess.h"
@@ -36,7 +37,8 @@ class AgentBridge : public QObject {
   void openSessionWithModel(const QString &projectPath, const QString &sessionId,
                             const QString &provider, const QString &model,
                             const QString &thinkingLevel);
-  bool prompt(const QString &sessionId, const QString &message);
+  bool prompt(const QString &sessionId, const QString &message,
+              const QString &turnId = {});
   bool setModel(const QString &sessionId, const QString &provider,
                 const QString &model);
   bool setThinkingLevel(const QString &sessionId, const QString &level);
@@ -108,5 +110,7 @@ class AgentBridge : public QObject {
   bool sessionReady_ = false;
   bool currentTurnErrorReported_ = false;
   bool stoppingIntentionally_ = false;
+  quint64 promptSequence_ = 0;
+  QSet<QString> seenAgentEventIds_;
   std::unique_ptr<PiControlProcess> process_;
 };

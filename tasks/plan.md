@@ -1,5 +1,54 @@
 # Implementation Plan: Conversation UI
 
+## Conversation Stream Processing Hardening
+
+### Overview
+
+参考 t3code 的事件流处理方式，修复 Kiss Worker 中 Pi 对话流在实时增量、工具生命周期、回合切换和异常结束时的状态错配问题。保留现有 UI 结构和 Pi session 存储格式，只重做 sidecar/Qt/Web 之间的实时事件身份与 Web 端纯状态归并。
+
+### Architecture Decisions
+
+- 每次 prompt 生成稳定的 `turnId`，每个 assistant 片段生成稳定的 `messageId`，每条实时事件带 `eventId`；Web 端用 `messageId` 做片段级去重和快照校正，再按 `turnId` 合并成一个可见回答，不按“最后一条 assistant”猜测归属。
+- sidecar 使用受控的 active prompt 生命周期；`abort` 可以打断当前 prompt，但旧回合事件不能影响新回合。
+- `message_end` 只提供当前 assistant 的最终快照，`agent_end`/`agent_settled` 负责回合收口；Web reducer 对重复结束和未知工具更新保持幂等。
+- 工具结果不在 Qt 边界提取单一文本，完整 JSON payload 继续传到执行过程展示层。
+- Qt 只做协议边界校验和事件透传，不再重新猜测事件归属；历史消息继续使用已有 Pi session schema。
+
+### Task List
+
+#### Phase 1: Contract and pure reducer
+
+- [x] Task 1：扩展实时 AgentEvent 身份字段，新增可测试的对话流 reducer，覆盖旧回合事件、重复工具事件、多 assistant 片段和错误收口。
+
+#### Phase 2: Sidecar and native boundary
+
+- [x] Task 2：sidecar 为 prompt/assistant segment 生成稳定身份，保留完整事件顺序并正确处理 `agent_settled`、prompt 异常和 abort。
+- [x] Task 3：Qt 透传并校验 `turnId/messageId/eventId`，为每个 prompt 使用唯一命令 ID，避免旧响应/旧错误污染当前回合。
+
+#### Phase 3: UI integration and verification
+
+- [x] Task 4：ConversationView 改为消费 reducer，移除可变的“当前 assistant”猜测逻辑，保持历史恢复、自动滚动和停止操作行为。
+- [x] Task 5：补充 Web/Qt/sidecar 回归测试，运行全量前端与 Qt 质量门禁并完成代码审查。
+
+#### Phase 4: Streaming UX polish
+
+- [x] Task 6：保持消息卡片和工具步骤 DOM 身份，按用户滚动意图跟随输出，并将 Markdown 更新合并到浏览器帧。
+- [x] Task 7：实现经过净化的 GFM、结构化工具结果、平滑折叠动画和长内容内部滚动。
+- [x] Task 8：扩展真实浏览器 E2E，覆盖唯一回答卡片、Markdown、工具详情、两轮对话、桌面/499px 响应式和控制台检查。
+
+### Risks and Mitigations
+
+| Risk                                        | Impact | Mitigation                                                                                    |
+| ------------------------------------------- | ------ | --------------------------------------------------------------------------------------------- |
+| Pi 在一次 turn 中产生多个 assistant message | High   | segment messageId；最终快照只更新同一 messageId，展示层按 turn 合并，工具按 turn/工具 ID 归并 |
+| abort 后旧事件晚到                          | High   | turnId/eventId 过滤；active prompt 生命周期结束后不再接受旧回合                               |
+| sidecar/Qt/Web 契约同步不完整               | High   | 先写 reducer 和契约测试，再逐层接入；每个切片单独运行测试                                     |
+| 事件数量或工具输出无限增长                  | Medium | reducer 按稳定 ID 更新，工具更新不重复追加；保持现有 Pi 输出边界                              |
+
+### Open Questions
+
+- 事件契约按当前开发版本直接做 breaking change，不增加旧协议迁移层。
+
 > 当前仓库布局：前端源码、测试、依赖和 Web 工具配置统一位于 `web/`；Qt 宿主位于 `qt/`；Pi runtime 使用系统安装，不随仓库携带。
 
 ## Overview
@@ -111,13 +160,13 @@
 
 ## Risks and Mitigations
 
-| Risk                                                      | Impact   | Mitigation                                                                                                                           |
-| --------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Risk                                                      | Impact   | Mitigation                                                                                                                          |
+| --------------------------------------------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------- |
 | Pi sidecar touches system data before opening the session | Critical | Set the private `PI_CODING_AGENT_DIR` and explicit SDK `SessionManager` directory; fail closed if the private roots are unavailable |
-| Pi sidecar protocol changes                              | High     | Keep the internal protocol inside Qt and map only the small stable event contract; fixture tests cover unknown events               |
-| QWebChannel leaks a powerful host object                  | High     | Expose only typed business slots; validate project paths and never expose arbitrary process/shell methods                            |
-| Real bridge event handling regresses                      | Medium   | Keep explicit fake-bridge component tests and Qt event fixtures                                                                      |
-| Development mode is not an OS filesystem sandbox          | High     | Document this limit; defer App Sandbox/entitlements to packaging, while enforcing private data roots now                             |
+| Pi sidecar protocol changes                               | High     | Keep the internal protocol inside Qt and map only the small stable event contract; fixture tests cover unknown events               |
+| QWebChannel leaks a powerful host object                  | High     | Expose only typed business slots; validate project paths and never expose arbitrary process/shell methods                           |
+| Real bridge event handling regresses                      | Medium   | Keep explicit fake-bridge component tests and Qt event fixtures                                                                     |
+| Development mode is not an OS filesystem sandbox          | High     | Document this limit; defer App Sandbox/entitlements to packaging, while enforcing private data roots now                            |
 
 ## Open Questions
 
@@ -329,23 +378,23 @@ Task 16 → Task 17 → Task 18/19 → Task 20。Task 18 与 Task 19 在壳层�
 
 ## Risks and Mitigations
 
-| Risk | Impact | Mitigation |
-| --- | --- | --- |
-| CSS 断点覆盖现有宽度/折叠规则 | High | 先写尺寸回归，使用明确模式选择器和浏览器 computed style 检查 |
-| 顶栏内容过多导致入口被裁切 | High | 会话区单独横向滚动，核心入口保持固定可见 |
-| 设置页窄屏双栏互相挤压 | High | 在 `599px` 以下切换上下布局，设置导航和详情分别管理滚动 |
-| composer 高度挤压消息区 | Medium | 消息区 `min-height: 0` 独立滚动，composer 控件允许换行 |
-| 大窗口视觉回归 | High | 固定 `1440×900`、`1000×800` 截图作为回归基线 |
+| Risk                          | Impact | Mitigation                                                   |
+| ----------------------------- | ------ | ------------------------------------------------------------ |
+| CSS 断点覆盖现有宽度/折叠规则 | High   | 先写尺寸回归，使用明确模式选择器和浏览器 computed style 检查 |
+| 顶栏内容过多导致入口被裁切    | High   | 会话区单独横向滚动，核心入口保持固定可见                     |
+| 设置页窄屏双栏互相挤压        | High   | 在 `599px` 以下切换上下布局，设置导航和详情分别管理滚动      |
+| composer 高度挤压消息区       | Medium | 消息区 `min-height: 0` 独立滚动，composer 控件允许换行       |
+| 大窗口视觉回归                | High   | 固定 `1440×900`、`1000×800` 截图作为回归基线                 |
 
 ## Screenshot Acceptance Matrix
 
-| Viewport | Expected mode | Required checks |
-| --- | --- | --- |
-| `1440×900` | 完整侧栏 | 现有大布局、截图无明显回归 |
-| `1000×800` | 完整侧栏 | 最小桌面布局、无横向溢出 |
-| `599×600` | 图标侧栏 | 侧栏强制收起、核心图标可见 |
-| `499×600` | 顶栏 | 无收起按钮、入口横向排列、会话可滚动 |
-| `400×400` | 顶栏 | 主页/对话/设置无裁切、核心操作可用 |
+| Viewport   | Expected mode | Required checks                      |
+| ---------- | ------------- | ------------------------------------ |
+| `1440×900` | 完整侧栏      | 现有大布局、截图无明显回归           |
+| `1000×800` | 完整侧栏      | 最小桌面布局、无横向溢出             |
+| `599×600`  | 图标侧栏      | 侧栏强制收起、核心图标可见           |
+| `499×600`  | 顶栏          | 无收起按钮、入口横向排列、会话可滚动 |
+| `400×400`  | 顶栏          | 主页/对话/设置无裁切、核心操作可用   |
 
 ---
 
@@ -405,10 +454,10 @@ Task 21 → Task 22 → Task 23/24 → Task 25 → Task 26 → Task 27。Task 23
 
 ## Risks and Mitigations
 
-| Risk | Impact | Mitigation |
-| --- | --- | --- |
-| Pi 版本更换后供应商增加或减少 | Medium | 供应商和模型动态读取 Pi SDK，不在 Web UI 维护硬编码清单 |
-| OAuth 交互需要验证码或选择 | High | 由 Qt 原生输入对话框承接 Pi `AuthInteraction`，URL 仅允许安全外部协议 |
-| API Key 泄露到浏览器持久化或日志 | High | API Key 仅短暂存在设置组件内存，写入由 native Pi SDK 完成；响应只返回状态 |
-| sidecar 不可用 | Medium | 设置页显示错误；不静默伪造“已连接” |
-| 可用模型数量过大 | Medium | UI 只接收 Pi 已认证的最小模型字段，并在选择器中搜索/分组 |
+| Risk                             | Impact | Mitigation                                                                |
+| -------------------------------- | ------ | ------------------------------------------------------------------------- |
+| Pi 版本更换后供应商增加或减少    | Medium | 供应商和模型动态读取 Pi SDK，不在 Web UI 维护硬编码清单                   |
+| OAuth 交互需要验证码或选择       | High   | 由 Qt 原生输入对话框承接 Pi `AuthInteraction`，URL 仅允许安全外部协议     |
+| API Key 泄露到浏览器持久化或日志 | High   | API Key 仅短暂存在设置组件内存，写入由 native Pi SDK 完成；响应只返回状态 |
+| sidecar 不可用                   | Medium | 设置页显示错误；不静默伪造“已连接”                                        |
+| 可用模型数量过大                 | Medium | UI 只接收 Pi 已认证的最小模型字段，并在选择器中搜索/分组                  |

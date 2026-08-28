@@ -111,11 +111,36 @@ void AgentBridgeTest::opensPrivateProjectSessionAndMapsEvents() {
   const QJsonObject textEvent = waitForEvent(events, "text_delta");
   QCOMPARE(textEvent.value("sessionId").toString(), sessionId);
   QCOMPARE(textEvent.value("delta").toString(), QString("fake response"));
+  QVERIFY(!textEvent.value("eventId").toString().isEmpty());
+  QVERIFY(!textEvent.value("turnId").toString().isEmpty());
+  QVERIFY(!textEvent.value("messageId").toString().isEmpty());
   const QJsonObject finalEvent = waitForEvent(events, "assistant_final");
   QVERIFY(!finalEvent.isEmpty());
   QCOMPARE(finalEvent.value("sessionId").toString(), sessionId);
   QCOMPARE(finalEvent.value("content").toString(), QString("fake response"));
-  QVERIFY(!waitForEvent(events, "agent_end").isEmpty());
+  QCOMPARE(finalEvent.value("turnId").toString(),
+           textEvent.value("turnId").toString());
+  QCOMPARE(finalEvent.value("messageId").toString(),
+           textEvent.value("messageId").toString());
+  const QJsonObject toolEvent = waitForEvent(events, "tool_end");
+  QVERIFY(!toolEvent.isEmpty());
+  const QJsonDocument toolOutput = QJsonDocument::fromJson(
+      toolEvent.value("output").toString().toUtf8());
+  QVERIFY(!toolOutput.isNull());
+  const QJsonObject toolResult = toolOutput.object();
+  QCOMPARE(toolResult.value("content").toArray().first().toObject()
+               .value("text")
+               .toString(),
+           QString("工具结果"));
+  QCOMPARE(toolResult.value("details").toObject().value("diff").toString(),
+           QString("-旧内容\n+新内容"));
+  QCOMPARE(toolResult.value("details").toObject().value("patch").toString(),
+           QString("完整 patch"));
+  const QJsonObject endEvent = waitForEvent(events, "agent_end");
+  QVERIFY(!endEvent.isEmpty());
+  QCOMPARE(endEvent.value("turnId").toString(),
+           textEvent.value("turnId").toString());
+  QVERIFY(!endEvent.value("eventId").toString().isEmpty());
 
   const int errorCountBeforeClose = errors.size();
   bridge.close(sessionId);
@@ -448,6 +473,9 @@ void AgentBridgeTest::mapsPiAgentErrors() {
   const QJsonObject error = waitForEvent(events, "agent_error");
   QCOMPARE(error.value("code").toString(), QString("PI_AGENT_ERROR"));
   QCOMPARE(error.value("message").toString(), QString("fake model error"));
+  QVERIFY(!error.value("eventId").toString().isEmpty());
+  QVERIFY(!error.value("turnId").toString().isEmpty());
+  QVERIFY(!error.value("messageId").toString().isEmpty());
   QTest::qWait(50);
   QCOMPARE(
       std::count_if(events.cbegin(), events.cend(),

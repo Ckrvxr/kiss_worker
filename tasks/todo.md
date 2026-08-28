@@ -404,6 +404,15 @@ Task 4、Task 5、Task 6、Task 7 在 Task 3 完成并冻结共享设置行/状�
 
 **验收：** 供应商清单来自 Pi 当前运行时；设置页的 Key/OAuth 操作改变 Pi 私有凭据；模型选择改变真实 Pi SDK 会话；无凭据时无假成功状态。
 
+## Phase 9：对话流处理加固
+
+- [x] 为实时 AgentEvent 增加 `turnId`、`messageId`、`eventId`，并用纯 reducer 按身份归并文本、思考、工具和结束事件。
+- [x] sidecar 为每个 prompt/assistant segment 生成身份，处理 `agent_settled`、abort 后迟到事件和 prompt 异常。
+- [x] Qt 透传实时事件身份、使用唯一 prompt 命令 ID，并拒绝不属于当前 session/turn 的事件。
+- [x] ConversationView 移除按最后 assistant 猜测归属的逻辑，补齐乱序、重复和多 assistant segment 回归测试。
+
+**验证：** `npm --prefix web test`、build、lint、format:check，以及 Qt build/CTest。
+
 ## Phase 8：模型接入配置首版
 
 - [x] 内置和自定义供应商均支持打开页面/切换供应商时自动刷新模型目录。

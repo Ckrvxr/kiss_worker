@@ -130,20 +130,57 @@ export type AgentModelConfigInput = {
 };
 
 export type AgentEvent =
-  | { type: "session_ready"; sessionId: string }
-  | { type: "agent_start"; sessionId: string }
-  | { type: "text_delta"; sessionId: string; delta: string }
-  | { type: "thinking_delta"; sessionId: string; delta: string }
-  | { type: "assistant_final"; sessionId: string; content: string }
+  | {
+      type: "session_ready";
+      sessionId: string;
+      eventId?: string;
+      turnId?: string;
+    }
+  | {
+      type: "agent_start";
+      sessionId: string;
+      eventId?: string;
+      turnId?: string;
+    }
+  | {
+      type: "text_delta";
+      sessionId: string;
+      eventId?: string;
+      turnId?: string;
+      messageId?: string;
+      delta: string;
+    }
+  | {
+      type: "thinking_delta";
+      sessionId: string;
+      eventId?: string;
+      turnId?: string;
+      messageId?: string;
+      delta: string;
+    }
+  | {
+      type: "assistant_final";
+      sessionId: string;
+      eventId?: string;
+      turnId?: string;
+      messageId?: string;
+      content: string;
+    }
   | {
       type: "tool_start";
       sessionId: string;
+      eventId?: string;
+      turnId?: string;
+      messageId?: string;
       toolCallId: string;
       toolName: string;
     }
   | {
       type: "tool_update";
       sessionId: string;
+      eventId?: string;
+      turnId?: string;
+      messageId?: string;
       toolCallId: string;
       toolName: string;
       output: string;
@@ -151,15 +188,26 @@ export type AgentEvent =
   | {
       type: "tool_end";
       sessionId: string;
+      eventId?: string;
+      turnId?: string;
+      messageId?: string;
       toolCallId: string;
       toolName: string;
       output: string;
       isError: boolean;
     }
-  | { type: "agent_end"; sessionId: string }
+  | {
+      type: "agent_end";
+      sessionId: string;
+      eventId?: string;
+      turnId?: string;
+    }
   | {
       type: "agent_error";
       sessionId: string;
+      eventId?: string;
+      turnId?: string;
+      messageId?: string;
       code: string;
       message: string;
     };
@@ -178,7 +226,12 @@ export interface AgentBridge {
     model?: string;
     thinkingLevel?: ThinkingLevel;
   }): Promise<AgentSession>;
-  prompt(input: { sessionId: string; message: string }): Promise<void>;
+  prompt(input: {
+    sessionId: string;
+    message: string;
+    /** Client-generated identity that scopes one complete agent turn. */
+    turnId?: string;
+  }): Promise<void>;
   setModel?(input: {
     sessionId: string;
     provider: string;

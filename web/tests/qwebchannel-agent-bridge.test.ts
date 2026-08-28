@@ -72,8 +72,12 @@ function createNativeBridge(): TestNativeBridge {
       queueMicrotask(() => native.sessionReady.emit(sessionId, projectPath));
     }),
     prompt: vi.fn(
-      (_sessionId: string, _message: string, callback: (ok: boolean) => void) =>
-        callback(true),
+      (
+        _sessionId: string,
+        _message: string,
+        _turnId: string,
+        callback: (ok: boolean) => void,
+      ) => callback(true),
     ),
     abort: vi.fn((_sessionId: string, callback: (ok: boolean) => void) =>
       callback(true),
@@ -119,7 +123,11 @@ describe("QWebChannel AgentBridge adapter", () => {
       { type: "assistant_final", sessionId: "kiss-session", content: "hello" },
     ]);
 
-    await bridge.prompt({ sessionId: "kiss-session", message: "hi" });
+    await bridge.prompt({
+      sessionId: "kiss-session",
+      message: "hi",
+      turnId: "turn-1",
+    });
     await bridge.abort({ sessionId: "kiss-session" });
     await bridge.close({ sessionId: "kiss-session" });
     await expect(bridge.suggestNewSessionFolder()).resolves.toBe(
@@ -129,6 +137,7 @@ describe("QWebChannel AgentBridge adapter", () => {
     expect(native.prompt).toHaveBeenCalledWith(
       "kiss-session",
       "hi",
+      "turn-1",
       expect.any(Function),
     );
     expect(native.abort).toHaveBeenCalledWith(
@@ -407,7 +416,7 @@ describe("QWebChannel AgentBridge adapter", () => {
     ]);
 
     const rejectingNative = createNativeBridge();
-    rejectingNative.prompt = vi.fn((_sessionId, _message, callback) =>
+    rejectingNative.prompt = vi.fn((_sessionId, _message, _turnId, callback) =>
       callback(false),
     );
     const rejectingBridge = await createQWebChannelAgentBridge({

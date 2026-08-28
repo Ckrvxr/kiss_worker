@@ -1,5 +1,5 @@
 import {
-  For,
+  Index,
   Show,
   createEffect,
   createSignal,
@@ -12,12 +12,14 @@ import {
 } from "../../components/TaskComposer";
 import { ConversationMessageCard } from "./ConversationMessageCard";
 import {
-  completeExecution,
+  appendLiveTurn,
   createConversationFromHistory,
+  createConversationStreamState,
   createLiveConversation,
-  failExecution,
+  reduceConversationEvent,
   toggleExecutionProcess,
-  type ConversationMessage,
+  type ConversationStreamLabels,
+  type ConversationStreamState,
 } from "./conversation-state";
 import type { SessionRecord } from "../home/task-state";
 import type {
@@ -73,235 +75,87 @@ export type ConversationViewProps = {
 export function ConversationView(props: ConversationViewProps) {
   const { t } = useI18n();
   const initialPrompt = () => props.session.prompt;
+  const initialTurnId = `${props.session.id}-turn-1`;
   const initialMessages = createLiveConversation(
     initialPrompt(),
     props.session.id,
+    initialTurnId,
   );
-  const initialAssistantId = initialMessages.find(
-    (message) => message.role === "assistant",
-  )?.id;
-  const [messages, setMessages] =
-    createSignal<ConversationMessage[]>(initialMessages);
+  const [streamState, setStreamState] = createSignal<ConversationStreamState>(
+    createConversationStreamState(initialMessages),
+  );
   const [turn, setTurn] = createSignal(1);
   const [liveSessionId, setLiveSessionId] = createSignal<string>();
-  const [runStatus, setRunStatus] =
-    createSignal<ConversationRunStatus>("running");
-  let activeAssistantId = initialAssistantId;
-  let activeTurnHadError = false;
   let messageList: HTMLElement | undefined;
+  let messageObserver: MutationObserver | undefined;
+  let followsLatestOutput = true;
+  let scrollUpdateQueued = false;
 
-  const updateMessage = (
-    messageId: string,
-    update: (message: ConversationMessage) => ConversationMessage,
-  ) => {
-    setMessages((currentMessages) =>
-      currentMessages.map((message) =>
-        message.id === messageId ? update(message) : message,
-      ),
-    );
+  const updateScrollIntent = () => {
+    if (!messageList) return;
+    const distanceFromBottom =
+      messageList.scrollHeight -
+      messageList.scrollTop -
+      messageList.clientHeight;
+    followsLatestOutput = distanceFromBottom <= 96;
+  };
+
+  const scheduleScrollToLatest = () => {
+    if (!messageList || !followsLatestOutput || scrollUpdateQueued) return;
+    scrollUpdateQueued = true;
+    queueMicrotask(() => {
+      scrollUpdateQueued = false;
+      if (!messageList || !followsLatestOutput) return;
+      messageList.scrollTop = messageList.scrollHeight;
+    });
   };
 
   const toggleMessageExecution = (messageId: string) => {
-    setMessages((currentMessages) =>
-      currentMessages.map((message) =>
+    setStreamState((current) => ({
+      ...current,
+      messages: current.messages.map((message) =>
         message.id === messageId && message.execution
           ? { ...message, execution: toggleExecutionProcess(message.execution) }
           : message,
       ),
-    );
+    }));
   };
 
-  const activeAssistant = () =>
-    activeAssistantId
-      ? messages().find((message) => message.id === activeAssistantId)
-      : undefined;
+  const streamLabels: ConversationStreamLabels = {
+    thinking: t("conversation.piThinking"),
+    stepRunning: t("conversation.stepRunning"),
+    summary: (status, count) =>
+      t(`conversation.executionSummary.${status}`, { count }),
+  };
 
   const handleLiveEvent = (event: AgentEvent) => {
-    if (event.sessionId && event.sessionId !== props.session.id) {
+    const expectedSessionId = liveSessionId() ?? props.session.id;
+    if (event.sessionId && event.sessionId !== expectedSessionId) {
       return;
     }
-    const assistant = activeAssistant();
-    if (!assistant) return;
-
-    if (event.type === "text_delta") {
-      updateMessage(assistant.id, (message) => ({
-        ...message,
-        content: message.content + event.delta,
-      }));
-      return;
-    }
-
-    if (event.type === "assistant_final") {
-      updateMessage(assistant.id, (message) => {
-        // A final snapshot is authoritative when present. An empty snapshot
-        // must not erase text that already arrived as deltas.
-        if (!event.content && message.content) return message;
-        return { ...message, content: event.content };
-      });
-      return;
-    }
-
-    if (event.type === "thinking_delta") {
-      if (!event.delta) return;
-      updateMessage(assistant.id, (message) =>
-        message.execution
-          ? {
-              ...message,
-              execution: {
-                ...message.execution,
-                steps: (() => {
-                  const thinkingStepId = `thinking-${message.id}`;
-                  const existingStep = message.execution.steps.find(
-                    (step) => step.id === thinkingStepId,
-                  );
-                  if (existingStep) {
-                    return message.execution.steps.map((step) =>
-                      step.id === thinkingStepId
-                        ? { ...step, detail: step.detail + event.delta }
-                        : step,
-                    );
-                  }
-                  return [
-                    {
-                      id: thinkingStepId,
-                      kind: "thinking" as const,
-                      label: t("conversation.piThinking"),
-                      detail: event.delta,
-                    },
-                    ...message.execution.steps,
-                  ];
-                })(),
-                summary: t("conversation.executionSummary.running", {
-                  count: Math.max(message.execution.steps.length, 1),
-                }),
-              },
-            }
-          : message,
-      );
-      return;
-    }
-
-    if (event.type === "agent_start") {
-      activeTurnHadError = false;
-      setRunStatus("running");
-      updateMessage(assistant.id, (message) =>
-        message.execution
-          ? {
-              ...message,
-              execution: {
-                ...message.execution,
-                status: "running",
-                summary: t("conversation.executionSummary.running", {
-                  count: message.execution.steps.length,
-                }),
-              },
-            }
-          : message,
-      );
-      return;
-    }
-
-    if (event.type === "tool_start") {
-      updateMessage(assistant.id, (message) =>
-        message.execution
-          ? {
-              ...message,
-              execution: {
-                ...message.execution,
-                steps: [
-                  ...message.execution.steps,
-                  {
-                    id: event.toolCallId,
-                    kind: "tool",
-                    label: event.toolName,
-                    detail: t("conversation.stepRunning"),
-                  },
-                ],
-                summary: t("conversation.executionSummary.running", {
-                  count: message.execution.steps.length + 1,
-                }),
-              },
-            }
-          : message,
-      );
-      return;
-    }
-
-    if (event.type === "tool_update" || event.type === "tool_end") {
-      updateMessage(assistant.id, (message) =>
-        message.execution
-          ? {
-              ...message,
-              execution: {
-                ...message.execution,
-                steps: message.execution.steps.map((step) =>
-                  step.id === event.toolCallId
-                    ? {
-                        ...step,
-                        detail: event.output || step.detail,
-                        ...(event.type === "tool_end" && event.isError
-                          ? {
-                              isError: true,
-                              error: event.output || undefined,
-                            }
-                          : {}),
-                      }
-                    : step,
-                ),
-              },
-            }
-          : message,
-      );
-      return;
-    }
-
-    if (event.type === "agent_end") {
-      setRunStatus(activeTurnHadError ? "error" : "completed");
-      updateMessage(assistant.id, (message) =>
-        message.execution
-          ? message.execution.status === "running"
-            ? { ...message, execution: completeExecution(message.execution) }
-            : message
-          : message,
-      );
-      if (activeAssistantId === assistant.id) activeAssistantId = undefined;
-      return;
-    }
-
-    if (event.type === "agent_error") {
-      activeTurnHadError = true;
-      setRunStatus("error");
-      updateMessage(assistant.id, (message) =>
-        message.execution
-          ? {
-              ...message,
-              error: event.message,
-              execution: failExecution(message.execution),
-            }
-          : message,
-      );
-      if (activeAssistantId === assistant.id) activeAssistantId = undefined;
-    }
+    if (event.type === "session_ready") return;
+    setStreamState((current) =>
+      reduceConversationEvent(current, event, streamLabels),
+    );
   };
 
   const appendLiveConversation = (prompt: string) => {
-    const nextConversation = createLiveConversation(
-      prompt,
-      `${props.session.id}-follow-up-${turn()}`,
-    );
+    const turnNumber = turn();
+    const idPrefix = `${props.session.id}-follow-up-${turnNumber}`;
+    const turnId = `${props.session.id}-turn-${turnNumber + 1}`;
+    followsLatestOutput = true;
     setTurn((value) => value + 1);
-    setMessages((currentMessages) => [...currentMessages, ...nextConversation]);
-    return nextConversation[1].id;
+    setStreamState((current) =>
+      appendLiveTurn(current, prompt, idPrefix, turnId),
+    );
+    return { assistantId: `${idPrefix}-assistant`, turnId };
   };
 
   const sendFollowUp = ({ prompt }: ComposerSubmission) => {
     const sessionId = liveSessionId();
     if (!sessionId || conversationStatus() === "running") return;
 
-    activeTurnHadError = false;
-    setRunStatus("running");
-    const assistantId = appendLiveConversation(prompt);
-    activeAssistantId = assistantId;
+    const { assistantId, turnId } = appendLiveConversation(prompt);
     const configure = async () => {
       if (props.selectedModel && props.agentBridge.setModel) {
         await props.agentBridge.setModel({
@@ -320,19 +174,17 @@ export function ConversationView(props: ConversationViewProps) {
           level: props.thinkingLevel,
         });
       }
-      await props.agentBridge.prompt({ sessionId, message: prompt });
+      await props.agentBridge.prompt({ sessionId, message: prompt, turnId });
     };
     void configure().catch((error: unknown) => {
-      activeTurnHadError = true;
-      setRunStatus("error");
-      updateMessage(assistantId, (message) => ({
-        ...message,
-        error: error instanceof Error ? error.message : String(error),
-        execution: message.execution
-          ? failExecution(message.execution)
-          : message.execution,
-      }));
-      if (activeAssistantId === assistantId) activeAssistantId = undefined;
+      handleLiveEvent({
+        type: "agent_error",
+        sessionId,
+        turnId,
+        messageId: assistantId,
+        code: "BRIDGE_ERROR",
+        message: error instanceof Error ? error.message : String(error),
+      });
     });
   };
 
@@ -343,6 +195,8 @@ export function ConversationView(props: ConversationViewProps) {
       handleLiveEvent({
         type: "agent_error",
         sessionId,
+        turnId: streamState().activeTurnId ?? undefined,
+        messageId: streamState().activeAssistantId ?? undefined,
         code: "ABORT_FAILED",
         message: error instanceof Error ? error.message : String(error),
       });
@@ -353,6 +207,14 @@ export function ConversationView(props: ConversationViewProps) {
   let unsubscribe: () => void = () => undefined;
 
   onMount(() => {
+    if (messageList && typeof MutationObserver === "function") {
+      messageObserver = new MutationObserver(scheduleScrollToLatest);
+      messageObserver.observe(messageList, {
+        childList: true,
+        characterData: true,
+        subtree: true,
+      });
+    }
     unsubscribe = props.agentBridge.subscribe(handleLiveEvent);
 
     void props.agentBridge
@@ -374,28 +236,27 @@ export function ConversationView(props: ConversationViewProps) {
         }
         setLiveSessionId(session.sessionId);
         if (session.history?.messages.length) {
-          // A persisted error describes an earlier turn, not the current one.
-          setRunStatus("completed");
-          setMessages(createConversationFromHistory(session.history));
-          activeAssistantId = undefined;
+          setStreamState(
+            createConversationStreamState(
+              createConversationFromHistory(session.history),
+            ),
+          );
           return;
         }
         const liveConversation = createLiveConversation(
           initialPrompt(),
           props.session.id,
+          initialTurnId,
         );
-        activeTurnHadError = false;
-        setRunStatus("running");
-        activeAssistantId = liveConversation[1].id;
-        setMessages(liveConversation);
+        setStreamState(createConversationStreamState(liveConversation));
         await props.agentBridge.prompt({
           sessionId: session.sessionId,
           message: initialPrompt(),
+          turnId: initialTurnId,
         });
       })
       .catch((error: unknown) => {
         if (disposed) return;
-        setRunStatus("error");
         handleLiveEvent({
           type: "agent_error",
           sessionId: "",
@@ -410,16 +271,16 @@ export function ConversationView(props: ConversationViewProps) {
     unsubscribe();
     const sessionId = liveSessionId();
     if (sessionId) void props.agentBridge.close({ sessionId });
+    messageObserver?.disconnect();
+    messageList = undefined;
   });
 
-  const conversationStatus = () => runStatus();
+  const messages = () => streamState().messages;
+  const conversationStatus = () => streamState().status;
 
   createEffect(() => {
-    messages();
-    if (!messageList) return;
-    queueMicrotask(() => {
-      if (messageList) messageList.scrollTop = messageList.scrollHeight;
-    });
+    streamState();
+    scheduleScrollToLatest();
   });
 
   return (
@@ -439,15 +300,16 @@ export function ConversationView(props: ConversationViewProps) {
             messageList = element;
           }}
           role="log"
+          onScroll={updateScrollIntent}
         >
-          <For each={messages()}>
+          <Index each={messages()}>
             {(message) => (
               <ConversationMessageCard
-                message={message}
+                message={message()}
                 onToggleExecution={toggleMessageExecution}
               />
             )}
-          </For>
+          </Index>
         </section>
 
         <div class="conversation-view__composer">

@@ -69,6 +69,7 @@ export interface QWebChannelNativeBridge {
   prompt(
     sessionId: string,
     message: string,
+    turnId: string,
     callback: (accepted: boolean) => void,
   ): void;
   abort(sessionId: string, callback: (accepted: boolean) => void): void;
@@ -306,9 +307,18 @@ class QWebChannelAgentBridge implements RuntimeAgentBridge {
     );
   }
 
-  prompt(input: { sessionId: string; message: string }): Promise<void> {
+  prompt(input: {
+    sessionId: string;
+    message: string;
+    turnId?: string;
+  }): Promise<void> {
     return this.callBoolean("prompt", (callback) =>
-      this.native.prompt(input.sessionId, input.message, callback),
+      this.native.prompt(
+        input.sessionId,
+        input.message,
+        input.turnId ?? "",
+        callback,
+      ),
     );
   }
 

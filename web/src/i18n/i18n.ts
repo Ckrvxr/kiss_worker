@@ -118,9 +118,7 @@ export function createI18nStore(options: I18nStoreOptions = {}): I18nStore {
   return { locale, preference, setPreference, t };
 }
 
-const defaultI18nStore = createI18nStore({
-  document: typeof document === "undefined" ? undefined : document,
-});
+const defaultI18nStore = createI18nStore();
 const I18nContext = createContext<I18nStore>(defaultI18nStore);
 
 export function I18nProvider(

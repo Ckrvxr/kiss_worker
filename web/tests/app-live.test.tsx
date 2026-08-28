@@ -66,6 +66,7 @@ describe("App with AgentBridge", () => {
     expect(bridge.prompt).toHaveBeenCalledWith({
       sessionId: expect.any(String),
       message: "Connect this project",
+      turnId: expect.any(String),
     });
     expect(bridge.saveSession).toHaveBeenCalledWith({
       id: expect.any(String),

@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor } from "@testing-library/dom";
 import { render } from "@solidjs/testing-library";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
   AgentBridge,
   AgentEvent,
@@ -15,6 +15,10 @@ const task = {
   folderPath: "/Users/me/kiss-worker",
   status: "recent" as const,
 };
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 function createLiveBridge(
   completePrompt = true,
@@ -149,6 +153,102 @@ function createFrameBridge() {
   };
 }
 
+function createSegmentedBridge(): AgentBridge {
+  const listeners = new Set<(event: AgentEvent) => void>();
+  const emit = (event: AgentEvent) => {
+    for (const listener of listeners) listener(event);
+  };
+
+  return {
+    listSessions: vi.fn(async () => []),
+    suggestNewSessionFolder: vi.fn(async () => task.folderPath),
+    saveSession: vi.fn(async () => undefined),
+    deleteSession: vi.fn(async () => undefined),
+    openSession: vi.fn(async ({ sessionId }) => ({
+      sessionId,
+      projectPath: task.folderPath,
+      state: "ready" as const,
+      history: { messages: [] },
+    })),
+    prompt: vi.fn(async ({ sessionId, turnId }) => {
+      const currentTurnId = turnId ?? "segmented-turn";
+      emit({
+        type: "agent_start",
+        sessionId,
+        eventId: "segmented-start",
+        turnId: currentTurnId,
+      });
+      emit({
+        type: "thinking_delta",
+        sessionId,
+        eventId: "segmented-thinking-1",
+        turnId: currentTurnId,
+        messageId: "segment-1",
+        delta: "先检查",
+      });
+      emit({
+        type: "tool_end",
+        sessionId,
+        eventId: "segmented-tool-1",
+        turnId: currentTurnId,
+        messageId: "segment-1",
+        toolCallId: "tool-1",
+        toolName: "read",
+        output:
+          '{"content":[{"type":"text","text":"第一份结果"}],"details":{"diff":"完整 diff"}}',
+        isError: false,
+      });
+      emit({
+        type: "assistant_final",
+        sessionId,
+        eventId: "segmented-final-1",
+        turnId: currentTurnId,
+        messageId: "segment-1",
+        content: "阶段一",
+      });
+      emit({
+        type: "thinking_delta",
+        sessionId,
+        eventId: "segmented-thinking-2",
+        turnId: currentTurnId,
+        messageId: "segment-2",
+        delta: "再确认",
+      });
+      emit({
+        type: "tool_end",
+        sessionId,
+        eventId: "segmented-tool-2",
+        turnId: currentTurnId,
+        messageId: "segment-2",
+        toolCallId: "tool-2",
+        toolName: "write",
+        output: "第二份结果",
+        isError: false,
+      });
+      emit({
+        type: "assistant_final",
+        sessionId,
+        eventId: "segmented-final-2",
+        turnId: currentTurnId,
+        messageId: "segment-2",
+        content: "最终回答",
+      });
+      emit({
+        type: "agent_end",
+        sessionId,
+        eventId: "segmented-end",
+        turnId: currentTurnId,
+      });
+    }),
+    abort: vi.fn(async () => undefined),
+    close: vi.fn(async () => undefined),
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+}
+
 describe("ConversationView with AgentBridge", () => {
   it("opens the project session and renders Pi response events", async () => {
     const bridge = createLiveBridge();
@@ -164,6 +264,7 @@ describe("ConversationView with AgentBridge", () => {
     expect(bridge.prompt).toHaveBeenCalledWith({
       sessionId: task.id,
       message: task.prompt,
+      turnId: expect.any(String),
     });
     expect(
       screen.getByRole("status", { name: "运行状态：已完成" }),
@@ -184,6 +285,7 @@ describe("ConversationView with AgentBridge", () => {
     expect(bridge.prompt).toHaveBeenLastCalledWith({
       sessionId: task.id,
       message: "继续检查一下",
+      turnId: expect.any(String),
     });
   });
 
@@ -232,6 +334,86 @@ describe("ConversationView with AgentBridge", () => {
     );
   });
 
+  it("keeps the assistant card mounted while streamed frames update", async () => {
+    const { bridge, emit, finish, promptReady } = createFrameBridge();
+    render(() => <ConversationView session={task} agentBridge={bridge} />);
+
+    await promptReady;
+    emit({ type: "text_delta", sessionId: task.id, delta: "第一帧" });
+    await waitFor(() => expect(screen.getByText("第一帧")).toBeTruthy());
+
+    const assistantCard = document.querySelector(
+      ".conversation-message--assistant",
+    );
+    expect(assistantCard).toBeTruthy();
+
+    emit({ type: "text_delta", sessionId: task.id, delta: "第二帧" });
+    await waitFor(() => expect(screen.getByText("第一帧第二帧")).toBeTruthy());
+
+    expect(document.querySelector(".conversation-message--assistant")).toBe(
+      assistantCard,
+    );
+
+    finish(task.id);
+  });
+
+  it("does not pull the reader back to the bottom after they scroll up", async () => {
+    const { bridge, emit, finish, promptReady } = createFrameBridge();
+    render(() => <ConversationView session={task} agentBridge={bridge} />);
+
+    await promptReady;
+    const messageLog = screen.getByRole("log", { name: "对话" });
+    Object.defineProperties(messageLog, {
+      clientHeight: { configurable: true, value: 400 },
+      scrollHeight: { configurable: true, value: 1200 },
+    });
+    messageLog.scrollTop = 120;
+    await fireEvent.scroll(messageLog);
+
+    emit({ type: "text_delta", sessionId: task.id, delta: "继续输出" });
+    await waitFor(() => expect(screen.getByText("继续输出")).toBeTruthy());
+    await Promise.resolve();
+
+    expect(messageLog.scrollTop).toBe(120);
+    finish(task.id);
+  });
+
+  it("follows content after a frame-batched Markdown update changes its height", async () => {
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
+      frames.push(callback);
+      return frames.length;
+    });
+    vi.stubGlobal("cancelAnimationFrame", vi.fn());
+    const { bridge, emit, finish, promptReady } = createFrameBridge();
+    render(() => <ConversationView session={task} agentBridge={bridge} />);
+
+    await promptReady;
+    const messageLog = screen.getByRole("log", { name: "对话" });
+    let scrollHeight = 1_000;
+    Object.defineProperties(messageLog, {
+      clientHeight: { configurable: true, value: 400 },
+      scrollHeight: { configurable: true, get: () => scrollHeight },
+    });
+    messageLog.scrollTop = 600;
+    await fireEvent.scroll(messageLog);
+
+    emit({ type: "text_delta", sessionId: task.id, delta: "第一帧" });
+    await waitFor(() => expect(screen.getByText("第一帧")).toBeTruthy());
+    await Promise.resolve();
+    expect(messageLog.scrollTop).toBe(1_000);
+
+    emit({ type: "text_delta", sessionId: task.id, delta: "第二帧" });
+    await Promise.resolve();
+    expect(frames).toHaveLength(1);
+    expect(messageLog.scrollTop).toBe(1_000);
+
+    frames[0]?.(16);
+    scrollHeight = 1_100;
+    await waitFor(() => expect(messageLog.scrollTop).toBe(1_100));
+    finish(task.id);
+  });
+
   it("renders a final assistant snapshot when no text delta arrived", async () => {
     const bridge = createLiveBridge(
       false,
@@ -247,6 +429,23 @@ describe("ConversationView with AgentBridge", () => {
     await waitFor(() => {
       expect(screen.getByText("只有最终快照")).toBeTruthy();
     });
+  });
+
+  it("renders one assistant card for multiple message segments in one turn", async () => {
+    const bridge = createSegmentedBridge();
+    render(() => <ConversationView session={task} agentBridge={bridge} />);
+
+    await waitFor(() => {
+      expect(screen.getByText("阶段一最终回答")).toBeTruthy();
+    });
+
+    expect(
+      document.querySelectorAll(".conversation-message--assistant"),
+    ).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "展开执行过程" })).toBeTruthy();
+    await fireEvent.click(screen.getByRole("button", { name: "展开执行过程" }));
+    expect(screen.getByText(/完整 diff/)).toBeTruthy();
+    expect(screen.getByText("第二份结果")).toBeTruthy();
   });
 
   it("keeps runtime errors visible after partial assistant output", async () => {
@@ -307,6 +506,83 @@ describe("ConversationView with AgentBridge", () => {
     expect(screen.getByText("文件内容")).toBeTruthy();
   });
 
+  it("shows every field from structured tool results without raw JSON noise", async () => {
+    const bridge = createLiveBridge(
+      true,
+      { messages: [] },
+      undefined,
+      undefined,
+      {
+        name: "edit",
+        output: JSON.stringify({
+          content: [{ type: "text", text: "Successfully replaced 1 block" }],
+          details: {
+            diff: "-旧内容\n+新内容",
+            patch: "@@ -1 +1 @@",
+            firstChangedLine: 1,
+          },
+        }),
+        isError: false,
+      },
+    );
+    render(() => <ConversationView session={task} agentBridge={bridge} />);
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "展开执行过程" })).toBeTruthy();
+    });
+    await fireEvent.click(screen.getByRole("button", { name: "展开执行过程" }));
+
+    for (const field of [
+      "content[0].type",
+      "content[0].text",
+      "details.diff",
+      "details.patch",
+      "details.firstChangedLine",
+    ]) {
+      expect(screen.getByText(field)).toBeTruthy();
+    }
+    expect(screen.getByText("Successfully replaced 1 block")).toBeTruthy();
+    expect(
+      screen
+        .getByText("details.diff")
+        .closest(".conversation-tool-result__field")?.textContent,
+    ).toContain("-旧内容\n+新内容");
+    expect(document.querySelector(".conversation-tool-result")).toBeTruthy();
+    expect(
+      document.querySelector('.conversation-process__step[data-kind="tool"]'),
+    ).toBeTruthy();
+  });
+
+  it("keeps a running tool row mounted while its output updates", async () => {
+    const { bridge, emit, finish, promptReady } = createFrameBridge();
+    render(() => <ConversationView session={task} agentBridge={bridge} />);
+
+    await promptReady;
+    emit({
+      type: "tool_start",
+      sessionId: task.id,
+      toolCallId: "streaming-tool",
+      toolName: "bash",
+    });
+    await waitFor(() => expect(screen.getByText("bash")).toBeTruthy());
+    const toolRow = screen.getByText("bash").closest("li");
+    expect(toolRow).toBeTruthy();
+
+    emit({
+      type: "tool_update",
+      sessionId: task.id,
+      toolCallId: "streaming-tool",
+      toolName: "bash",
+      output: "正在输出第一行",
+    });
+    await waitFor(() =>
+      expect(screen.getByText("正在输出第一行")).toBeTruthy(),
+    );
+
+    expect(screen.getByText("bash").closest("li")).toBe(toolRow);
+    finish(task.id);
+  });
+
   it("shows streamed thinking inside the execution process", async () => {
     const bridge = createLiveBridge(
       true,
@@ -363,6 +639,57 @@ describe("ConversationView with AgentBridge", () => {
     expect(screen.getByText("历史工具结果")).toBeTruthy();
   });
 
+  it("renders sanitized GitHub-flavored Markdown in assistant answers", async () => {
+    const bridge = createLiveBridge(true, {
+      messages: [
+        {
+          id: "markdown-answer",
+          role: "assistant",
+          content: [
+            "## 检查结果",
+            "",
+            "- **构建**通过",
+            "- 支持 `inline code`",
+            "",
+            "| 工具 | 状态 |",
+            "| --- | --- |",
+            "| read | 完成 |",
+            "",
+            "```ts",
+            "const ready = true;",
+            "```",
+            "",
+            "[安全链接](https://example.com)",
+            "[危险链接](javascript:alert(1))",
+            '<img src="x" onerror="alert(1)">',
+            "<script>alert(1)</script>",
+          ].join("\n"),
+          tools: [],
+          status: "completed",
+        },
+      ],
+    });
+    render(() => <ConversationView session={task} agentBridge={bridge} />);
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole("heading", { level: 2, name: "检查结果" }),
+      ).toBeTruthy();
+    });
+    expect(screen.getByText("构建").tagName).toBe("STRONG");
+    expect(screen.getByText("inline code").tagName).toBe("CODE");
+    expect(screen.getByRole("table")).toBeTruthy();
+    expect(screen.getByText("const ready = true;").tagName).toBe("CODE");
+
+    const safeLink = screen.getByRole("link", { name: "安全链接" });
+    expect(safeLink.getAttribute("href")).toBe("https://example.com");
+    expect(safeLink.getAttribute("target")).toBe("_blank");
+    expect(safeLink.getAttribute("rel")).toBe("noopener noreferrer");
+    expect(screen.queryByRole("link", { name: "危险链接" })).toBeNull();
+    expect(document.querySelector("script")).toBeNull();
+    expect(document.querySelector("[onerror]")).toBeNull();
+  });
+
   it("keeps historical errors visible without blocking a new turn", async () => {
     const bridge = createLiveBridge(true, {
       messages: [
@@ -394,6 +721,7 @@ describe("ConversationView with AgentBridge", () => {
       expect(bridge.prompt).toHaveBeenCalledWith({
         sessionId: task.id,
         message: "继续处理",
+        turnId: expect.any(String),
       });
     });
   });

@@ -7,6 +7,12 @@ import type {
 } from "./agent-contract";
 import type { RuntimeAgentBridge } from "./agent-bridge";
 
+type E2EStreamEvent = AgentEvent extends infer Event
+  ? Event extends { type: string }
+    ? Omit<Event, "eventId" | "turnId" | "sessionId">
+    : never
+  : never;
+
 export function createE2EAgentBridge(): RuntimeAgentBridge {
   const listeners = new Set<(event: AgentEvent) => void>();
   const sessions: AgentSessionRecord[] = [];
@@ -126,37 +132,72 @@ export function createE2EAgentBridge(): RuntimeAgentBridge {
     logoutProvider: async () => modelCatalog,
     setModel: async () => undefined,
     setThinkingLevel: async () => undefined,
-    prompt: async ({ sessionId, message }) => {
-      window.setTimeout(() => {
-        emit({ type: "agent_start", sessionId });
+    prompt: async ({ sessionId, message, turnId }) => {
+      const resolvedTurnId = turnId ?? `e2e-turn-${Date.now()}`;
+      const messageId = `${resolvedTurnId}-assistant-0`;
+      let eventSequence = 0;
+      const emitStreamEvent = (event: E2EStreamEvent) =>
         emit({
-          type: "thinking_delta",
+          ...event,
           sessionId,
+          eventId: `${resolvedTurnId}:event-${++eventSequence}`,
+          turnId: resolvedTurnId,
+        } as AgentEvent);
+      window.setTimeout(() => {
+        emitStreamEvent({ type: "agent_start" });
+        emitStreamEvent({
+          type: "thinking_delta",
+          messageId,
           delta: "先确认当前项目状态",
         });
         const toolCallId = `e2e-tool-${Date.now()}`;
-        emit({
+        emitStreamEvent({
           type: "tool_start",
-          sessionId,
+          messageId,
           toolCallId,
           toolName: "inspect",
         });
-        emit({
+        emitStreamEvent({
           type: "tool_end",
-          sessionId,
+          messageId,
           toolCallId,
           toolName: "inspect",
-          output: "项目状态已读取",
+          output: JSON.stringify({
+            content: [{ type: "text", text: "项目状态已读取" }],
+            details: {
+              diff: "-项目状态：未知\n+项目状态：ready",
+              patch: "@@ project-status @@",
+            },
+          }),
           isError: false,
         });
         window.setTimeout(() => {
-          emit({
+          emitStreamEvent({
             type: "text_delta",
-            sessionId,
-            delta: `Pi 已处理：${message}`,
+            messageId,
+            delta: "## 执行结果\n\n",
           });
-          emit({ type: "agent_end", sessionId });
-        }, 80);
+          window.setTimeout(() => {
+            emitStreamEvent({
+              type: "text_delta",
+              messageId,
+              delta: `Pi 已处理：${message}\n\n`,
+            });
+            emitStreamEvent({
+              type: "text_delta",
+              messageId,
+              delta: "| 检查项 | 状态 |\n| --- | --- |\n| 对话流 | 稳定 |\n\n",
+            });
+            window.setTimeout(() => {
+              emitStreamEvent({
+                type: "text_delta",
+                messageId,
+                delta: "```text\nstream → tools → markdown\n```",
+              });
+              emitStreamEvent({ type: "agent_end" });
+            }, 45);
+          }, 45);
+        }, 70);
       }, 30);
     },
     abort: async ({ sessionId }) => {

@@ -1,4 +1,4 @@
-import { For, Show } from "solid-js";
+import { Index, Show } from "solid-js";
 import { Icon, type IconName } from "../../components/Icon";
 import type {
   ConversationMessage,
@@ -6,6 +6,8 @@ import type {
   ExecutionStepKind,
 } from "./conversation-state";
 import { useI18n } from "../../../i18n/i18n";
+import { MarkdownContent } from "./MarkdownContent";
+import { ToolResultDetail } from "./ToolResultDetail";
 
 const stepIcons: Record<ExecutionStepKind, IconName> = {
   thinking: "spark",
@@ -33,11 +35,7 @@ export function ConversationMessageCard(props: {
     });
   };
   const stepDetail = (step: ExecutionStep) =>
-    step.isError
-      ? t("conversation.toolFailed", {
-          message: step.error || t("conversation.toolFailedWithoutMessage"),
-        })
-      : step.detail;
+    step.error || step.detail || t("conversation.toolFailedWithoutMessage");
 
   return (
     <article
@@ -95,51 +93,81 @@ export function ConversationMessageCard(props: {
                     />
                   </button>
 
-                  <Show when={process().isExpanded}>
-                    <div
-                      aria-label={t("conversation.process")}
-                      class="conversation-process"
-                      id={`execution-process-${props.message.id}`}
-                      role="region"
-                    >
-                      <Show when={process().steps.length === 0}>
-                        <p class="conversation-process__empty">
-                          {isRunning()
-                            ? t("conversation.waiting")
-                            : t("conversation.noTools")}
-                        </p>
-                      </Show>
-                      <ol class="conversation-process__steps">
-                        <For each={process().steps}>
-                          {(step) => (
-                            <li class="conversation-process__step">
-                              <span class="conversation-process__step-icon">
-                                <Icon name={stepIcons[step.kind]} size={15} />
-                              </span>
-                              <span class="conversation-process__step-copy">
-                                <span class="conversation-process__step-label">
-                                  {t(`conversation.step.${step.kind}`)}
-                                  <Show when={step.kind !== "thinking"}>
-                                    <strong>{step.label}</strong>
+                  <div
+                    class="conversation-process-reveal"
+                    data-expanded={process().isExpanded ? "true" : "false"}
+                  >
+                    <div class="conversation-process-reveal__inner">
+                      <div
+                        aria-label={t("conversation.process")}
+                        aria-hidden={process().isExpanded ? "false" : "true"}
+                        class="conversation-process"
+                        id={`execution-process-${props.message.id}`}
+                        role="region"
+                      >
+                        <Show when={process().steps.length === 0}>
+                          <p class="conversation-process__empty">
+                            {isRunning()
+                              ? t("conversation.waiting")
+                              : t("conversation.noTools")}
+                          </p>
+                        </Show>
+                        <ol class="conversation-process__steps">
+                          <Index each={process().steps}>
+                            {(step) => (
+                              <li
+                                class={`conversation-process__step conversation-process__step--${step().kind}`}
+                                data-error={step().isError ? "true" : undefined}
+                                data-kind={step().kind}
+                              >
+                                <span class="conversation-process__step-icon">
+                                  <Icon
+                                    name={stepIcons[step().kind]}
+                                    size={15}
+                                  />
+                                </span>
+                                <span class="conversation-process__step-copy">
+                                  <span class="conversation-process__step-label">
+                                    {t(`conversation.step.${step().kind}`)}
+                                    <Show when={step().kind !== "thinking"}>
+                                      <strong>{step().label}</strong>
+                                    </Show>
+                                    <Show when={step().isError}>
+                                      <span class="conversation-process__step-error">
+                                        {t(
+                                          "conversation.toolFailedWithoutMessage",
+                                        )}
+                                      </span>
+                                    </Show>
+                                  </span>
+                                  <Show
+                                    when={step().kind === "tool"}
+                                    fallback={
+                                      <span class="conversation-process__step-detail">
+                                        {stepDetail(step())}
+                                      </span>
+                                    }
+                                  >
+                                    <ToolResultDetail
+                                      output={stepDetail(step())}
+                                    />
                                   </Show>
                                 </span>
-                                <span class="conversation-process__step-detail">
-                                  {stepDetail(step)}
-                                </span>
-                              </span>
-                            </li>
-                          )}
-                        </For>
-                      </ol>
+                              </li>
+                            )}
+                          </Index>
+                        </ol>
+                      </div>
                     </div>
-                  </Show>
+                  </div>
                 </>
               )}
             </Show>
             <Show when={props.message.content}>
-              <p aria-live={isRunning() ? "polite" : undefined}>
-                {props.message.content}
-              </p>
+              <MarkdownContent
+                content={props.message.content}
+                isStreaming={isRunning()}
+              />
             </Show>
             <Show when={props.message.error}>
               {(error) => (

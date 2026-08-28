@@ -394,6 +394,59 @@ try {
     }
   }
 
+  const richConversationState = readBrowserJson(
+    `JSON.stringify({
+      assistantCards: document.querySelectorAll('.conversation-message--assistant').length,
+      markdownHeadings: document.querySelectorAll('.conversation-markdown h2').length,
+      markdownCodeBlocks: document.querySelectorAll('.conversation-markdown pre code').length,
+      markdownTables: document.querySelectorAll('.conversation-markdown table').length,
+      streaming: document.querySelector('.conversation-markdown')?.dataset.streaming,
+      revealTransition: getComputedStyle(document.querySelector('.conversation-process-reveal')).transitionProperty,
+    })`,
+  );
+  if (
+    richConversationState.assistantCards !== 1 ||
+    richConversationState.markdownHeadings < 1 ||
+    richConversationState.markdownCodeBlocks < 1 ||
+    richConversationState.markdownTables < 1 ||
+    richConversationState.streaming !== "false" ||
+    !richConversationState.revealTransition.includes("grid-template-rows")
+  ) {
+    throw new Error(
+      `Conversation should render one stable rich answer: ${JSON.stringify(richConversationState)}`,
+    );
+  }
+
+  runBrowser(["click", ".conversation-process-toggle"]);
+  runBrowser(["wait", "--text", "details.diff"]);
+  const structuredToolState = readBrowserJson(
+    `JSON.stringify({
+      fields: [...document.querySelectorAll('.conversation-tool-result__key')].map((field) => field.textContent?.trim()),
+      resultText: document.querySelector('.conversation-tool-result')?.textContent,
+      processHidden: document.querySelector('.conversation-process')?.getAttribute('aria-hidden'),
+    })`,
+  );
+  for (const field of [
+    "content[0].type",
+    "content[0].text",
+    "details.diff",
+    "details.patch",
+  ]) {
+    if (!structuredToolState.fields.includes(field)) {
+      throw new Error(`Structured tool result is missing ${field}`);
+    }
+  }
+  if (
+    !structuredToolState.resultText?.includes("项目状态已读取") ||
+    structuredToolState.processHidden !== "false"
+  ) {
+    throw new Error(
+      `Structured tool result is incomplete: ${JSON.stringify(structuredToolState)}`,
+    );
+  }
+  runBrowser(["click", ".conversation-process-toggle"]);
+  runBrowser(["wait", "200"]);
+
   runBrowser(["set", "viewport", "499", "600"]);
   runBrowser(["wait", "300"]);
   const conversationResponsiveState = readBrowserJson(
@@ -452,7 +505,22 @@ try {
     }
   }
 
-  runBrowser(["click", ".conversation-process-toggle"]);
+  const turnCardState = readBrowserJson(
+    `JSON.stringify({
+      userCards: document.querySelectorAll('.conversation-message--user').length,
+      assistantCards: document.querySelectorAll('.conversation-message--assistant').length,
+    })`,
+  );
+  if (turnCardState.userCards !== 2 || turnCardState.assistantCards !== 2) {
+    throw new Error(
+      `Each turn should produce exactly one user and one assistant card: ${JSON.stringify(turnCardState)}`,
+    );
+  }
+
+  runBrowser([
+    "click",
+    ".conversation-message--assistant:last-of-type .conversation-process-toggle",
+  ]);
   runBrowser(["wait", "--text", "先确认当前项目状态"]);
   const expandedPageText = runBrowser(["eval", "document.body.innerText"]);
   if (!expandedPageText.includes("先确认当前项目状态")) {
@@ -470,6 +538,16 @@ try {
   const browserErrors = runBrowser(["errors"]).trim();
   if (browserErrors && !browserErrors.includes("No page errors")) {
     throw new Error(`Unexpected browser errors: ${browserErrors}`);
+  }
+
+  const browserConsole = runBrowser(["console"]).trim();
+  const consoleProblems = browserConsole
+    .split("\n")
+    .filter((line) => /^\[(?:error|warn|warning)\]/i.test(line.trim()));
+  if (consoleProblems.length > 0) {
+    throw new Error(
+      `Unexpected browser console warnings: ${consoleProblems.join("\n")}`,
+    );
   }
 
   runBrowser(["back"]);

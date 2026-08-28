@@ -90,24 +90,6 @@ bool validSettingsObject(const QJsonObject &settings) {
 QString jsonValueText(const QJsonValue &value) {
   if (value.isString()) return value.toString();
   if (value.isNull() || value.isUndefined()) return {};
-
-  if (value.isObject()) {
-    const QJsonObject object = value.toObject();
-    const QJsonValue content = object.value(QStringLiteral("content"));
-    if (content.isArray()) {
-      QStringList parts;
-      for (const QJsonValue &item : content.toArray()) {
-        if (!item.isObject()) continue;
-        const QJsonObject part = item.toObject();
-        if (part.value(QStringLiteral("type")).toString() ==
-            QStringLiteral("text")) {
-          parts << part.value(QStringLiteral("text")).toString();
-        }
-      }
-      if (!parts.isEmpty()) return parts.join(QLatin1Char('\n'));
-    }
-  }
-
   return QString::fromUtf8(
       QJsonDocument::fromVariant(value.toVariant()).toJson(
           QJsonDocument::Compact));
@@ -116,6 +98,16 @@ QString jsonValueText(const QJsonValue &value) {
 QJsonObject eventWithSession(const QString &type, const QString &sessionId) {
   return {{QStringLiteral("type"), type},
           {QStringLiteral("sessionId"), sessionId}};
+}
+
+void copyEventIdentity(const QJsonObject &source, QJsonObject *target) {
+  if (!target) return;
+  for (const QString &key : {QStringLiteral("eventId"),
+                             QStringLiteral("turnId"),
+                             QStringLiteral("messageId")}) {
+    if (source.value(key).isString() && !source.value(key).toString().isEmpty())
+      target->insert(key, source.value(key));
+  }
 }
 
 QString historyText(const QJsonValue &value) {
@@ -556,7 +548,8 @@ void AgentBridge::openSessionInternal(const QString &projectPath,
   }
 }
 
-bool AgentBridge::prompt(const QString &sessionId, const QString &message) {
+bool AgentBridge::prompt(const QString &sessionId, const QString &message,
+                         const QString &turnId) {
   if (!hasSession(sessionId)) {
     emitError(sessionId, QStringLiteral("UNKNOWN_SESSION"),
               QStringLiteral("Session is not open."));
@@ -572,11 +565,20 @@ bool AgentBridge::prompt(const QString &sessionId, const QString &message) {
               QStringLiteral("Prompt is too large."));
     return false;
   }
-  if (!process_->send({{QStringLiteral("type"), QStringLiteral("prompt")},
-                       {QStringLiteral("id"),
-                        QStringLiteral("prompt-%1").arg(sessionId)},
-                       {QStringLiteral("sessionId"), sessionId},
-                       {QStringLiteral("message"), message}})) {
+  if (!turnId.isEmpty() &&
+      (turnId.size() > kMaxSessionIdCharacters || !validModelValue(turnId))) {
+    emitError(sessionId, QStringLiteral("INVALID_PROMPT"),
+              QStringLiteral("Prompt turn ID is invalid."));
+    return false;
+  }
+  const QString requestId =
+      QStringLiteral("prompt-%1-%2").arg(sessionId).arg(++promptSequence_);
+  QJsonObject command{{QStringLiteral("type"), QStringLiteral("prompt")},
+                      {QStringLiteral("id"), requestId},
+                      {QStringLiteral("sessionId"), sessionId},
+                      {QStringLiteral("message"), message}};
+  if (!turnId.isEmpty()) command.insert(QStringLiteral("turnId"), turnId);
+  if (!process_->send(command)) {
     emitError(sessionId, QStringLiteral("PI_NOT_READY"),
               QStringLiteral("Pi process is not ready."));
     return false;
@@ -933,21 +935,34 @@ void AgentBridge::handleNodeObject(const QJsonObject &object) {
       object.value(QStringLiteral("sessionId")).toString();
   if (!eventSessionId.isEmpty() && eventSessionId != activeSessionId_) return;
 
+  const QString eventId = object.value(QStringLiteral("eventId")).toString();
+  if (!eventId.isEmpty()) {
+    if (seenAgentEventIds_.contains(eventId)) return;
+    seenAgentEventIds_.insert(eventId);
+  }
+
   if (type == QStringLiteral("agent_error")) {
-    emit agentEvent(object);
+    QJsonObject event = object;
+    event.insert(QStringLiteral("sessionId"), activeSessionId_);
+    emit agentEvent(event);
     return;
   }
 
   if (type == QStringLiteral("agent_start")) {
     currentTurnErrorReported_ = false;
-    emit agentEvent(eventWithSession(QStringLiteral("agent_start"),
-                                     activeSessionId_));
+    QJsonObject event =
+        eventWithSession(QStringLiteral("agent_start"), activeSessionId_);
+    copyEventIdentity(object, &event);
+    emit agentEvent(event);
     return;
   }
 
-  if (type == QStringLiteral("agent_end")) {
-    emit agentEvent(
-        eventWithSession(QStringLiteral("agent_end"), activeSessionId_));
+  if (type == QStringLiteral("agent_end") ||
+      type == QStringLiteral("agent_settled")) {
+    QJsonObject event =
+        eventWithSession(QStringLiteral("agent_end"), activeSessionId_);
+    copyEventIdentity(object, &event);
+    emit agentEvent(event);
     return;
   }
 
@@ -962,6 +977,7 @@ void AgentBridge::handleNodeObject(const QJsonObject &object) {
         currentTurnErrorReported_ = true;
         QJsonObject error =
             eventWithSession(QStringLiteral("agent_error"), activeSessionId_);
+        copyEventIdentity(object, &error);
         error.insert(QStringLiteral("code"), QStringLiteral("PI_AGENT_ERROR"));
         error.insert(
             QStringLiteral("message"),
@@ -975,6 +991,7 @@ void AgentBridge::handleNodeObject(const QJsonObject &object) {
 
     QJsonObject finalEvent =
         eventWithSession(QStringLiteral("assistant_final"), activeSessionId_);
+    copyEventIdentity(object, &finalEvent);
     finalEvent.insert(QStringLiteral("content"),
                      object.value(QStringLiteral("content")).toString());
     emit agentEvent(finalEvent);
@@ -989,6 +1006,7 @@ void AgentBridge::handleNodeObject(const QJsonObject &object) {
       currentTurnErrorReported_ = true;
       QJsonObject event =
           eventWithSession(QStringLiteral("agent_error"), activeSessionId_);
+      copyEventIdentity(object, &event);
       event.insert(QStringLiteral("code"), QStringLiteral("PI_AGENT_ERROR"));
       event.insert(QStringLiteral("message"), errorMessage);
       emit agentEvent(event);
@@ -1015,6 +1033,7 @@ void AgentBridge::handleNodeObject(const QJsonObject &object) {
                                ? QStringLiteral("thinking_delta")
                                : QStringLiteral("text_delta"),
                            activeSessionId_);
+      copyEventIdentity(object, &event);
       event.insert(QStringLiteral("delta"), delta);
       emit agentEvent(event);
     }
@@ -1028,6 +1047,7 @@ void AgentBridge::handleNodeObject(const QJsonObject &object) {
     if (toolCallId.isEmpty() || toolName.isEmpty()) return;
     QJsonObject event =
         eventWithSession(QStringLiteral("tool_start"), activeSessionId_);
+    copyEventIdentity(object, &event);
     event.insert(QStringLiteral("toolCallId"), toolCallId);
     event.insert(QStringLiteral("toolName"), toolName);
     emit agentEvent(event);
@@ -1044,6 +1064,7 @@ void AgentBridge::handleNodeObject(const QJsonObject &object) {
     QJsonObject event = eventWithSession(
         isEnd ? QStringLiteral("tool_end") : QStringLiteral("tool_update"),
         activeSessionId_);
+    copyEventIdentity(object, &event);
     event.insert(QStringLiteral("toolCallId"), toolCallId);
     event.insert(QStringLiteral("toolName"), toolName);
     event.insert(QStringLiteral("output"),
@@ -1366,6 +1387,7 @@ void AgentBridge::clearSession() {
   sessionHistory_ = {};
   sessionReady_ = false;
   currentTurnErrorReported_ = false;
+  seenAgentEventIds_.clear();
 }
 
 QString AgentBridge::sessionIndexPath() const {

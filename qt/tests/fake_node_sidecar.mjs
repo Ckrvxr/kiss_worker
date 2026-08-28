@@ -1,12 +1,24 @@
 import { createInterface } from "node:readline";
 
 let activeSessionId = "";
+let activeTurnId = "";
+let eventSequence = 0;
 
 function write(value) {
   process.stdout.write(`${JSON.stringify(value)}\n`);
 }
 
 write({ type: "ready" });
+
+function streamEvent(type, fields = {}) {
+  return {
+    type,
+    sessionId: activeSessionId,
+    eventId: `${activeTurnId}:event-${++eventSequence}`,
+    turnId: activeTurnId,
+    ...fields,
+  };
+}
 
 const input = createInterface({ input: process.stdin, crlfDelay: Infinity });
 input.on("line", (line) => {
@@ -65,34 +77,47 @@ input.on("line", (line) => {
       write({ type: "response", scope: "session", id, command: "set_thinking_level", success: true });
       break;
     case "prompt":
+      activeTurnId = command.turnId ?? `fake-turn-${id}`;
       write({ type: "response", scope: "session", id, command: "prompt", success: true });
-      write({ type: "agent_start", sessionId: activeSessionId });
+      write(streamEvent("agent_start"));
       if (command.message === "emit error") {
-        write({
-          type: "assistant_message_end",
-          sessionId: activeSessionId,
+        write(streamEvent("assistant_message_end", {
+          messageId: `${activeTurnId}-assistant-0`,
           content: "",
           stopReason: "error",
           errorMessage: "fake model error",
-        });
+        }));
       } else {
-        write({
-          type: "message_update",
-          sessionId: activeSessionId,
+        write(streamEvent("message_update", {
+          messageId: `${activeTurnId}-assistant-0`,
           assistantMessageEvent: { type: "text_delta", delta: "fake response" },
-        });
-        write({
-          type: "assistant_message_end",
-          sessionId: activeSessionId,
+        }));
+        write(streamEvent("tool_execution_start", {
+          messageId: `${activeTurnId}-assistant-0`,
+          toolCallId: "fake-tool",
+          toolName: "edit",
+        }));
+        write(streamEvent("tool_execution_end", {
+          messageId: `${activeTurnId}-assistant-0`,
+          toolCallId: "fake-tool",
+          toolName: "edit",
+          result: {
+            content: [{ type: "text", text: "工具结果" }],
+            details: { diff: "-旧内容\n+新内容", patch: "完整 patch" },
+          },
+          isError: false,
+        }));
+        write(streamEvent("assistant_message_end", {
+          messageId: `${activeTurnId}-assistant-0`,
           content: "fake response",
           stopReason: "stop",
-        });
+        }));
       }
-      write({ type: "agent_end", sessionId: activeSessionId });
+      write(streamEvent("agent_settled"));
       break;
     case "abort":
       write({ type: "response", scope: "session", id, command: "abort", success: true });
-      write({ type: "agent_end", sessionId: activeSessionId });
+      write(streamEvent("agent_end"));
       break;
     default:
       write({ type: "response", scope: "model", id, command: command.type, success: false, error: "unknown command" });
