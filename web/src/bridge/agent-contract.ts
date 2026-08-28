@@ -73,6 +73,7 @@ export interface AgentBridge {
   listSessions(): Promise<AgentSessionRecord[]>;
   suggestNewSessionFolder(): Promise<string>;
   saveSession(session: AgentSessionRecord): Promise<void>;
+  deleteSession(sessionId: string): Promise<void>;
   openSession(input: {
     sessionId: string;
     projectPath: string;

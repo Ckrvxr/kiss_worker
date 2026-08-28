@@ -26,6 +26,10 @@ export function App(props: AppProps) {
   );
   const [storageError, setStorageError] = createSignal<string>();
 
+  const suppressUnboundContextMenu = (event: MouseEvent) => {
+    if (!event.defaultPrevented) event.preventDefault();
+  };
+
   onCleanup(router.dispose);
 
   const rememberSession = (session: SessionRecord) => {
@@ -76,6 +80,49 @@ export function App(props: AppProps) {
 
   const goHome = () => router.navigate({ name: "home" }, "replace");
 
+  const deleteSession = async (session: SessionRecord) => {
+    const currentSessions = sessions();
+    const targetIndex = currentSessions.findIndex(
+      (currentSession) => currentSession.id === session.id,
+    );
+    if (targetIndex < 0) return;
+
+    const route = router.route();
+    const isActiveSession =
+      route.name === "conversation" && route.sessionId === session.id;
+    const nextSession =
+      currentSessions[targetIndex + 1] ?? currentSessions[targetIndex - 1];
+
+    try {
+      await props.agentBridge.deleteSession(session.id);
+      setSessions((remainingSessions) =>
+        remainingSessions.filter(
+          (remainingSession) => remainingSession.id !== session.id,
+        ),
+      );
+      setStorageError(undefined);
+      void props.agentBridge
+        .suggestNewSessionFolder()
+        .then(setNewSessionFolder)
+        .catch(() => undefined);
+
+      if (!isActiveSession) return;
+      if (nextSession) {
+        router.navigate(
+          { name: "conversation", sessionId: nextSession.id },
+          "replace",
+        );
+      } else {
+        goHome();
+      }
+    } catch (error: unknown) {
+      setStorageError(
+        `会话删除失败：${error instanceof Error ? error.message : String(error)}`,
+      );
+      throw error;
+    }
+  };
+
   const goSettings = () =>
     router.navigate({ name: "settings", entryId: defaultSettingsEntryId });
 
@@ -102,12 +149,13 @@ export function App(props: AppProps) {
   };
 
   return (
-    <div class="app-shell">
+    <div class="app-shell" onContextMenu={suppressUnboundContextMenu}>
       <Sidebar
         sessions={sessions()}
         activeSessionId={activeSessionId()}
         activePage={router.route().name === "settings" ? "settings" : undefined}
         onSessionSelect={openPersistedSession}
+        onSessionDelete={deleteSession}
         onNewChat={goHome}
         onSettings={goSettings}
       />

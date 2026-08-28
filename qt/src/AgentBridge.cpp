@@ -1,6 +1,7 @@
 #include "AgentBridge.h"
 
 #include <QDir>
+#include <QDirIterator>
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
@@ -21,6 +22,7 @@ constexpr qsizetype kMaxPromptCharacters = 1024 * 1024;
 constexpr qsizetype kMaxSessionIdCharacters = 128;
 constexpr qsizetype kMaxSessionTitleCharacters = 256;
 constexpr qsizetype kMaxSessionPathCharacters = 4096;
+constexpr qint64 kMaxPiSessionHeaderBytes = 64 * 1024;
 constexpr int kCurrentSessionIndexVersion = 1;
 
 bool validTaskText(const QString &value, qsizetype maxCharacters) {
@@ -308,6 +310,68 @@ bool AgentBridge::saveSession(const QString &sessionId, const QString &title,
     emitError({}, QStringLiteral("SESSION_STORAGE_ERROR"), error);
     return false;
   }
+  return true;
+}
+
+bool AgentBridge::deleteSession(const QString &sessionId) {
+  if (!validTaskText(sessionId, kMaxSessionIdCharacters) ||
+      sessionId.contains(QLatin1Char('/')) ||
+      sessionId.contains(QLatin1Char('\\'))) {
+    emitError({}, QStringLiteral("INVALID_SESSION"),
+              QStringLiteral("Session ID is invalid."));
+    return false;
+  }
+
+  QJsonArray sessions;
+  QString error;
+  if (!readSessionIndex(&sessions, &error)) {
+    emitError({}, QStringLiteral("SESSION_STORAGE_ERROR"), error);
+    return false;
+  }
+
+  QJsonArray updatedSessions;
+  bool found = false;
+  for (const QJsonValue &value : sessions) {
+    if (value.toObject().value(QStringLiteral("id")).toString() == sessionId) {
+      found = true;
+    } else {
+      updatedSessions.append(value);
+    }
+  }
+  if (!found) {
+    emitError(sessionId, QStringLiteral("UNKNOWN_SESSION"),
+              QStringLiteral("Session is not stored."));
+    return false;
+  }
+
+  const QString piSessionFile = findPiSessionFile(sessionId);
+  if (!writeSessionIndex(updatedSessions, &error)) {
+    emitError({}, QStringLiteral("SESSION_STORAGE_ERROR"), error);
+    return false;
+  }
+
+  if (!piSessionFile.isEmpty()) {
+    QString pathInTrash;
+    if (!QFile::moveToTrash(piSessionFile, &pathInTrash)) {
+      QString rollbackError;
+      if (!writeSessionIndex(sessions, &rollbackError)) {
+        error = QStringLiteral("Cannot remove Pi session history, and the "
+                              "session index rollback also failed.");
+      } else {
+        error = QStringLiteral("Cannot move Pi session history to Trash.");
+      }
+      emitError(sessionId, QStringLiteral("SESSION_DELETE_FAILED"), error);
+      return false;
+    }
+  }
+
+  if (sessionId == activeSessionId_) {
+    const QString closedSessionId = activeSessionId_;
+    stoppingIntentionally_ = true;
+    clearSession();
+    emit sessionClosed(closedSessionId);
+  }
+
   return true;
 }
 
@@ -716,6 +780,50 @@ void AgentBridge::clearSession() {
 
 QString AgentBridge::sessionIndexPath() const {
   return QDir(storageRoots_.uiDataRoot).filePath(QStringLiteral("tasks.jsonc"));
+}
+
+QString AgentBridge::findPiSessionFile(const QString &sessionId) const {
+  const QFileInfo rootInfo(storageRoots_.piDataRoot);
+  if (!rootInfo.isAbsolute() || !rootInfo.isDir()) return {};
+
+  const QString canonicalRoot = rootInfo.canonicalFilePath();
+  if (canonicalRoot.isEmpty()) return {};
+
+  QDirIterator iterator(canonicalRoot, {QStringLiteral("*.jsonl")},
+                        QDir::Files | QDir::NoDotAndDotDot,
+                        QDirIterator::Subdirectories);
+  const QDir rootDirectory(canonicalRoot);
+  while (iterator.hasNext()) {
+    const QString path = iterator.next();
+    const QFileInfo fileInfo(path);
+    if (fileInfo.isSymLink()) continue;
+    const QString canonicalPath = fileInfo.canonicalFilePath();
+    if (canonicalPath.isEmpty()) continue;
+    const QString relativePath = rootDirectory.relativeFilePath(canonicalPath);
+    if (relativePath == QStringLiteral("..") ||
+        relativePath.startsWith(QStringLiteral("../")) ||
+        relativePath.startsWith(QStringLiteral("..\\")) ||
+        QDir::isAbsolutePath(relativePath)) {
+      continue;
+    }
+
+    QFile file(canonicalPath);
+    if (!file.open(QIODevice::ReadOnly)) continue;
+    QJsonParseError parseError;
+    const QJsonDocument header =
+        QJsonDocument::fromJson(file.readLine(kMaxPiSessionHeaderBytes),
+                                &parseError);
+    if (parseError.error != QJsonParseError::NoError || !header.isObject()) {
+      continue;
+    }
+    const QJsonObject headerObject = header.object();
+    if (headerObject.value(QStringLiteral("type")).toString() ==
+            QStringLiteral("session") &&
+        headerObject.value(QStringLiteral("id")).toString() == sessionId) {
+      return canonicalPath;
+    }
+  }
+  return {};
 }
 
 QString AgentBridge::suggestNewSessionFolder() const {

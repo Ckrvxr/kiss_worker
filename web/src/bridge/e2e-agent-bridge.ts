@@ -22,6 +22,10 @@ export function createE2EAgentBridge(): RuntimeAgentBridge {
       if (existingIndex >= 0) sessions.splice(existingIndex, 1);
       sessions.unshift(session);
     },
+    deleteSession: async (sessionId) => {
+      const index = sessions.findIndex((session) => session.id === sessionId);
+      if (index >= 0) sessions.splice(index, 1);
+    },
     openSession: async ({ projectPath, sessionId }) => ({
       sessionId,
       projectPath,

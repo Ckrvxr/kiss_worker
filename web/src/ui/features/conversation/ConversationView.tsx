@@ -415,6 +415,7 @@ export function ConversationView(props: ConversationViewProps) {
             disabled={!liveSessionId() || conversationStatus() === "running"}
             formLabel="Send a follow-up message"
             initialFolder={props.session.folderPath}
+            initialFolderSelected
             placeholder="继续告诉我下一步，我会接着处理"
             showFolderPicker={false}
             submitLabel="Send message"

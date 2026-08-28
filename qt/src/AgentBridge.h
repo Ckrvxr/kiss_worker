@@ -27,6 +27,7 @@ class AgentBridge : public QObject {
   QJsonObject listSessions() const;
   bool saveSession(const QString &sessionId, const QString &title,
                const QString &prompt, const QString &folderPath);
+  bool deleteSession(const QString &sessionId);
   void openSession(const QString &projectPath, const QString &sessionId);
   bool prompt(const QString &sessionId, const QString &message);
   bool abort(const QString &sessionId);
@@ -57,6 +58,7 @@ class AgentBridge : public QObject {
   void maybeMarkSessionReady();
   void clearSession();
   QString sessionIndexPath() const;
+  QString findPiSessionFile(const QString &sessionId) const;
   bool readSessionIndex(QJsonArray *sessions, QString *error) const;
   bool writeSessionIndex(const QJsonArray &sessions, QString *error) const;
 

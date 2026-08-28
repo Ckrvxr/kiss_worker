@@ -36,6 +36,7 @@ export interface QWebChannelNativeBridge {
     folderPath: string,
     callback: (accepted: boolean) => void,
   ): void;
+  deleteSession(sessionId: string, callback: (accepted: boolean) => void): void;
   openSession(projectPath: string, sessionId: string): void;
   prompt(
     sessionId: string,
@@ -160,6 +161,12 @@ class QWebChannelAgentBridge implements RuntimeAgentBridge {
         session.folderPath,
         callback,
       ),
+    );
+  }
+
+  deleteSession(sessionId: string): Promise<void> {
+    return this.callBoolean("deleteSession", (callback) =>
+      this.native.deleteSession(sessionId, callback),
     );
   }
 

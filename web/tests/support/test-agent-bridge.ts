@@ -39,6 +39,10 @@ export function createExplicitTestBridge(
       if (existingIndex >= 0) sessions.splice(existingIndex, 1);
       sessions.unshift(session);
     }),
+    deleteSession: vi.fn(async (sessionId: string) => {
+      const index = sessions.findIndex((session) => session.id === sessionId);
+      if (index >= 0) sessions.splice(index, 1);
+    }),
     openSession: vi.fn(async ({ projectPath, sessionId }) => ({
       sessionId,
       projectPath,

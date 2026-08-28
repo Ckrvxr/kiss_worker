@@ -13,6 +13,7 @@ export type ComposerSubmission = {
 export type TaskComposerProps = {
   picker?: FolderPicker;
   initialFolder?: string | null;
+  initialFolderSelected?: boolean;
   showFolderPicker?: boolean;
   onSubmit: (submission: ComposerSubmission) => void;
   placeholder?: string;
@@ -41,7 +42,9 @@ export function useTaskComposer(props: TaskComposerProps) {
   const [folder, setFolder] = createSignal<string | null>(
     props.initialFolder ?? null,
   );
-  const [folderWasPicked, setFolderWasPicked] = createSignal(false);
+  const [folderWasPicked, setFolderWasPicked] = createSignal(
+    props.initialFolderSelected ?? false,
+  );
   const [prompt, setPrompt] = createSignal("");
   const [isPicking, setIsPicking] = createSignal(false);
   const [isToolsOpen, setIsToolsOpen] = createSignal(false);

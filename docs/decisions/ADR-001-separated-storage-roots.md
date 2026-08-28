@@ -25,6 +25,8 @@ Qt 只把 Pi 的两个目录注入 `HOME`、`PI_CODING_AGENT_DIR`、`PI_CODING_A
 
 现有会话索引 `tasks.jsonc` 是新建会话文件夹建议的唯一来源，不新增 `folder.jsonc`。Qt 按索引顺序检查有效 `folderPath`；无有效记录时回退到 `~/Documents/KissWorker`。只有创建新会话会产生新的首位记录，打开会话和发送消息不改变顺序。
 
+会话删除沿用同一边界：Qt 以 session header 的精确 ID 查找 Pi 原生历史，原子更新 UI 索引后将匹配的 `.jsonl` 移入系统废纸篓；不会直接永久删除，也不会触碰非匹配或异常文件。
+
 ## Migration
 
 首次启动从旧版共享根目录执行非破坏性复制迁移：旧配置和 Pi 文件分别复制到新的 Pi 目录，旧 `tasks.json` 转换为 `ui/tasks.jsonc`。目标文件已存在时跳过；源文件保留，并在转换前创建 `tasks.json.bak`，使迁移可重试和人工回退。
@@ -36,3 +38,4 @@ Qt 只把 Pi 的两个目录注入 `HOME`、`PI_CODING_AGENT_DIR`、`PI_CODING_A
 - Pi 原生格式不被 JSONC 解析器改写，升级 Pi 时仍需遵循 Pi 的格式约束。
 - 当前属于应用层目录隔离，不等同于 macOS App Sandbox。
 - 会话索引以 `version` 为迁移入口；未知版本或校验失败时保留原文件，默认文件夹建议仍可回退，不依赖额外的文件夹索引文件。
+- 删除操作可通过系统废纸篓恢复 Pi 历史；若移动失败，UI 索引会尝试回滚并向界面报告失败。

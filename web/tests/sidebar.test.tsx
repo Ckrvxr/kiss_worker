@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from "@testing-library/dom";
+import { fireEvent, screen, waitFor, within } from "@testing-library/dom";
 import { render } from "@solidjs/testing-library";
 import { describe, expect, it, vi } from "vitest";
 import type { SessionRecord } from "../src/ui/features/home/task-state";
@@ -154,6 +154,108 @@ describe("Sidebar", () => {
     );
 
     expect(onSessionSelect).toHaveBeenCalledWith(sidebarTasks[0]);
+  });
+
+  it("uses one context-menu component for deletion and confirmation", async () => {
+    const onSessionDelete = vi.fn(async () => undefined);
+    render(() => (
+      <Sidebar sessions={sidebarTasks} onSessionDelete={onSessionDelete} />
+    ));
+
+    const target = screen.getByRole("button", {
+      name: sidebarTasks[0].title,
+    });
+    await fireEvent.contextMenu(target, { clientX: 160, clientY: 120 });
+
+    const menu = screen.getByRole("menu");
+    expect(screen.getByRole("menuitem", { name: "删除会话" })).toBeTruthy();
+    await fireEvent.click(screen.getByRole("menuitem", { name: "删除会话" }));
+
+    const confirmation = screen.getByRole("alertdialog", {
+      name: "确认删除会话",
+    });
+    expect(confirmation).toBe(menu);
+    await fireEvent.click(
+      within(confirmation).getByRole("button", { name: "删除会话" }),
+    );
+    expect(onSessionDelete).toHaveBeenCalledWith(sidebarTasks[0]);
+  });
+
+  it("dismisses the context menu with Escape", async () => {
+    renderSidebar();
+
+    await fireEvent.contextMenu(
+      screen.getByRole("button", { name: sidebarTasks[0].title }),
+    );
+    expect(screen.getByRole("menu")).toBeTruthy();
+
+    await fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("keeps the context menu inside the viewport near the bottom-right edge", async () => {
+    const originalWidth = window.innerWidth;
+    const originalHeight = window.innerHeight;
+    const bounds = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: HTMLElement) {
+        if (this.classList.contains("context-menu")) {
+          return {
+            bottom: 390,
+            height: 100,
+            left: 290,
+            right: 480,
+            top: 290,
+            width: 190,
+            x: 290,
+            y: 290,
+            toJSON: () => undefined,
+          } as DOMRect;
+        }
+        return {
+          bottom: 0,
+          height: 0,
+          left: 0,
+          right: 0,
+          top: 0,
+          width: 0,
+          x: 0,
+          y: 0,
+          toJSON: () => undefined,
+        } as DOMRect;
+      });
+    Object.defineProperty(window, "innerWidth", {
+      configurable: true,
+      value: 300,
+    });
+    Object.defineProperty(window, "innerHeight", {
+      configurable: true,
+      value: 300,
+    });
+
+    try {
+      renderSidebar();
+      await fireEvent.contextMenu(
+        screen.getByRole("button", { name: sidebarTasks[0].title }),
+        { clientX: 290, clientY: 290 },
+      );
+
+      await waitFor(() => {
+        const menu = screen.getByRole("menu");
+        expect(menu.getAttribute("style")).toContain("left: 102px");
+        expect(menu.getAttribute("style")).toContain("top: 192px");
+      });
+    } finally {
+      bounds.mockRestore();
+      Object.defineProperty(window, "innerWidth", {
+        configurable: true,
+        value: originalWidth,
+      });
+      Object.defineProperty(window, "innerHeight", {
+        configurable: true,
+        value: originalHeight,
+      });
+    }
   });
 
   it("filters persisted tasks from the sidebar search", async () => {

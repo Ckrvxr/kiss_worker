@@ -27,6 +27,12 @@ describe("ConversationView", () => {
     expect(
       screen.getByRole("heading", { name: "Polish the home experience" }),
     ).toBeTruthy();
+    expect(
+      within(
+        screen.getByRole("form", { name: "Send a follow-up message" }),
+      ).getByText("kiss-worker"),
+    ).toBeTruthy();
+    expect(screen.queryByText("选择文件夹")).toBeNull();
     const statusLight = screen.getByRole("status", {
       name: "运行状态：执行中",
     });

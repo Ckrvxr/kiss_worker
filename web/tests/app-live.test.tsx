@@ -12,6 +12,7 @@ function createBridge(): AgentBridge {
       async () => "/Users/ckrvxr/Documents/KissWorker",
     ),
     saveSession: vi.fn(async () => undefined),
+    deleteSession: vi.fn(async () => undefined),
     openSession: vi.fn(async ({ projectPath, sessionId }) => ({
       sessionId,
       projectPath,

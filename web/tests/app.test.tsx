@@ -143,6 +143,151 @@ describe("Kiss Worker app shell", () => {
     ).toBeTruthy();
   });
 
+  it("silently suppresses native context menus outside registered actions", () => {
+    const bridge = createExplicitTestBridge();
+    render(() => <App agentBridge={bridge} />);
+
+    const contextMenuEvent = new MouseEvent("contextmenu", {
+      bubbles: true,
+      cancelable: true,
+    });
+    screen
+      .getByRole("textbox", { name: "Task prompt" })
+      .dispatchEvent(contextMenuEvent);
+
+    expect(contextMenuEvent.defaultPrevented).toBe(true);
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("does not switch sessions when right-clicking an inactive session", async () => {
+    const currentSession = {
+      id: "session-current",
+      title: "当前会话",
+      prompt: "当前会话的问题",
+      folderPath: "/Users/me/kiss-worker",
+      status: "recent" as const,
+    };
+    const inactiveSession = {
+      id: "session-inactive",
+      title: "未选中会话",
+      prompt: "未选中会话的问题",
+      folderPath: "/Users/me/kiss-worker",
+      status: "recent" as const,
+    };
+    window.history.replaceState({}, "", `/conversation/${currentSession.id}`);
+    const bridge = createExplicitTestBridge({
+      sessions: [currentSession, inactiveSession],
+    });
+    render(() => <App agentBridge={bridge} />);
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole("heading", { name: currentSession.title }),
+      ).toBeTruthy(),
+    );
+    await fireEvent.contextMenu(
+      within(screen.getByRole("region", { name: "Sessions 会话" })).getByRole(
+        "button",
+        { name: inactiveSession.title },
+      ),
+    );
+
+    expect(window.location.pathname).toBe(`/conversation/${currentSession.id}`);
+    expect(screen.getByRole("menu")).toBeTruthy();
+  });
+
+  it("deletes the current session and opens the next sidebar session", async () => {
+    const currentSession = {
+      id: "session-current",
+      title: "当前会话",
+      prompt: "当前会话的问题",
+      folderPath: "/Users/me/kiss-worker",
+      status: "recent" as const,
+    };
+    const nextSession = {
+      id: "session-next",
+      title: "下一条会话",
+      prompt: "下一条会话的问题",
+      folderPath: "/Users/me/kiss-worker",
+      status: "recent" as const,
+    };
+    window.history.replaceState({}, "", `/conversation/${currentSession.id}`);
+    const bridge = createExplicitTestBridge({
+      sessions: [currentSession, nextSession],
+    });
+    render(() => <App agentBridge={bridge} />);
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole("heading", { name: currentSession.title }),
+      ).toBeTruthy(),
+    );
+    const sessionsRegion = screen.getByRole("region", {
+      name: "Sessions 会话",
+    });
+    await fireEvent.contextMenu(
+      within(sessionsRegion).getByRole("button", {
+        name: currentSession.title,
+      }),
+      { clientX: 180, clientY: 120 },
+    );
+    await fireEvent.click(screen.getByRole("menuitem", { name: "删除会话" }));
+    await fireEvent.click(
+      within(
+        screen.getByRole("alertdialog", { name: "确认删除会话" }),
+      ).getByRole("button", { name: "删除会话" }),
+    );
+
+    await waitFor(() => {
+      expect(window.location.pathname).toBe(`/conversation/${nextSession.id}`);
+      expect(
+        screen.getByRole("heading", { name: nextSession.title }),
+      ).toBeTruthy();
+    });
+    expect(bridge.deleteSession).toHaveBeenCalledWith(currentSession.id);
+    expect(
+      within(sessionsRegion).queryByRole("button", {
+        name: currentSession.title,
+      }),
+    ).toBeNull();
+  });
+
+  it("returns to Home after deleting the only session", async () => {
+    const onlySession = {
+      id: "session-only",
+      title: "唯一会话",
+      prompt: "唯一会话的问题",
+      folderPath: "/Users/me/kiss-worker",
+      status: "recent" as const,
+    };
+    window.history.replaceState({}, "", `/conversation/${onlySession.id}`);
+    const bridge = createExplicitTestBridge({ sessions: [onlySession] });
+    render(() => <App agentBridge={bridge} />);
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole("heading", { name: onlySession.title }),
+      ).toBeTruthy(),
+    );
+    await fireEvent.contextMenu(
+      screen
+        .getByRole("region", { name: "Sessions 会话" })
+        .querySelector(
+          `[data-session-id="${onlySession.id}"]`,
+        ) as HTMLButtonElement,
+    );
+    await fireEvent.click(screen.getByRole("menuitem", { name: "删除会话" }));
+    await fireEvent.click(screen.getByRole("button", { name: "删除会话" }));
+
+    await waitFor(() => {
+      expect(window.location.pathname).toBe("/");
+      expect(
+        screen.getByRole("heading", { name: "下午好，准备开始吗？" }),
+      ).toBeTruthy();
+    });
+    expect(bridge.deleteSession).toHaveBeenCalledWith(onlySession.id);
+  });
+
   it("opens settings from the sidebar and updates the selected entry route", async () => {
     const bridge = createExplicitTestBridge();
     render(() => <App agentBridge={bridge} />);

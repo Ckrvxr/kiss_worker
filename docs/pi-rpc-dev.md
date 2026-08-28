@@ -78,6 +78,8 @@ Qt 宿主中的项目目录通过原生 `QFileDialog` 选择并返回绝对路�
 
 会话列表通过 Qt bridge 读写 UI 数据目录下的 `tasks.jsonc`；创建会话时先保存索引，再按会话自己的 ID 打开 Pi 数据目录中的对应 Session。新建会话默认目录由 Qt 按索引当前顺序遍历，跳过不存在的 `folderPath`，无有效历史时回退到 `~/Documents/KissWorker`；只有创建新会话会改变索引顺序，打开会话和发送消息不会改变最近目录。UI 仍显示“选择文件夹”。多个会话即使使用同一个项目目录，也会使用不同的 Pi 原生 `--session-id`，因此历史和事件不会串台。点击 New chat 只回到新会话页面，不会复用当前会话。旧版根目录会在首次启动时复制迁移，源文件保留。
 
+侧栏右键删除会话时，Qt 通过 session header 的精确 ID 定位对应 Pi `.jsonl`，将 UI 索引原子更新后把该历史移入系统废纸篓；不会按文件名猜测或删除非目标历史。删除当前会话会先关闭 Pi 进程，UI 随后按侧栏顺序选择下一条/上一条会话或回到主页。
+
 首版保留 Pi 原生 Session 格式，应用会将会话记录 ID 作为 `--session-id`。已有 Session 可能保存旧模型，Qt 会在读取历史前通过 Pi RPC 的 `set_model`/`set_thinking_level` 应用当前宿主配置，再调用 `get_messages`；Web UI 只接收 `AgentBridge` 数据，不接触 Pi 原始 JSONL，也不会重复发送已有 Session 的首条 prompt。切换会话时，Qt 会关闭旧 Pi 进程并启动目标会话；前端视图按会话 ID 重建，并丢弃旧会话的迟到事件。
 
 验证：

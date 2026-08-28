@@ -29,6 +29,7 @@ describe("AgentBridge contract", () => {
       listSessions: async () => [sessionRecord],
       suggestNewSessionFolder: async () => "/Users/ckrvxr/Documents/KissWorker",
       saveSession: async () => undefined,
+      deleteSession: async () => undefined,
       openSession: async () => session,
       prompt: async () => undefined,
       abort: async () => undefined,

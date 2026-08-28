@@ -6,6 +6,7 @@ import {
   onMount,
   type JSX,
 } from "solid-js";
+import { ContextMenu } from "../../components/ContextMenu";
 import { Icon, type IconName } from "../../components/Icon";
 import type { SessionRecord } from "../home/task-state";
 
@@ -27,6 +28,13 @@ const SIDEBAR_DEFAULT_WIDTH = 260;
 const SIDEBAR_MIN_WIDTH = 220;
 const SIDEBAR_MAX_WIDTH = 420;
 const SIDEBAR_RESIZE_STEP = 16;
+
+type ContextMenuState = {
+  session: SessionRecord;
+  position: { x: number; y: number };
+  mode: "menu" | "confirm";
+  pending: boolean;
+};
 
 function clampSidebarWidth(width: number): number {
   return Math.min(SIDEBAR_MAX_WIDTH, Math.max(SIDEBAR_MIN_WIDTH, width));
@@ -98,6 +106,7 @@ export type SidebarProps = {
   onNewChat?: () => void;
   onSettings?: () => void;
   onSessionSelect?: (session: SessionRecord) => void;
+  onSessionDelete?: (session: SessionRecord) => void | Promise<void>;
 };
 
 export function Sidebar(props: SidebarProps = {}) {
@@ -111,6 +120,9 @@ export function Sidebar(props: SidebarProps = {}) {
   const [expandedSections, setExpandedSections] = createSignal<
     Record<string, boolean>
   >({});
+  const [contextMenu, setContextMenu] = createSignal<ContextMenuState | null>(
+    null,
+  );
   let resizePointerId: number | null = null;
   let resizeHandle: HTMLElement | null = null;
   let sidebarElement: HTMLElement | null = null;
@@ -147,6 +159,50 @@ export function Sidebar(props: SidebarProps = {}) {
 
   const loadMoreSessions = () => {
     setSessionVisibleCount((count) => count + SIDEBAR_PAGE_SIZE);
+  };
+
+  const openSessionContextMenu = (
+    event: MouseEvent,
+    session: SessionRecord,
+  ) => {
+    event.preventDefault();
+    setContextMenu({
+      session,
+      position: { x: event.clientX, y: event.clientY },
+      mode: "menu",
+      pending: false,
+    });
+  };
+
+  const requestSessionDelete = () => {
+    setContextMenu((current) =>
+      current ? { ...current, mode: "confirm" } : current,
+    );
+  };
+
+  const dismissContextMenu = () => {
+    if (contextMenu()?.pending) return;
+    setContextMenu(null);
+  };
+
+  const confirmSessionDelete = async () => {
+    const current = contextMenu();
+    if (!current || current.pending) return;
+
+    if (!props.onSessionDelete) {
+      setContextMenu(null);
+      return;
+    }
+
+    setContextMenu({ ...current, pending: true });
+    try {
+      await props.onSessionDelete(current.session);
+      setContextMenu(null);
+    } catch {
+      setContextMenu((latest) =>
+        latest ? { ...latest, pending: false } : latest,
+      );
+    }
   };
 
   const updateSidebarWidth = (width: number) => {
@@ -344,9 +400,13 @@ export function Sidebar(props: SidebarProps = {}) {
                         ? "sidebar-link--active"
                         : ""
                     }`}
+                    data-session-id={item.id}
                     title={collapsed() ? item.title : undefined}
                     type="button"
                     onClick={() => props.onSessionSelect?.(item)}
+                    onContextMenu={(event) =>
+                      openSessionContextMenu(event, item)
+                    }
                   >
                     <Icon name="message" size={18} />
                     <Show when={!collapsed()}>
@@ -395,6 +455,27 @@ export function Sidebar(props: SidebarProps = {}) {
           onPointerDown={handleResizePointerDown}
           onPointerMove={handleResizePointerMove}
           onPointerUp={handleResizePointerUp}
+        />
+      </Show>
+
+      <Show when={contextMenu()}>
+        <ContextMenu
+          confirmLabel="删除会话"
+          description="会话记录和 Pi 历史将移入系统废纸篓。"
+          items={[
+            {
+              id: "delete-session",
+              label: "删除会话",
+              tone: "danger",
+              onSelect: requestSessionDelete,
+            },
+          ]}
+          mode={contextMenu()?.mode ?? "menu"}
+          pending={contextMenu()?.pending ?? false}
+          position={contextMenu()?.position ?? { x: 8, y: 8 }}
+          title="确认删除会话？"
+          onConfirm={confirmSessionDelete}
+          onDismiss={dismissContextMenu}
         />
       </Show>
     </nav>

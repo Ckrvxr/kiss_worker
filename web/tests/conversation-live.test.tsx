@@ -35,6 +35,7 @@ function createLiveBridge(
       async () => "/Users/ckrvxr/Documents/KissWorker",
     ),
     saveSession: vi.fn(async () => undefined),
+    deleteSession: vi.fn(async () => undefined),
     openSession: vi.fn(async ({ sessionId }) => ({
       sessionId,
       projectPath: task.folderPath,

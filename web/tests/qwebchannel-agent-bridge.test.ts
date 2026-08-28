@@ -64,6 +64,10 @@ function createNativeBridge(): TestNativeBridge {
         callback: (accepted: boolean) => void,
       ) => callback(true),
     ),
+    deleteSession: vi.fn(
+      (_sessionId: string, callback: (accepted: boolean) => void) =>
+        callback(true),
+    ),
     openSession: vi.fn((projectPath: string, sessionId: string) => {
       queueMicrotask(() => native.sessionReady.emit(sessionId, projectPath));
     }),
@@ -123,6 +127,12 @@ describe("QWebChannel AgentBridge adapter", () => {
       expect.any(Function),
     );
     expect(native.close).toHaveBeenCalledWith("kiss-session");
+
+    await bridge.deleteSession("kiss-session");
+    expect(native.deleteSession).toHaveBeenCalledWith(
+      "kiss-session",
+      expect.any(Function),
+    );
 
     native.pickProjectDirectory = vi.fn((callback) => callback("/tmp/project"));
     expect(await bridge.pickProjectDirectory?.()).toBe("/tmp/project");

@@ -1,11 +1,13 @@
 #include <QtTest/QtTest>
 
 #include <algorithm>
+#include <utility>
 
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QJsonObject>
 #include <QMetaMethod>
 #include <QSet>
@@ -20,6 +22,7 @@ class AgentBridgeTest : public QObject {
  private slots:
   void opensPrivateProjectSessionAndMapsEvents();
   void persistsSessionIndexAcrossBridgeInstances();
+  void deletesSessionIndexAndMatchingPiHistory();
   void rejectsCorruptSessionIndexWithoutOverwritingIt();
   void opensWithoutStartupSessionEvent();
   void appliesConfiguredModelToExistingPiSession();
@@ -150,6 +153,54 @@ void AgentBridgeTest::persistsSessionIndexAcrossBridgeInstances() {
   QCOMPARE(reopened.value("sessions").toArray().size(), 1);
   QCOMPARE(reopened.value("sessions").toArray().first().toObject().value("id"),
            QJsonValue("session-1"));
+}
+
+void AgentBridgeTest::deletesSessionIndexAndMatchingPiHistory() {
+  QTemporaryDir configRoot;
+  QTemporaryDir dataRoot;
+  QTemporaryDir project;
+  QVERIFY(configRoot.isValid());
+  QVERIFY(dataRoot.isValid());
+  QVERIFY(project.isValid());
+
+  const auto roots = testStorageRoots(configRoot, dataRoot);
+  AgentBridge bridge(fakePiProgram(), roots);
+  QVERIFY(bridge.saveSession("session-delete", "待删除", "删除测试",
+                             project.path()));
+
+  const QString targetPath =
+      QDir(roots.piDataRoot).filePath(QStringLiteral("session-delete.jsonl"));
+  const QString decoyPath =
+      QDir(roots.piDataRoot).filePath(QStringLiteral("session-keep.jsonl"));
+  QVERIFY(QDir().mkpath(roots.piDataRoot));
+  for (const auto &entry : {
+           std::pair<QString, QString>{targetPath, "session-delete"},
+           std::pair<QString, QString>{decoyPath, "session-keep"}}) {
+    QFile file(entry.first);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    const QJsonObject header{{QStringLiteral("type"), QStringLiteral("session")},
+                             {QStringLiteral("version"), 3},
+                             {QStringLiteral("id"), entry.second},
+                             {QStringLiteral("cwd"), project.path()}};
+    QVERIFY(file.write(QJsonDocument(header).toJson(QJsonDocument::Compact)) >
+            0);
+    QVERIFY(file.write("\n{\"type\":\"message\"}\n") > 0);
+  }
+
+  QSignalSpy ready(&bridge, &AgentBridge::sessionReady);
+  QSignalSpy closed(&bridge, &AgentBridge::sessionClosed);
+  bridge.openSession(project.path(), "session-delete");
+  QVERIFY(ready.wait(1000));
+
+  QVERIFY(bridge.deleteSession("session-delete"));
+  QCOMPARE(closed.size(), 1);
+  QCOMPARE(closed.first().at(0).toString(), QString("session-delete"));
+  QVERIFY(!QFileInfo::exists(targetPath));
+  QVERIFY(QFileInfo::exists(decoyPath));
+
+  const QJsonObject sessions = bridge.listSessions();
+  QVERIFY(sessions.value("ok").toBool());
+  QCOMPARE(sessions.value("sessions").toArray().size(), 0);
 }
 
 void AgentBridgeTest::rejectsCorruptSessionIndexWithoutOverwritingIt() {
@@ -390,6 +441,10 @@ void AgentBridgeTest::rejectsUnknownSessionAndInvalidProject() {
   QVERIFY(!bridge.prompt("unknown", "hello"));
   QCOMPARE(errors.size(), 2);
   QCOMPARE(errors.last().at(1).toString(), QString("UNKNOWN_SESSION"));
+
+  QVERIFY(!bridge.deleteSession("../escape"));
+  QCOMPARE(errors.size(), 3);
+  QCOMPARE(errors.last().at(1).toString(), QString("INVALID_SESSION"));
 }
 
 void AgentBridgeTest::exposesOnlyTheBusinessSlots() {
@@ -406,7 +461,7 @@ void AgentBridgeTest::exposesOnlyTheBusinessSlots() {
 
   QCOMPARE(publicSlots,
            QSet<QByteArray>({"listSessions", "saveSession", "openSession",
-                             "prompt", "abort", "close",
+                             "deleteSession", "prompt", "abort", "close",
                              "pickProjectDirectory", "suggestNewSessionFolder"}));
 }
 
