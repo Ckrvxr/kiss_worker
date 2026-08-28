@@ -10,7 +10,12 @@ import {
 } from "../features/settings/settings-data";
 import { SettingsView } from "../features/settings/SettingsView";
 import { createAppRouter } from "./app-router";
-import type { AgentBridge } from "../../bridge/agent-contract";
+import type {
+  AgentBridge,
+  AgentModel,
+  AgentModelCatalog,
+  ThinkingLevel,
+} from "../../bridge/agent-contract";
 
 type AppProps = {
   folderPicker?: FolderPicker;
@@ -25,6 +30,48 @@ export function App(props: AppProps) {
     DEFAULT_PROJECT_FOLDER,
   );
   const [storageError, setStorageError] = createSignal<string>();
+  const [modelCatalog, setModelCatalog] = createSignal<AgentModelCatalog>({
+    providers: [],
+    models: [],
+    availableModels: [],
+  });
+  const [selectedModelKey, setSelectedModelKey] = createSignal<string>();
+  const [thinkingLevel, setThinkingLevel] =
+    createSignal<ThinkingLevel>("medium");
+
+  const modelKey = (model: AgentModel) => `${model.provider}:${model.id}`;
+  const selectedModel = () =>
+    modelCatalog().availableModels.find(
+      (model) => modelKey(model) === selectedModelKey(),
+    );
+  const applyModelCatalog = (catalog: AgentModelCatalog) => {
+    const previousKey = selectedModelKey();
+    setModelCatalog(catalog);
+    const current = catalog.availableModels.find(
+      (model) => modelKey(model) === selectedModelKey(),
+    );
+    const next = current ?? catalog.availableModels[0];
+    setSelectedModelKey(next ? modelKey(next) : undefined);
+    if (next?.reasoning && next.thinkingLevels.length > 0) {
+      setThinkingLevel((level) =>
+        previousKey === modelKey(next) && next.thinkingLevels.includes(level)
+          ? level
+          : next.thinkingLevels.includes(next.defaultThinking)
+            ? next.defaultThinking
+            : next.thinkingLevels[0],
+      );
+    }
+  };
+  const chooseModel = (model: AgentModel) => {
+    setSelectedModelKey(modelKey(model));
+    if (model.reasoning && model.thinkingLevels.length > 0) {
+      setThinkingLevel(
+        model.thinkingLevels.includes(model.defaultThinking)
+          ? model.defaultThinking
+          : model.thinkingLevels[0],
+      );
+    }
+  };
 
   const suppressUnboundContextMenu = (event: MouseEvent) => {
     if (!event.defaultPrevented) event.preventDefault();
@@ -76,6 +123,12 @@ export function App(props: AppProps) {
         );
       })
       .finally(() => setSessionsLoaded(true));
+    if (props.agentBridge.getModelCatalog) {
+      void props.agentBridge
+        .getModelCatalog()
+        .then(applyModelCatalog)
+        .catch(() => undefined);
+    }
   });
 
   const goHome = () => router.navigate({ name: "home" }, "replace");
@@ -170,13 +223,20 @@ export function App(props: AppProps) {
         <Show when={router.route().name === "home"}>
           <HomeView
             initialFolder={newSessionFolder()}
+            modelCatalog={modelCatalog()}
             picker={props.folderPicker}
+            selectedModel={selectedModel()}
+            thinkingLevel={thinkingLevel()}
+            onModelChange={chooseModel}
+            onThinkingChange={setThinkingLevel}
             onSessionCreated={openSession}
           />
         </Show>
         <Show when={router.route().name === "settings"}>
           <SettingsView
             entryId={activeSettingsEntryId()}
+            agentBridge={props.agentBridge}
+            onModelCatalogChange={applyModelCatalog}
             onEntrySelect={openSettingsEntry}
           />
         </Show>
@@ -188,6 +248,11 @@ export function App(props: AppProps) {
             <ConversationView
               session={session}
               agentBridge={props.agentBridge}
+              models={modelCatalog().availableModels}
+              selectedModel={selectedModel()}
+              thinkingLevel={thinkingLevel()}
+              onModelChange={chooseModel}
+              onThinkingChange={setThinkingLevel}
             />
           )}
         </Show>

@@ -7,7 +7,7 @@ import type {
 } from "../src/bridge/agent-contract";
 
 describe("AgentBridge contract", () => {
-  it("keeps the UI-facing session contract independent from Pi RPC", () => {
+  it("keeps the UI-facing session contract independent from Pi internals", () => {
     const session: AgentSession = {
       sessionId: "session-1",
       projectPath: "/Users/me/project",

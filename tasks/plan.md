@@ -1,6 +1,6 @@
 # Implementation Plan: Conversation UI
 
-> 当前仓库布局：前端源码、测试、依赖和 Web 工具配置统一位于 `web/`；Qt 宿主位于 `qt/`；Pi runtime 位于 `pi/`。
+> 当前仓库布局：前端源码、测试、依赖和 Web 工具配置统一位于 `web/`；Qt 宿主位于 `qt/`；Pi runtime 使用系统安装，不随仓库携带。
 
 ## Overview
 
@@ -59,27 +59,27 @@
 
 ---
 
-# Implementation Plan: Pi RPC Integration
+# Implementation Plan: Pi Agent Integration
 
 ## Overview
 
-在现有 Solid.js 对话 UI 后接入 macOS Qt 宿主：Qt 使用 `QProcess` 启动本地 Pi RPC，设置 `PI_CODING_AGENT_DIR` 和 `PI_CODING_AGENT_SESSION_DIR` 到 Kiss Worker 私有目录，再经 `QWebChannel` 向 Web UI 提供业务级事件。测试显式注入 fake bridge，真实 Pi 运行不依赖模型文本的确定性。
+在现有 Solid.js 对话 UI 后接入 macOS Qt 宿主：Qt 使用 `QProcess` 启动 Node.js sidecar，sidecar 通过系统 Pi SDK 管理 AgentSession、模型和认证，再经 `QWebChannel` 向 Web UI 提供业务级事件。测试显式注入 fake bridge，真实 Pi 运行不依赖模型文本的确定性。
 
 ## Architecture Decisions
 
-- Qt 直接管理 Pi RPC，不引入 Node sidecar。
+- Qt 只管理 Node.js sidecar 生命周期；对话、模型目录和认证统一由 sidecar 调用 Pi SDK。
 - Pi 使用原生 Session 格式；应用只控制存储位置和项目到稳定 Session ID 的映射，不改 Session schema。
-- 所有 Pi 原始 JSON 在 Qt 内解析和映射，Solid.js 只消费 `AgentBridge` 事件。
-- 首版开发运行支持显式 runtime 路径；未完成 bundle 前不从系统 `PATH` 随机选择 Pi。
-- 项目级 Session 使用 `--session-dir`/`PI_CODING_AGENT_SESSION_DIR`，应用 agent 数据使用 `PI_CODING_AGENT_DIR`。
-- 先完成可测试的 bridge 和 fake Pi 流程，再接入真实 Conversation UI；fake 只存在于测试边界。
+- sidecar 只输出经过筛选的历史和事件，Solid.js 只消费 `AgentBridge` 事件。
+- Pi 和 Node 都是系统运行时依赖；默认从 `PATH` 查找，必要时用环境变量显式指定 Pi 路径。
+- 项目级 Session 使用 Pi SDK `SessionManager` 指向应用私有目录，应用 agent 数据使用 `PI_CODING_AGENT_DIR`。
+- 先完成可测试的 bridge 和 fake sidecar 流程，再接入真实 Conversation UI；fake 只存在于测试边界。
 
 ## Task List
 
 ### Phase 1: Foundation
 
-- [x] Task 1: Define TypeScript bridge contract and Pi JSONL event mapping.
-- [x] Task 2: Add Qt/CMake foundation and a testable Pi JSONL process wrapper.
+- [x] Task 1: Define TypeScript bridge contract and Pi sidecar event mapping.
+- [x] Task 2: Add Qt/CMake foundation and a testable Pi sidecar process wrapper.
 
 ### Checkpoint: Foundation
 
@@ -94,8 +94,8 @@
 
 ### Checkpoint: Host Bridge
 
-- [x] A fake Pi process can be opened, prompted, streamed, aborted, and closed through the bridge contract.
-- [x] Invalid RPC output and process failures become stable error events.
+- [x] A fake sidecar can be opened, prompted, streamed, aborted, and closed through the bridge contract.
+- [x] Invalid sidecar output and process failures become stable error events.
 
 ### Phase 3: Conversation Integration
 
@@ -113,8 +113,8 @@
 
 | Risk                                                      | Impact   | Mitigation                                                                                                                           |
 | --------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| Pi CLI startup touches system data before parsing options | Critical | Set `PI_CODING_AGENT_DIR` and `PI_CODING_AGENT_SESSION_DIR` in the child environment; fail closed if the private root is unavailable |
-| Pi JSONL protocol changes                                 | High     | Keep raw protocol inside Qt and map only the small stable event contract; fixture tests cover unknown events                         |
+| Pi sidecar touches system data before opening the session | Critical | Set the private `PI_CODING_AGENT_DIR` and explicit SDK `SessionManager` directory; fail closed if the private roots are unavailable |
+| Pi sidecar protocol changes                              | High     | Keep the internal protocol inside Qt and map only the small stable event contract; fixture tests cover unknown events               |
 | QWebChannel leaks a powerful host object                  | High     | Expose only typed business slots; validate project paths and never expose arbitrary process/shell methods                            |
 | Real bridge event handling regresses                      | Medium   | Keep explicit fake-bridge component tests and Qt event fixtures                                                                      |
 | Development mode is not an OS filesystem sandbox          | High     | Document this limit; defer App Sandbox/entitlements to packaging, while enforcing private data roots now                             |
@@ -130,7 +130,7 @@
 
 ## Overview
 
-将 Kiss Worker 的 UI/Pi 配置与数据/session 分离为四个固定目录，并让 Qt 宿主、Pi RPC bridge、JSONC 持久化、迁移、开发文档和验证测试保持一致。
+将 Kiss Worker 的 UI/Pi 配置与数据/session 分离为四个固定目录，并让 Qt 宿主、Pi SDK sidecar、JSONC 持久化、迁移、开发文档和验证测试保持一致。
 
 ## Architecture Decisions
 
@@ -150,12 +150,12 @@
 
 ### Phase 2: Documentation
 
-- [x] 新增存储管理规范，更新 Pi RPC 开发说明和现有集成规格中的路径描述。
+- [x] 新增存储管理规范，更新 Pi sidecar 开发说明和路径描述。
 
 ### Checkpoint: Complete
 
 - [x] TypeScript 测试、构建、格式检查通过。
-- [x] Qt 构建与测试通过，fake Pi 收到的配置/session 环境路径符合规范。
+- [x] Qt 构建与测试通过，fake sidecar 收到的配置/session 路径符合规范。
 - [x] Qt 实现和开发文档中不再保留旧的 `KISS_WORKER_DATA_DIR` 运行说明；UI/Pi 目录、JSONC 文件和迁移规则已固定。
 - [x] 新建会话默认目录只由创建顺序决定；打开会话和发送消息不会改变最近目录。
 
@@ -183,7 +183,7 @@
 ## Architecture Decisions
 
 - `createRuntimeAgentBridge` 在没有 Qt WebChannel 时失败，不再自动创建 mock bridge。
-- Qt 宿主启动时自动发现源码目录或 PATH 中的真实 Pi；`KISS_WORKER_PI_PROGRAM` 可覆盖，找不到真实 Pi 时直接失败。
+- Qt 宿主启动时自动发现 PATH 中的真实 Pi；`KISS_WORKER_PI_PROGRAM` 可覆盖，找不到真实 Pi 时直接失败。
 - 任务索引由 Qt `AgentBridge` 以 UI 数据目录下的原子 JSONC 文件保存，Web UI 只通过类型化契约读写。
 - 生产 UI 不再展示 seeded sidebar、路由 fallback task 或 demo conversation；测试可以显式注入 fake bridge 和 fixture。
 - 不改变 Pi 原生 Session schema；对话历史继续由 Pi 的 session 文件恢复。
@@ -346,3 +346,69 @@ Task 16 → Task 17 → Task 18/19 → Task 20。Task 18 与 Task 19 在壳层�
 | `599×600` | 图标侧栏 | 侧栏强制收起、核心图标可见 |
 | `499×600` | 顶栏 | 无收起按钮、入口横向排列、会话可滚动 |
 | `400×400` | 顶栏 | 主页/对话/设置无裁切、核心操作可用 |
+
+---
+
+# Implementation Plan: Real Pi Model Access and Selection
+
+## Overview
+
+将“模型接入”从演示控件替换为 Pi 当前运行时能力：供应商目录和可用模型由 Pi SDK 动态提供，API Key 写入 Pi 私有凭据存储，OAuth 复用 Pi provider 自带登录流程；会话的模型切换和思考强度切换也由同一个 Node.js sidecar 的 Pi SDK 执行。首版继续遵循按需展开，只为模型接入增加自定义供应商、自动/手动模型目录和本地配置，不扩展套餐/余额等设置卡片。
+
+## Task List
+
+### Phase 1: Native Pi capability boundary
+
+- [x] Task 21：加入隔离的 Node Pi SDK 控制进程，定义无 secret 的 JSONL 请求/响应协议。
+- [x] Task 22：将供应商目录、API Key、OAuth、登出和状态检查暴露给 QWebChannel，并补充请求相关性与输入校验。
+
+### Checkpoint: Native boundary
+
+- [x] 控制进程使用应用私有 Pi 配置目录和 Pi 原生 `ModelRuntime`。
+- [x] stdout/QWebChannel/日志中不出现 API Key、OAuth token 或完整凭据。
+- [x] Pi SDK 不可用时设置页收到明确可操作错误，主会话不被静默降级。
+
+### Phase 2: Real settings and model chooser
+
+- [x] Task 23：设置页展示 Pi 实际供应商、认证能力、状态和可用模型，并支持 API Key 保存、OAuth 登录、登出和检查。
+- [x] Task 24：在文件夹选择右侧加入模型选择；模型支持思考时显示第二个思考强度按钮。
+- [x] Task 25：将选择结果应用到新会话和当前会话的 Pi SDK AgentSession，保持选择只在内存中，不落 Web Storage。
+
+### Checkpoint: User flow
+
+- [x] 设置页可从 Pi 读取全部当前供应商，且真实凭据变更后可刷新可用模型。
+- [x] 主页面模型按钮与设置页的可用模型一致；无认证模型时显示清晰的未接入状态。
+- [x] 选择 reasoning 模型时显示思考强度，非 reasoning 模型不显示第二按钮。
+
+### Phase 3: Verification and docs
+
+- [x] Task 26：补充前端 bridge、设置、composer、Qt sidecar 集成测试，并用临时私有目录做 Pi SDK 会话实测。
+- [x] Task 27：更新 README 和开发文档，执行前端、Qt、格式和浏览器验证。
+
+### Checkpoint: Complete
+
+- [x] 真实 Pi SDK sidecar 协议和 AgentSession 均通过测试。
+- [x] 无凭据环境仍可启动应用并浏览供应商目录；真实凭据环境可完成连接检查和模型请求。
+- [x] 不提交 commit/push，保留工作区现有用户修改。
+
+### Phase 4: Model access configuration v1
+
+- [x] 内置和自定义供应商按当前供应商刷新模型目录，失败时保留旧目录并回传错误。
+- [x] 使用 Pi `native provider` 注册自定义供应商，实际模型调用继续走 Pi SDK API stream。
+- [x] 添加模型启停、别称、上下文/输出上限、输入类型、思考强度和默认值配置。
+- [x] 添加自定义供应商编辑/确认删除、三种 API 格式和可覆盖的模型列表地址/认证请求头。
+- [x] 补充本地 HTTP 目录、认证请求头、远端模型消失保留和前端配置弹窗测试。
+
+## Dependency Order
+
+Task 21 → Task 22 → Task 23/24 → Task 25 → Task 26 → Task 27。Task 23 和 Task 24 可并行实现，但都依赖稳定的前端 bridge 契约。
+
+## Risks and Mitigations
+
+| Risk | Impact | Mitigation |
+| --- | --- | --- |
+| Pi 版本更换后供应商增加或减少 | Medium | 供应商和模型动态读取 Pi SDK，不在 Web UI 维护硬编码清单 |
+| OAuth 交互需要验证码或选择 | High | 由 Qt 原生输入对话框承接 Pi `AuthInteraction`，URL 仅允许安全外部协议 |
+| API Key 泄露到浏览器持久化或日志 | High | API Key 仅短暂存在设置组件内存，写入由 native Pi SDK 完成；响应只返回状态 |
+| sidecar 不可用 | Medium | 设置页显示错误；不静默伪造“已连接” |
+| 可用模型数量过大 | Medium | UI 只接收 Pi 已认证的最小模型字段，并在选择器中搜索/分组 |

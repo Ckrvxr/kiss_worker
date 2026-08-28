@@ -2,19 +2,22 @@
 
 #include <QDir>
 #include <QDirIterator>
+#include <QDesktopServices>
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QInputDialog>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonParseError>
 #include <QJsonValue>
+#include <QLineEdit>
 #include <QSaveFile>
 #include <QSet>
 #include <QStringList>
+#include <QUrl>
 
 #include "Jsonc.h"
-#include "PiProcess.h"
 
 namespace {
 
@@ -243,6 +246,17 @@ QString piAssistantError(const QJsonObject &message) {
                                 : errorMessage;
 }
 
+bool validModelValue(const QString &value) {
+  if (value.isEmpty() || value.size() > 512) return false;
+  for (const QChar character : value) {
+    if (character.isSpace() || character.isNull() ||
+        character.unicode() < 0x20) {
+      return false;
+    }
+  }
+  return true;
+}
+
 }  // namespace
 
 AgentBridge::AgentBridge(
@@ -258,7 +272,10 @@ AgentBridge::AgentBridge(const QString &piProgram,
       storageRoots_(storageRoots),
       launchOptions_(launchOptions) {}
 
-AgentBridge::~AgentBridge() { clearSession(); }
+AgentBridge::~AgentBridge() {
+  clearSession();
+  if (process_) process_->stop();
+}
 
 QJsonObject AgentBridge::listSessions() const {
   QJsonArray sessions;
@@ -377,6 +394,26 @@ bool AgentBridge::deleteSession(const QString &sessionId) {
 
 void AgentBridge::openSession(const QString &projectPath,
                               const QString &requestedSessionId) {
+  openSessionWithModel(projectPath, requestedSessionId, {}, {}, {});
+}
+
+void AgentBridge::openSessionWithModel(const QString &projectPath,
+                                       const QString &requestedSessionId,
+                                       const QString &provider,
+                                       const QString &model,
+                                       const QString &thinkingLevel) {
+  PiLaunchOptions sessionOptions = launchOptions_;
+  if (!provider.isEmpty() || !model.isEmpty()) {
+    sessionOptions.provider = provider;
+    sessionOptions.model = model;
+  }
+  if (!thinkingLevel.isEmpty()) sessionOptions.thinkingLevel = thinkingLevel;
+  openSessionInternal(projectPath, requestedSessionId, sessionOptions);
+}
+
+void AgentBridge::openSessionInternal(const QString &projectPath,
+                                      const QString &requestedSessionId,
+                                      const PiLaunchOptions &sessionOptions) {
   if (!validTaskText(requestedSessionId, kMaxSessionIdCharacters) ||
       requestedSessionId.contains(QLatin1Char('/')) ||
       requestedSessionId.contains(QLatin1Char('\\'))) {
@@ -394,7 +431,7 @@ void AgentBridge::openSession(const QString &projectPath,
     return;
   }
 
-  if (process_ && process_->isRunning()) {
+  if (process_ && process_->isRunning() && !activeSessionId_.isEmpty()) {
     if (activeProjectPath_ == canonicalProjectPath &&
         activeSessionId_ == requestedSessionId) {
       if (sessionReady_)
@@ -406,6 +443,8 @@ void AgentBridge::openSession(const QString &projectPath,
     stoppingIntentionally_ = true;
     clearSession();
     if (!closedSessionId.isEmpty()) emit sessionClosed(closedSessionId);
+  } else if (!activeSessionId_.isEmpty()) {
+    clearSession();
   }
 
   QString agentDir;
@@ -421,55 +460,36 @@ void AgentBridge::openSession(const QString &projectPath,
   activeSessionId_ = requestedSessionId;
   sessionHistory_ = {};
   sessionReady_ = false;
-  historyResponseReceived_ = false;
-  pendingSessionSetupResponses_ = 0;
   stoppingIntentionally_ = false;
 
-  process_ = std::make_unique<PiProcess>();
-  connect(process_.get(), &PiProcess::jsonObjectReceived, this,
-          &AgentBridge::handlePiObject);
-  connect(process_.get(), &PiProcess::parserError, this,
-          &AgentBridge::handleParserError);
-  connect(process_.get(), &PiProcess::processError, this,
-          &AgentBridge::handleProcessError);
-  connect(process_.get(), &PiProcess::processFinished, this,
-          &AgentBridge::handleProcessFinished);
-
   QString processError;
-  if (!process_->start(piProgram_, canonicalProjectPath, agentDir, sessionDir,
-                       &processError, activeSessionId_, launchOptions_)) {
+  if (!ensureNodeProcess(&processError)) {
     emitError(activeSessionId_, QStringLiteral("PI_START_FAILED"),
               processError);
     clearSession();
     return;
   }
 
-  if (!launchOptions_.provider.isEmpty() && !launchOptions_.model.isEmpty()) {
-    ++pendingSessionSetupResponses_;
-    if (!process_->setModel(launchOptions_.provider, launchOptions_.model)) {
-      emitError(activeSessionId_, QStringLiteral("PI_SESSION_CONFIG_FAILED"),
-                QStringLiteral("Pi did not accept the model configuration."));
-      stoppingIntentionally_ = true;
-      clearSession();
-      return;
-    }
-  }
-  if (!launchOptions_.thinkingLevel.isEmpty()) {
-    ++pendingSessionSetupResponses_;
-    if (!process_->setThinkingLevel(launchOptions_.thinkingLevel)) {
-      emitError(activeSessionId_, QStringLiteral("PI_SESSION_CONFIG_FAILED"),
-                QStringLiteral("Pi did not accept the thinking configuration."));
-      stoppingIntentionally_ = true;
-      clearSession();
-      return;
-    }
-  }
+  QJsonObject command{{QStringLiteral("type"), QStringLiteral("open_session")},
+                      {QStringLiteral("id"),
+                       QStringLiteral("open-%1").arg(activeSessionId_)},
+                      {QStringLiteral("projectPath"), canonicalProjectPath},
+                      {QStringLiteral("sessionId"), activeSessionId_},
+                      {QStringLiteral("agentDir"), agentDir},
+                      {QStringLiteral("sessionDir"), sessionDir}};
+  const QString sessionFile = findPiSessionFile(activeSessionId_);
+  if (!sessionFile.isEmpty())
+    command.insert(QStringLiteral("sessionFile"), sessionFile);
+  if (!sessionOptions.provider.isEmpty())
+    command.insert(QStringLiteral("provider"), sessionOptions.provider);
+  if (!sessionOptions.model.isEmpty())
+    command.insert(QStringLiteral("modelId"), sessionOptions.model);
+  if (!sessionOptions.thinkingLevel.isEmpty())
+    command.insert(QStringLiteral("thinkingLevel"), sessionOptions.thinkingLevel);
 
-  // Pi RPC does not emit a startup "session" event. The history response is
-  // the first protocol response that proves the process is ready for prompts.
-  if (!process_->getMessages()) {
-    emitError(activeSessionId_, QStringLiteral("PI_SESSION_HISTORY_FAILED"),
-              QStringLiteral("Pi did not accept the history request."));
+  if (!process_->send(command)) {
+    emitError(activeSessionId_, QStringLiteral("PI_SESSION_OPEN_FAILED"),
+              QStringLiteral("Pi Node sidecar did not accept the session."));
     stoppingIntentionally_ = true;
     clearSession();
   }
@@ -491,9 +511,63 @@ bool AgentBridge::prompt(const QString &sessionId, const QString &message) {
               QStringLiteral("Prompt is too large."));
     return false;
   }
-  if (!process_->prompt(message)) {
+  if (!process_->send({{QStringLiteral("type"), QStringLiteral("prompt")},
+                       {QStringLiteral("id"),
+                        QStringLiteral("prompt-%1").arg(sessionId)},
+                       {QStringLiteral("sessionId"), sessionId},
+                       {QStringLiteral("message"), message}})) {
     emitError(sessionId, QStringLiteral("PI_NOT_READY"),
               QStringLiteral("Pi process is not ready."));
+    return false;
+  }
+  return true;
+}
+
+bool AgentBridge::setModel(const QString &sessionId, const QString &provider,
+                           const QString &model) {
+  if (!hasSession(sessionId)) {
+    emitError(sessionId, QStringLiteral("UNKNOWN_SESSION"),
+              QStringLiteral("Session is not open."));
+    return false;
+  }
+  if (!validModelValue(provider) || !validModelValue(model)) {
+    emitError(sessionId, QStringLiteral("INVALID_MODEL"),
+              QStringLiteral("Pi provider or model is invalid."));
+    return false;
+  }
+  if (!process_->send({{QStringLiteral("type"), QStringLiteral("set_model")},
+                       {QStringLiteral("id"),
+                        QStringLiteral("model-%1").arg(sessionId)},
+                       {QStringLiteral("sessionId"), sessionId},
+                       {QStringLiteral("provider"), provider},
+                       {QStringLiteral("modelId"), model}})) {
+    emitError(sessionId, QStringLiteral("PI_NOT_READY"),
+              QStringLiteral("Pi did not accept the model change."));
+    return false;
+  }
+  return true;
+}
+
+bool AgentBridge::setThinkingLevel(const QString &sessionId,
+                                   const QString &level) {
+  if (!hasSession(sessionId)) {
+    emitError(sessionId, QStringLiteral("UNKNOWN_SESSION"),
+              QStringLiteral("Session is not open."));
+    return false;
+  }
+  if (!validModelValue(level)) {
+    emitError(sessionId, QStringLiteral("INVALID_THINKING_LEVEL"),
+              QStringLiteral("Pi thinking level is invalid."));
+    return false;
+  }
+  if (!process_->send({{QStringLiteral("type"),
+                        QStringLiteral("set_thinking_level")},
+                       {QStringLiteral("id"),
+                        QStringLiteral("thinking-%1").arg(sessionId)},
+                       {QStringLiteral("sessionId"), sessionId},
+                       {QStringLiteral("level"), level}})) {
+    emitError(sessionId, QStringLiteral("PI_NOT_READY"),
+              QStringLiteral("Pi did not accept the thinking change."));
     return false;
   }
   return true;
@@ -505,7 +579,10 @@ bool AgentBridge::abort(const QString &sessionId) {
               QStringLiteral("Session is not open."));
     return false;
   }
-  if (!process_->abort()) {
+  if (!process_->send({{QStringLiteral("type"), QStringLiteral("abort")},
+                       {QStringLiteral("id"),
+                        QStringLiteral("abort-%1").arg(sessionId)},
+                       {QStringLiteral("sessionId"), sessionId}})) {
     emitError(sessionId, QStringLiteral("PI_NOT_READY"),
               QStringLiteral("Pi process is not ready."));
     return false;
@@ -531,17 +608,214 @@ QString AgentBridge::pickProjectDirectory() {
   return selectedPath;
 }
 
-void AgentBridge::handlePiObject(const QJsonObject &object) {
+void AgentBridge::getModelCatalog(const QString &requestId,
+                                  const QString &providerId) {
+  if (!validModelRequest(requestId) ||
+      (!providerId.isEmpty() && !validModelProvider(providerId))) {
+    emit modelResponse(requestId, {{QStringLiteral("success"), false},
+                                   {QStringLiteral("error"),
+                                    QStringLiteral("Model request is invalid.")}});
+    return;
+  }
+  QJsonObject command{{QStringLiteral("type"), QStringLiteral("catalog")},
+                      {QStringLiteral("scope"), QStringLiteral("model")},
+                      {QStringLiteral("id"), requestId}};
+  if (!providerId.isEmpty())
+    command.insert(QStringLiteral("providerId"), providerId);
+  sendNodeCommand(requestId, command);
+}
+
+void AgentBridge::setProviderApiKey(const QString &requestId,
+                                    const QString &providerId,
+                                    const QString &apiKey) {
+  if (!validModelRequest(requestId) || !validModelProvider(providerId) ||
+      apiKey.isEmpty() || apiKey.size() > 8192 || apiKey.contains(QChar(0))) {
+    emit modelResponse(requestId, {{QStringLiteral("success"), false},
+                                   {QStringLiteral("error"),
+                                    QStringLiteral("API Key 无效。")}});
+    return;
+  }
+  sendNodeCommand(
+      requestId,
+      {{QStringLiteral("type"), QStringLiteral("set_api_key")},
+       {QStringLiteral("scope"), QStringLiteral("model")},
+       {QStringLiteral("id"), requestId},
+       {QStringLiteral("providerId"), providerId},
+       {QStringLiteral("apiKey"), apiKey}});
+}
+
+void AgentBridge::loginProvider(const QString &requestId,
+                                const QString &providerId) {
+  if (!validModelRequest(requestId) || !validModelProvider(providerId)) {
+    emit modelResponse(requestId, {{QStringLiteral("success"), false},
+                                   {QStringLiteral("error"),
+                                    QStringLiteral("Pi provider 无效。")}});
+    return;
+  }
+  sendNodeCommand(
+      requestId,
+      {{QStringLiteral("type"), QStringLiteral("login")},
+       {QStringLiteral("scope"), QStringLiteral("model")},
+       {QStringLiteral("id"), requestId},
+       {QStringLiteral("providerId"), providerId}});
+}
+
+void AgentBridge::logoutProvider(const QString &requestId,
+                                 const QString &providerId) {
+  if (!validModelRequest(requestId) || !validModelProvider(providerId)) {
+    emit modelResponse(requestId, {{QStringLiteral("success"), false},
+                                   {QStringLiteral("error"),
+                                    QStringLiteral("Pi provider 无效。")}});
+    return;
+  }
+  sendNodeCommand(
+      requestId,
+      {{QStringLiteral("type"), QStringLiteral("logout")},
+       {QStringLiteral("scope"), QStringLiteral("model")},
+       {QStringLiteral("id"), requestId},
+       {QStringLiteral("providerId"), providerId}});
+}
+
+void AgentBridge::saveCustomProvider(const QString &requestId,
+                                     const QJsonObject &config) {
+  if (!validModelRequest(requestId) || config.isEmpty() ||
+      QJsonDocument(config).toJson(QJsonDocument::Compact).size() > 32 * 1024) {
+    emit modelResponse(requestId, {{QStringLiteral("success"), false},
+                                   {QStringLiteral("error"),
+                                    QStringLiteral("自定义供应商配置无效。")}});
+    return;
+  }
+  const QString providerId = config.value(QStringLiteral("providerId")).toString();
+  if (!providerId.isEmpty() && !validModelProvider(providerId)) {
+    emit modelResponse(requestId, {{QStringLiteral("success"), false},
+                                   {QStringLiteral("error"),
+                                    QStringLiteral("供应商 ID 无效。")}});
+    return;
+  }
+  sendNodeCommand(
+      requestId,
+      {{QStringLiteral("type"), QStringLiteral("save_provider")},
+       {QStringLiteral("scope"), QStringLiteral("model")},
+       {QStringLiteral("id"), requestId},
+       {QStringLiteral("config"), config}});
+}
+
+void AgentBridge::deleteCustomProvider(const QString &requestId,
+                                       const QString &providerId) {
+  if (!validModelRequest(requestId) || !validModelProvider(providerId)) {
+    emit modelResponse(requestId, {{QStringLiteral("success"), false},
+                                   {QStringLiteral("error"),
+                                    QStringLiteral("自定义供应商 ID 无效。")}});
+    return;
+  }
+  sendNodeCommand(
+      requestId,
+      {{QStringLiteral("type"), QStringLiteral("delete_provider")},
+       {QStringLiteral("scope"), QStringLiteral("model")},
+       {QStringLiteral("id"), requestId},
+       {QStringLiteral("providerId"), providerId}});
+}
+
+void AgentBridge::setProviderEnabled(const QString &requestId,
+                                     const QString &providerId, bool enabled) {
+  if (!validModelRequest(requestId) || !validModelProvider(providerId)) {
+    emit modelResponse(requestId, {{QStringLiteral("success"), false},
+                                   {QStringLiteral("error"),
+                                    QStringLiteral("Pi provider ID 无效。")}});
+    return;
+  }
+  sendNodeCommand(
+      requestId,
+      {{QStringLiteral("type"), QStringLiteral("set_provider_enabled")},
+       {QStringLiteral("scope"), QStringLiteral("model")},
+       {QStringLiteral("id"), requestId},
+       {QStringLiteral("providerId"), providerId},
+       {QStringLiteral("enabled"), enabled}});
+}
+
+void AgentBridge::saveModel(const QString &requestId,
+                            const QJsonObject &config) {
+  if (!validModelRequest(requestId) || config.isEmpty() ||
+      QJsonDocument(config).toJson(QJsonDocument::Compact).size() > 32 * 1024) {
+    emit modelResponse(requestId, {{QStringLiteral("success"), false},
+                                   {QStringLiteral("error"),
+                                    QStringLiteral("模型配置无效。")}});
+    return;
+  }
+  const QString providerId = config.value(QStringLiteral("providerId")).toString();
+  const QString modelId = config.value(QStringLiteral("modelId")).toString();
+  if (!validModelProvider(providerId) || !validModelValue(modelId)) {
+    emit modelResponse(requestId, {{QStringLiteral("success"), false},
+                                   {QStringLiteral("error"),
+                                    QStringLiteral("模型 ID 无效。")}});
+    return;
+  }
+  sendNodeCommand(
+      requestId,
+      {{QStringLiteral("type"), QStringLiteral("save_model")},
+       {QStringLiteral("scope"), QStringLiteral("model")},
+       {QStringLiteral("id"), requestId},
+       {QStringLiteral("config"), config}});
+}
+
+void AgentBridge::setModelEnabled(const QString &requestId,
+                                  const QString &providerId,
+                                  const QString &modelId, bool enabled) {
+  if (!validModelRequest(requestId) || !validModelProvider(providerId) ||
+      !validModelValue(modelId)) {
+    emit modelResponse(requestId, {{QStringLiteral("success"), false},
+                                   {QStringLiteral("error"),
+                                    QStringLiteral("模型 ID 无效。")}});
+    return;
+  }
+  sendNodeCommand(
+      requestId,
+      {{QStringLiteral("type"), QStringLiteral("set_model_enabled")},
+       {QStringLiteral("scope"), QStringLiteral("model")},
+       {QStringLiteral("id"), requestId},
+       {QStringLiteral("providerId"), providerId},
+       {QStringLiteral("modelId"), modelId},
+       {QStringLiteral("enabled"), enabled}});
+}
+
+void AgentBridge::handleNodeObject(const QJsonObject &object) {
   const QString type = object.value(QStringLiteral("type")).toString();
-  if (type == QStringLiteral("session")) {
-    const QString sessionId = object.value(QStringLiteral("id")).toString();
+  if (type == QStringLiteral("ready")) return;
+  if (type == QStringLiteral("fatal")) {
+    handleModelObject(object);
+    return;
+  }
+
+  if (object.value(QStringLiteral("scope")).toString() ==
+      QStringLiteral("model")) {
+    handleModelObject(object);
+    return;
+  }
+
+  if (type == QStringLiteral("session_ready")) {
+    const QString sessionId = object.value(QStringLiteral("sessionId")).toString();
     if (sessionId.isEmpty() || sessionId != activeSessionId_) {
       emitError(activeSessionId_, QStringLiteral("SESSION_MISMATCH"),
-                QStringLiteral("Pi returned an unexpected session."));
+                QStringLiteral("Pi Node sidecar returned an unexpected session."));
       stoppingIntentionally_ = true;
       clearSession();
       return;
     }
+    const QJsonObject history =
+        object.value(QStringLiteral("history")).toObject();
+    if (!history.value(QStringLiteral("messages")).isArray()) {
+      emitError(activeSessionId_, QStringLiteral("PI_SESSION_HISTORY_FAILED"),
+                QStringLiteral("Pi returned invalid session history."));
+      stoppingIntentionally_ = true;
+      clearSession();
+      return;
+    }
+    sessionHistory_ = historyFromPiMessages(
+        history.value(QStringLiteral("messages")).toArray());
+    sessionReady_ = true;
+    emit sessionReady(activeSessionId_, activeProjectPath_, sessionHistory_);
+    emit agentEvent(eventWithSession(QStringLiteral("session_ready"),
+                                     activeSessionId_));
     return;
   }
 
@@ -554,32 +828,38 @@ void AgentBridge::handlePiObject(const QJsonObject &object) {
         emitError(activeSessionId_, QStringLiteral("PI_SESSION_CONFIG_FAILED"),
                   error.isEmpty() ? QStringLiteral("Pi rejected the session configuration.")
                                   : error);
-        stoppingIntentionally_ = true;
-        clearSession();
         return;
       }
-      if (pendingSessionSetupResponses_ > 0) --pendingSessionSetupResponses_;
-      maybeMarkSessionReady();
       return;
     }
-    if (command != QStringLiteral("get_messages")) return;
-    const QJsonObject data = object.value(QStringLiteral("data")).toObject();
-    if (!object.value(QStringLiteral("success")).toBool() ||
-        !data.value(QStringLiteral("messages")).isArray()) {
-      emitError(activeSessionId_, QStringLiteral("PI_SESSION_HISTORY_FAILED"),
-                QStringLiteral("Pi returned invalid session history."));
+    if (command == QStringLiteral("open_session") &&
+        !object.value(QStringLiteral("success")).toBool()) {
+      emitError(activeSessionId_, QStringLiteral("PI_SESSION_OPEN_FAILED"),
+                object.value(QStringLiteral("error")).toString());
       stoppingIntentionally_ = true;
       clearSession();
-      return;
+    } else if (command == QStringLiteral("prompt") &&
+               !object.value(QStringLiteral("success")).toBool()) {
+      QJsonObject event =
+          eventWithSession(QStringLiteral("agent_error"), activeSessionId_);
+      event.insert(QStringLiteral("code"), QStringLiteral("PI_AGENT_ERROR"));
+      event.insert(QStringLiteral("message"),
+                   object.value(QStringLiteral("error")).toString());
+      emit agentEvent(event);
     }
-    sessionHistory_ =
-        historyFromPiMessages(data.value(QStringLiteral("messages")).toArray());
-    historyResponseReceived_ = true;
-    maybeMarkSessionReady();
     return;
   }
 
   if (activeSessionId_.isEmpty()) return;
+
+  const QString eventSessionId =
+      object.value(QStringLiteral("sessionId")).toString();
+  if (!eventSessionId.isEmpty() && eventSessionId != activeSessionId_) return;
+
+  if (type == QStringLiteral("agent_error")) {
+    emit agentEvent(object);
+    return;
+  }
 
   if (type == QStringLiteral("agent_start")) {
     currentTurnErrorReported_ = false;
@@ -619,7 +899,7 @@ void AgentBridge::handlePiObject(const QJsonObject &object) {
       const QString delta =
           messageEvent.value(QStringLiteral("delta")).toString();
       if (!messageEvent.value(QStringLiteral("delta")).isString()) {
-        emitError(activeSessionId_, QStringLiteral("PI_RPC_INVALID_OUTPUT"),
+        emitError(activeSessionId_, QStringLiteral("PI_SIDECAR_INVALID_OUTPUT"),
                   QStringLiteral("Pi returned a text event without text."));
         return;
       }
@@ -668,16 +948,139 @@ void AgentBridge::handlePiObject(const QJsonObject &object) {
   }
 }
 
+bool AgentBridge::ensureNodeProcess(QString *error) {
+  QString agentDir;
+  QString sessionDir;
+  if (!ensurePrivateDirectories(&agentDir, &sessionDir, error)) return false;
+  Q_UNUSED(sessionDir);
+
+  if (!process_) {
+    process_ = std::make_unique<PiControlProcess>(this);
+    connect(process_.get(), &PiControlProcess::jsonObjectReceived, this,
+            &AgentBridge::handleNodeObject);
+    connect(process_.get(), &PiControlProcess::parserError, this,
+            &AgentBridge::handleParserError);
+    connect(process_.get(), &PiControlProcess::processError, this,
+            &AgentBridge::handleProcessError);
+    connect(process_.get(), &PiControlProcess::processFinished, this,
+            &AgentBridge::handleProcessFinished);
+  }
+  if (process_->isRunning()) return true;
+  return process_->start(piProgram_, agentDir, error);
+}
+
+void AgentBridge::sendNodeCommand(const QString &requestId,
+                                  const QJsonObject &command) {
+  QString error;
+  if (!ensureNodeProcess(&error) || !process_->send(command)) {
+    emit modelResponse(
+        requestId,
+        {{QStringLiteral("success"), false},
+         {QStringLiteral("error"), error.isEmpty()
+                                        ? QStringLiteral("Pi Node sidecar 不可用。")
+                                        : error}});
+  }
+}
+
+bool AgentBridge::validModelRequest(const QString &requestId) const {
+  return !requestId.isEmpty() && requestId.size() <= 128 &&
+         validModelValue(requestId);
+}
+
+bool AgentBridge::validModelProvider(const QString &providerId) const {
+  return validModelValue(providerId);
+}
+
+void AgentBridge::handleModelObject(const QJsonObject &object) {
+  const QString type = object.value(QStringLiteral("type")).toString();
+  if (type == QStringLiteral("response")) {
+    emit modelResponse(object.value(QStringLiteral("id")).toString(), object);
+    return;
+  }
+  if (type == QStringLiteral("fatal")) {
+    emit modelResponse(
+        {}, {{QStringLiteral("success"), false},
+            {QStringLiteral("error"),
+             QStringLiteral("Pi SDK 不可用，请确认已安装 Node 版 Pi。")}});
+    return;
+  }
+  if (type == QStringLiteral("auth_event")) {
+    const QJsonObject event = object.value(QStringLiteral("event")).toObject();
+    if (event.value(QStringLiteral("type")).toString() ==
+            QStringLiteral("auth_url") ||
+        event.value(QStringLiteral("type")).toString() ==
+            QStringLiteral("device_code")) {
+      const QString rawUrl = event.value(QStringLiteral("url")).toString(
+          event.value(QStringLiteral("verificationUri")).toString());
+      const QUrl url(rawUrl);
+      if (url.isValid() && (url.scheme() == QStringLiteral("https") ||
+                            url.scheme() == QStringLiteral("http")) &&
+          !url.host().isEmpty()) {
+        QDesktopServices::openUrl(url);
+      }
+    }
+    emit modelAuthEvent(object.value(QStringLiteral("requestId")).toString(),
+                        event);
+    return;
+  }
+  if (type != QStringLiteral("auth_prompt")) return;
+
+  const QString requestId = object.value(QStringLiteral("requestId")).toString();
+  const QString promptId = object.value(QStringLiteral("promptId")).toString();
+  const QJsonObject prompt = object.value(QStringLiteral("prompt")).toObject();
+  if (promptId.isEmpty()) return;
+
+  bool accepted = false;
+  QString value;
+  const QString promptType = prompt.value(QStringLiteral("type")).toString();
+  const QString message = prompt.value(QStringLiteral("message")).toString();
+  if (promptType == QStringLiteral("select")) {
+    QStringList labels;
+    QStringList ids;
+    for (const QJsonValue &optionValue :
+         prompt.value(QStringLiteral("options")).toArray()) {
+      const QJsonObject option = optionValue.toObject();
+      ids << option.value(QStringLiteral("id")).toString();
+      labels << option.value(QStringLiteral("label")).toString();
+    }
+    if (!labels.isEmpty()) {
+      const QString selected = QInputDialog::getItem(
+          nullptr, QStringLiteral("Pi 登录"), message, labels, 0, false,
+          &accepted);
+      if (accepted) value = ids.value(labels.indexOf(selected));
+    }
+  } else {
+    const QLineEdit::EchoMode echo =
+        promptType == QStringLiteral("secret") ? QLineEdit::Password
+                                                 : QLineEdit::Normal;
+    value = QInputDialog::getText(nullptr, QStringLiteral("Pi 登录"), message,
+                                  echo, {}, &accepted);
+  }
+  if (process_) {
+    process_->send({{QStringLiteral("type"),
+                     QStringLiteral("auth_prompt_response")},
+                    {QStringLiteral("promptId"), promptId},
+                    {QStringLiteral("value"), accepted ? value : QString()},
+                    {QStringLiteral("cancelled"), !accepted}});
+  }
+  emit modelAuthEvent(requestId,
+                      {{QStringLiteral("type"), QStringLiteral("prompt")},
+                       {QStringLiteral("message"), message}});
+}
+
 void AgentBridge::handleParserError(const QString &message) {
-  emitError(activeSessionId_, QStringLiteral("PI_RPC_INVALID_OUTPUT"),
+  emitError(activeSessionId_, QStringLiteral("PI_SIDECAR_INVALID_OUTPUT"),
             message);
 }
 
 void AgentBridge::handleProcessError(const QString &message) {
   if (stoppingIntentionally_) return;
   Q_UNUSED(message);
-  emitError(activeSessionId_, QStringLiteral("PI_PROCESS_ERROR"),
-            QStringLiteral("Pi process failed to start or communicate."));
+  emitError(activeSessionId_, QStringLiteral("PI_NODE_PROCESS_ERROR"),
+            QStringLiteral("Pi Node sidecar failed to start or communicate."));
+  emit modelResponse(
+      {}, {{QStringLiteral("success"), false},
+          {QStringLiteral("error"), QStringLiteral("Pi Node sidecar 已停止。")}});
 }
 
 void AgentBridge::handleProcessFinished(int exitCode,
@@ -686,10 +1089,15 @@ void AgentBridge::handleProcessFinished(int exitCode,
   if (stoppingIntentionally_) return;
   if (!activeSessionId_.isEmpty() && !sessionReady_) {
     emitError(activeSessionId_, QStringLiteral("PI_SESSION_NOT_READY"),
-              QStringLiteral("Pi did not open the requested session."));
+              QStringLiteral("Pi Node sidecar did not open the requested session."));
   } else if (!activeSessionId_.isEmpty() && exitCode != 0) {
-    emitError(activeSessionId_, QStringLiteral("PI_PROCESS_EXITED"),
-              QStringLiteral("Pi process exited unexpectedly."));
+    emitError(activeSessionId_, QStringLiteral("PI_NODE_PROCESS_EXITED"),
+              QStringLiteral("Pi Node sidecar exited unexpectedly."));
+  }
+  if (exitCode != 0) {
+    emit modelResponse(
+        {}, {{QStringLiteral("success"), false},
+            {QStringLiteral("error"), QStringLiteral("Pi Node sidecar 已停止。")}});
   }
 }
 
@@ -752,29 +1160,17 @@ void AgentBridge::emitError(const QString &sessionId, const QString &code,
   emit agentError(sessionId, code, message);
 }
 
-void AgentBridge::maybeMarkSessionReady() {
-  if (sessionReady_ || !historyResponseReceived_ ||
-      pendingSessionSetupResponses_ > 0 || activeSessionId_.isEmpty()) {
-    return;
-  }
-
-  sessionReady_ = true;
-  emit sessionReady(activeSessionId_, activeProjectPath_, sessionHistory_);
-  emit agentEvent(eventWithSession(QStringLiteral("session_ready"),
-                                    activeSessionId_));
-}
-
 void AgentBridge::clearSession() {
-  if (process_) {
-    process_->stop();
-    process_.reset();
+  if (process_ && process_->isRunning() && !activeSessionId_.isEmpty()) {
+    process_->send({{QStringLiteral("type"), QStringLiteral("close_session")},
+                    {QStringLiteral("id"),
+                     QStringLiteral("close-%1").arg(activeSessionId_)},
+                    {QStringLiteral("sessionId"), activeSessionId_}});
   }
   activeSessionId_.clear();
   activeProjectPath_.clear();
   sessionHistory_ = {};
   sessionReady_ = false;
-  historyResponseReceived_ = false;
-  pendingSessionSetupResponses_ = 0;
   currentTurnErrorReported_ = false;
 }
 

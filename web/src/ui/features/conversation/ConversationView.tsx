@@ -20,7 +20,12 @@ import {
   type ConversationMessage,
 } from "./conversation-state";
 import type { SessionRecord } from "../home/task-state";
-import type { AgentBridge, AgentEvent } from "../../../bridge/agent-contract";
+import type {
+  AgentBridge,
+  AgentEvent,
+  AgentModel,
+  ThinkingLevel,
+} from "../../../bridge/agent-contract";
 
 type ConversationRunStatus = "running" | "completed" | "error";
 
@@ -59,6 +64,11 @@ function ConversationStatusLight(props: { status: ConversationRunStatus }) {
 export type ConversationViewProps = {
   session: SessionRecord;
   agentBridge: AgentBridge;
+  models?: AgentModel[];
+  selectedModel?: AgentModel;
+  thinkingLevel?: ThinkingLevel;
+  onModelChange?: (model: AgentModel) => void;
+  onThinkingChange?: (level: ThinkingLevel) => void;
 };
 
 export function ConversationView(props: ConversationViewProps) {
@@ -278,20 +288,38 @@ export function ConversationView(props: ConversationViewProps) {
     setRunStatus("running");
     const assistantId = appendLiveConversation(prompt);
     activeAssistantId = assistantId;
-    void props.agentBridge
-      .prompt({ sessionId, message: prompt })
-      .catch((error: unknown) => {
-        activeTurnHadError = true;
-        setRunStatus("error");
-        updateMessage(assistantId, (message) => ({
-          ...message,
-          content: `执行失败：${error instanceof Error ? error.message : String(error)}`,
-          execution: message.execution
-            ? failExecution(message.execution)
-            : message.execution,
-        }));
-        if (activeAssistantId === assistantId) activeAssistantId = undefined;
-      });
+    const configure = async () => {
+      if (props.selectedModel && props.agentBridge.setModel) {
+        await props.agentBridge.setModel({
+          sessionId,
+          provider: props.selectedModel.provider,
+          model: props.selectedModel.id,
+        });
+      }
+      if (
+        props.selectedModel?.reasoning &&
+        props.thinkingLevel &&
+        props.agentBridge.setThinkingLevel
+      ) {
+        await props.agentBridge.setThinkingLevel({
+          sessionId,
+          level: props.thinkingLevel,
+        });
+      }
+      await props.agentBridge.prompt({ sessionId, message: prompt });
+    };
+    void configure().catch((error: unknown) => {
+      activeTurnHadError = true;
+      setRunStatus("error");
+      updateMessage(assistantId, (message) => ({
+        ...message,
+        content: `执行失败：${error instanceof Error ? error.message : String(error)}`,
+        execution: message.execution
+          ? failExecution(message.execution)
+          : message.execution,
+      }));
+      if (activeAssistantId === assistantId) activeAssistantId = undefined;
+    });
   };
 
   const abortLiveSession = () => {
@@ -317,6 +345,13 @@ export function ConversationView(props: ConversationViewProps) {
       .openSession({
         projectPath: props.session.folderPath,
         sessionId: props.session.id,
+        ...(props.selectedModel
+          ? {
+              provider: props.selectedModel.provider,
+              model: props.selectedModel.id,
+              thinkingLevel: props.thinkingLevel,
+            }
+          : {}),
       })
       .then(async (session) => {
         if (disposed) {
@@ -419,6 +454,11 @@ export function ConversationView(props: ConversationViewProps) {
             placeholder="继续告诉我下一步，我会接着处理"
             showFolderPicker={false}
             submitLabel="Send message"
+            models={props.models}
+            onModelChange={props.onModelChange}
+            onThinkingChange={props.onThinkingChange}
+            selectedModel={props.selectedModel}
+            thinkingLevel={props.thinkingLevel}
             onSubmit={sendFollowUp}
           />
         </div>

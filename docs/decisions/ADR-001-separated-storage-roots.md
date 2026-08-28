@@ -21,7 +21,7 @@ Accepted
 - `~/.config/kiss_worker_beta/pi`：Pi 配置，遵循 Pi 原生格式。
 - `~/.local/share/kiss_worker_beta/pi`：Pi 数据和 Session，遵循 Pi 原生格式。
 
-Qt 只把 Pi 的两个目录注入 `HOME`、`PI_CODING_AGENT_DIR`、`PI_CODING_AGENT_SESSION_DIR` 和 `--session-dir`；Web UI 不直接访问文件系统。UI 文件通过 JSONC 解析器读写，写入采用原子替换。
+Qt 只把 Pi 配置目录注入 Node.js sidecar 的 `HOME` 和 `PI_CODING_AGENT_DIR`；Pi SDK `SessionManager` 使用独立的 Pi 数据目录。Web UI 不直接访问文件系统。UI 文件通过 JSONC 解析器读写，写入采用原子替换。
 
 现有会话索引 `tasks.jsonc` 是新建会话文件夹建议的唯一来源，不新增 `folder.jsonc`。Qt 按索引顺序检查有效 `folderPath`；无有效记录时回退到 `~/Documents/KissWorker`。只有创建新会话会产生新的首位记录，打开会话和发送消息不改变顺序。
 

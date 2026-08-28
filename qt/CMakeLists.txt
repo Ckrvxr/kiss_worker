@@ -7,7 +7,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_AUTOMOC ON)
 
-find_package(Qt6 REQUIRED COMPONENTS Core Test Widgets WebChannel WebEngineWidgets)
+find_package(Qt6 REQUIRED COMPONENTS Core Network Test Widgets WebChannel WebEngineWidgets)
 
 find_file(QT_WEBCHANNEL_JS qwebchannel.js
   PATHS "${Qt6_DIR}/../../../share/qt6/webchannel"
@@ -25,12 +25,20 @@ add_library(kiss_pi_bridge STATIC
   src/Jsonc.h
   src/JsonLineParser.cpp
   src/JsonLineParser.h
-  src/PiProcess.cpp
-  src/PiProcess.h
+  src/PiControlProcess.cpp
+  src/PiControlProcess.h
+  src/PiLaunchOptions.h
   src/AgentBridge.cpp
   src/AgentBridge.h
   src/StoragePaths.cpp
   src/StoragePaths.h
+)
+configure_file("${CMAKE_CURRENT_SOURCE_DIR}/src/pi-control.mjs"
+  "${CMAKE_CURRENT_BINARY_DIR}/pi-control.mjs" COPYONLY)
+configure_file("${CMAKE_CURRENT_SOURCE_DIR}/src/model-access.mjs"
+  "${CMAKE_CURRENT_BINARY_DIR}/model-access.mjs" COPYONLY)
+target_compile_definitions(kiss_pi_bridge PRIVATE
+  KISS_WORKER_PI_SIDECAR_SCRIPT="${CMAKE_CURRENT_BINARY_DIR}/pi-control.mjs"
 )
 target_link_libraries(kiss_pi_bridge PUBLIC Qt6::Core Qt6::Widgets)
 target_include_directories(kiss_pi_bridge PUBLIC src)
@@ -51,35 +59,25 @@ target_link_libraries(kiss_worker_qt PRIVATE
   Qt6::WebEngineWidgets
 )
 
-add_executable(fake_pi
-  tests/fake_pi.cpp
-)
-target_link_libraries(fake_pi PRIVATE Qt6::Core)
-
 add_executable(json_line_parser_test
   tests/json_line_parser_test.cpp
 )
 target_link_libraries(json_line_parser_test PRIVATE kiss_pi_bridge Qt6::Core Qt6::Test)
 add_test(NAME json_line_parser_test COMMAND json_line_parser_test)
 
-add_executable(pi_process_test
-  tests/pi_process_test.cpp
+add_executable(pi_node_sidecar_test
+  tests/pi_node_sidecar_test.cpp
 )
-target_link_libraries(pi_process_test PRIVATE kiss_pi_bridge Qt6::Core Qt6::Test)
-add_dependencies(pi_process_test fake_pi)
-add_test(NAME pi_process_test COMMAND pi_process_test)
-set_tests_properties(pi_process_test PROPERTIES
-  ENVIRONMENT "FAKE_PI_PROGRAM=$<TARGET_FILE:fake_pi>"
-)
+target_link_libraries(pi_node_sidecar_test PRIVATE kiss_pi_bridge Qt6::Core Qt6::Network Qt6::Test)
+add_test(NAME pi_node_sidecar_test COMMAND pi_node_sidecar_test)
 
 add_executable(agent_bridge_test
   tests/agent_bridge_test.cpp
 )
 target_link_libraries(agent_bridge_test PRIVATE kiss_pi_bridge Qt6::Core Qt6::Test)
-add_dependencies(agent_bridge_test fake_pi)
 add_test(NAME agent_bridge_test COMMAND agent_bridge_test)
 set_tests_properties(agent_bridge_test PROPERTIES
-  ENVIRONMENT "FAKE_PI_PROGRAM=$<TARGET_FILE:fake_pi>"
+  ENVIRONMENT "KISS_WORKER_PI_SIDECAR_SCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/tests/fake_node_sidecar.mjs"
 )
 
 add_executable(storage_paths_test

@@ -1,6 +1,9 @@
 import type {
   AgentBridge,
+  AgentModelConfigInput,
   AgentEvent,
+  AgentModelCatalog,
+  AgentProviderConfigInput,
   AgentSession,
   AgentSessionHistory,
   AgentSessionRecord,
@@ -27,6 +30,12 @@ export interface QWebChannelNativeBridge {
     (sessionId: string, code: string, message: string) => void
   >;
   sessionClosed: QWebChannelSignal<(sessionId: string) => void>;
+  modelResponse?: QWebChannelSignal<
+    (requestId: string, response: unknown) => void
+  >;
+  modelAuthEvent?: QWebChannelSignal<
+    (requestId: string, event: unknown) => void
+  >;
   listSessions(callback: (response: unknown) => void): void;
   suggestNewSessionFolder(callback: (projectPath: string) => void): void;
   saveSession(
@@ -37,7 +46,20 @@ export interface QWebChannelNativeBridge {
     callback: (accepted: boolean) => void,
   ): void;
   deleteSession(sessionId: string, callback: (accepted: boolean) => void): void;
-  openSession(projectPath: string, sessionId: string): void;
+  openSession(
+    projectPath: string,
+    sessionId: string,
+    provider?: string,
+    model?: string,
+    thinkingLevel?: string,
+  ): void;
+  openSessionWithModel?(
+    projectPath: string,
+    sessionId: string,
+    provider: string,
+    model: string,
+    thinkingLevel: string,
+  ): void;
   prompt(
     sessionId: string,
     message: string,
@@ -45,6 +67,42 @@ export interface QWebChannelNativeBridge {
   ): void;
   abort(sessionId: string, callback: (accepted: boolean) => void): void;
   close(sessionId: string): void;
+  setModel?(
+    sessionId: string,
+    provider: string,
+    model: string,
+    callback: (accepted: boolean) => void,
+  ): void;
+  setThinkingLevel?(
+    sessionId: string,
+    level: string,
+    callback: (accepted: boolean) => void,
+  ): void;
+  getModelCatalog?(requestId: string, providerId?: string): void;
+  setProviderApiKey?(
+    requestId: string,
+    providerId: string,
+    apiKey: string,
+  ): void;
+  loginProvider?(requestId: string, providerId: string): void;
+  logoutProvider?(requestId: string, providerId: string): void;
+  saveCustomProvider?(
+    requestId: string,
+    config: AgentProviderConfigInput,
+  ): void;
+  deleteCustomProvider?(requestId: string, providerId: string): void;
+  setProviderEnabled?(
+    requestId: string,
+    providerId: string,
+    enabled: boolean,
+  ): void;
+  saveModel?(requestId: string, config: AgentModelConfigInput): void;
+  setModelEnabled?(
+    requestId: string,
+    providerId: string,
+    modelId: string,
+    enabled: boolean,
+  ): void;
   pickProjectDirectory?(callback: (projectPath: string) => void): void;
 }
 
@@ -71,6 +129,13 @@ class QWebChannelAgentBridge implements RuntimeAgentBridge {
         reject: (error: Error) => void;
       }
     | undefined;
+  private readonly pendingModelRequests = new Map<
+    string,
+    {
+      resolve: (catalog: AgentModelCatalog) => void;
+      reject: (error: Error) => void;
+    }
+  >();
 
   constructor(private readonly native: QWebChannelNativeBridge) {
     native.sessionReady.connect((sessionId, projectPath, history) => {
@@ -97,11 +162,34 @@ class QWebChannelAgentBridge implements RuntimeAgentBridge {
       this.pendingOpen = undefined;
       this.emit({ type: "agent_error", sessionId, code, message });
     });
+    native.modelResponse?.connect((requestId, response) => {
+      const pending = requestId
+        ? this.pendingModelRequests.get(requestId)
+        : undefined;
+      if (!pending && !requestId) {
+        const error = new Error(parseModelError(response));
+        for (const current of this.pendingModelRequests.values())
+          current.reject(error);
+        this.pendingModelRequests.clear();
+        return;
+      }
+      if (!pending) return;
+      this.pendingModelRequests.delete(requestId);
+      try {
+        const parsed = parseModelResponse(response);
+        pending.resolve(parsed);
+      } catch (error) {
+        pending.reject(asError(error));
+      }
+    });
   }
 
   openSession(input: {
     sessionId: string;
     projectPath: string;
+    provider?: string;
+    model?: string;
+    thinkingLevel?: string;
   }): Promise<AgentSession> {
     if (this.pendingOpen) {
       this.pendingOpen.reject(new Error("Session open superseded"));
@@ -115,7 +203,18 @@ class QWebChannelAgentBridge implements RuntimeAgentBridge {
         reject,
       };
       try {
-        this.native.openSession(input.projectPath, input.sessionId);
+        const openSessionWithModel = this.native.openSessionWithModel;
+        if (input.provider && input.model && openSessionWithModel) {
+          openSessionWithModel(
+            input.projectPath,
+            input.sessionId,
+            input.provider,
+            input.model,
+            input.thinkingLevel ?? "",
+          );
+        } else {
+          this.native.openSession(input.projectPath, input.sessionId);
+        }
       } catch (error) {
         this.pendingOpen = undefined;
         reject(asError(error));
@@ -186,6 +285,131 @@ class QWebChannelAgentBridge implements RuntimeAgentBridge {
     this.native.close(input.sessionId);
   }
 
+  setModel(input: { sessionId: string; provider: string; model: string }) {
+    if (!this.native.setModel) {
+      return Promise.reject(new Error("Model switching is unavailable"));
+    }
+    return this.callBoolean("setModel", (callback) =>
+      this.native.setModel!(
+        input.sessionId,
+        input.provider,
+        input.model,
+        callback,
+      ),
+    );
+  }
+
+  setThinkingLevel(input: { sessionId: string; level: string }) {
+    if (!this.native.setThinkingLevel) {
+      return Promise.reject(
+        new Error("Thinking level switching is unavailable"),
+      );
+    }
+    return this.callBoolean("setThinkingLevel", (callback) =>
+      this.native.setThinkingLevel!(input.sessionId, input.level, callback),
+    );
+  }
+
+  getModelCatalog(providerId?: string) {
+    if (!this.native.getModelCatalog) {
+      return Promise.reject(new Error("Pi model catalog is unavailable"));
+    }
+    return this.callModelRequest("getModelCatalog", (requestId) =>
+      providerId === undefined
+        ? this.native.getModelCatalog!(requestId)
+        : this.native.getModelCatalog!(requestId, providerId),
+    );
+  }
+
+  setProviderApiKey(input: { providerId: string; apiKey: string }) {
+    if (!this.native.setProviderApiKey) {
+      return Promise.reject(new Error("Pi API key access is unavailable"));
+    }
+    return this.callModelRequest("setProviderApiKey", (requestId) =>
+      this.native.setProviderApiKey!(requestId, input.providerId, input.apiKey),
+    );
+  }
+
+  loginProvider(providerId: string) {
+    if (!this.native.loginProvider) {
+      return Promise.reject(new Error("Pi OAuth is unavailable"));
+    }
+    return this.callModelRequest("loginProvider", (requestId) =>
+      this.native.loginProvider!(requestId, providerId),
+    );
+  }
+
+  logoutProvider(providerId: string) {
+    if (!this.native.logoutProvider) {
+      return Promise.reject(new Error("Pi credential access is unavailable"));
+    }
+    return this.callModelRequest("logoutProvider", (requestId) =>
+      this.native.logoutProvider!(requestId, providerId),
+    );
+  }
+
+  saveCustomProvider(input: AgentProviderConfigInput) {
+    if (!this.native.saveCustomProvider) {
+      return Promise.reject(
+        new Error("Pi custom provider access is unavailable"),
+      );
+    }
+    return this.callModelRequest("saveCustomProvider", (requestId) =>
+      this.native.saveCustomProvider!(requestId, input),
+    );
+  }
+
+  deleteCustomProvider(providerId: string) {
+    if (!this.native.deleteCustomProvider) {
+      return Promise.reject(
+        new Error("Pi custom provider access is unavailable"),
+      );
+    }
+    return this.callModelRequest("deleteCustomProvider", (requestId) =>
+      this.native.deleteCustomProvider!(requestId, providerId),
+    );
+  }
+
+  setProviderEnabled(input: { providerId: string; enabled: boolean }) {
+    if (!this.native.setProviderEnabled) {
+      return Promise.reject(new Error("Pi provider settings are unavailable"));
+    }
+    return this.callModelRequest("setProviderEnabled", (requestId) =>
+      this.native.setProviderEnabled!(
+        requestId,
+        input.providerId,
+        input.enabled,
+      ),
+    );
+  }
+
+  saveModel(input: AgentModelConfigInput) {
+    if (!this.native.saveModel) {
+      return Promise.reject(new Error("Pi model settings are unavailable"));
+    }
+    return this.callModelRequest("saveModel", (requestId) =>
+      this.native.saveModel!(requestId, input),
+    );
+  }
+
+  setModelEnabled(input: {
+    providerId: string;
+    modelId: string;
+    enabled: boolean;
+  }) {
+    if (!this.native.setModelEnabled) {
+      return Promise.reject(new Error("Pi model settings are unavailable"));
+    }
+    return this.callModelRequest("setModelEnabled", (requestId) =>
+      this.native.setModelEnabled!(
+        requestId,
+        input.providerId,
+        input.modelId,
+        input.enabled,
+      ),
+    );
+  }
+
   pickProjectDirectory(): Promise<string | null> {
     const pickProjectDirectory = this.native.pickProjectDirectory;
     if (!pickProjectDirectory) return Promise.resolve(null);
@@ -217,6 +441,28 @@ class QWebChannelAgentBridge implements RuntimeAgentBridge {
           }
         });
       } catch (error) {
+        reject(asError(error));
+      }
+    });
+  }
+
+  private callModelRequest(
+    operation: string,
+    invoke: (requestId: string) => void,
+  ): Promise<AgentModelCatalog> {
+    if (!this.native.modelResponse) {
+      return Promise.reject(new Error("Pi model access is unavailable"));
+    }
+    const requestId = `model-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    return new Promise((resolve, reject) => {
+      this.pendingModelRequests.set(requestId, { resolve, reject });
+      try {
+        invoke(requestId);
+        if (!this.native.getModelCatalog && operation === "getModelCatalog") {
+          throw new Error("Pi model catalog is unavailable");
+        }
+      } catch (error) {
+        this.pendingModelRequests.delete(requestId);
         reject(asError(error));
       }
     });
@@ -326,4 +572,30 @@ function parseSessionListResponse(value: unknown): AgentSessionRecord[] {
 
 function asError(error: unknown): Error {
   return error instanceof Error ? error : new Error(String(error));
+}
+
+function parseModelResponse(value: unknown): AgentModelCatalog {
+  if (!value || typeof value !== "object") throw new Error("Pi 返回了无效响应");
+  const response = value as Record<string, unknown>;
+  if (response.success !== true) throw new Error(parseModelError(value));
+  const data = response.data;
+  if (!data || typeof data !== "object")
+    throw new Error("Pi 返回了无效模型目录");
+  const candidate = data as Record<string, unknown>;
+  if (
+    !Array.isArray(candidate.providers) ||
+    !Array.isArray(candidate.models) ||
+    !Array.isArray(candidate.availableModels)
+  ) {
+    throw new Error("Pi 返回了无效模型目录");
+  }
+  return candidate as unknown as AgentModelCatalog;
+}
+
+function parseModelError(value: unknown): string {
+  if (value && typeof value === "object") {
+    const error = (value as Record<string, unknown>).error;
+    if (typeof error === "string" && error.trim()) return error;
+  }
+  return "Pi 模型操作失败";
 }

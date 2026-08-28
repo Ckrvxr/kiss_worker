@@ -1,6 +1,8 @@
 import { For, Show } from "solid-js";
 import { Icon } from "./Icon";
 import { ComposerTools, type Capability } from "./ComposerTools";
+import { ModelPicker } from "./ModelPicker";
+import type { AgentModel, ThinkingLevel } from "../../bridge/agent-contract";
 
 export type ComposerToolbarProps = {
   showFolderPicker: boolean;
@@ -21,6 +23,11 @@ export type ComposerToolbarProps = {
   onCloseTools: () => void;
   onQueryChange: (query: string) => void;
   disabled?: boolean;
+  models?: AgentModel[];
+  selectedModel?: AgentModel;
+  thinkingLevel?: ThinkingLevel;
+  onModelChange?: (model: AgentModel) => void;
+  onThinkingChange?: (level: ThinkingLevel) => void;
 };
 
 export function ComposerToolbar(props: ComposerToolbarProps) {
@@ -75,6 +82,15 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
           <Icon class="folder-picker__chevron" name="chevron-down" size={16} />
         </button>
       </Show>
+
+      <ModelPicker
+        disabled={props.disabled}
+        models={props.models}
+        onModelChange={props.onModelChange}
+        onThinkingChange={props.onThinkingChange}
+        selectedModel={props.selectedModel}
+        thinkingLevel={props.thinkingLevel}
+      />
 
       <For each={props.selectedCapabilities}>
         {(capability) => (

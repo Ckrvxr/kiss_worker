@@ -6,8 +6,10 @@
 #include <QJsonObject>
 #include <QObject>
 #include <QProcess>
+#include <QString>
 
-#include "PiProcess.h"
+#include "PiControlProcess.h"
+#include "PiLaunchOptions.h"
 #include "StoragePaths.h"
 
 class AgentBridge : public QObject {
@@ -29,11 +31,31 @@ class AgentBridge : public QObject {
                const QString &prompt, const QString &folderPath);
   bool deleteSession(const QString &sessionId);
   void openSession(const QString &projectPath, const QString &sessionId);
+  void openSessionWithModel(const QString &projectPath, const QString &sessionId,
+                            const QString &provider, const QString &model,
+                            const QString &thinkingLevel);
   bool prompt(const QString &sessionId, const QString &message);
+  bool setModel(const QString &sessionId, const QString &provider,
+                const QString &model);
+  bool setThinkingLevel(const QString &sessionId, const QString &level);
   bool abort(const QString &sessionId);
   void close(const QString &sessionId);
   QString pickProjectDirectory();
   QString suggestNewSessionFolder() const;
+  void getModelCatalog(const QString &requestId,
+                       const QString &providerId = QString());
+  void setProviderApiKey(const QString &requestId, const QString &providerId,
+                         const QString &apiKey);
+  void loginProvider(const QString &requestId, const QString &providerId);
+  void logoutProvider(const QString &requestId, const QString &providerId);
+  void saveCustomProvider(const QString &requestId, const QJsonObject &config);
+  void deleteCustomProvider(const QString &requestId,
+                            const QString &providerId);
+  void setProviderEnabled(const QString &requestId, const QString &providerId,
+                          bool enabled);
+  void saveModel(const QString &requestId, const QJsonObject &config);
+  void setModelEnabled(const QString &requestId, const QString &providerId,
+                       const QString &modelId, bool enabled);
 
  signals:
   void sessionReady(const QString &sessionId, const QString &projectPath,
@@ -42,12 +64,15 @@ class AgentBridge : public QObject {
   void agentError(const QString &sessionId, const QString &code,
                   const QString &message);
   void sessionClosed(const QString &sessionId);
+  void modelResponse(const QString &requestId, const QJsonObject &response);
+  void modelAuthEvent(const QString &requestId, const QJsonObject &event);
 
  private slots:
-  void handlePiObject(const QJsonObject &object);
+  void handleNodeObject(const QJsonObject &object);
   void handleParserError(const QString &message);
   void handleProcessError(const QString &message);
   void handleProcessFinished(int exitCode, QProcess::ExitStatus status);
+  void handleModelObject(const QJsonObject &object);
 
  private:
   bool hasSession(const QString &sessionId) const;
@@ -55,12 +80,18 @@ class AgentBridge : public QObject {
                                 QString *error) const;
   void emitError(const QString &sessionId, const QString &code,
                  const QString &message);
-  void maybeMarkSessionReady();
   void clearSession();
   QString sessionIndexPath() const;
   QString findPiSessionFile(const QString &sessionId) const;
   bool readSessionIndex(QJsonArray *sessions, QString *error) const;
   bool writeSessionIndex(const QJsonArray &sessions, QString *error) const;
+  bool ensureNodeProcess(QString *error);
+  void sendNodeCommand(const QString &requestId, const QJsonObject &command);
+  bool validModelRequest(const QString &requestId) const;
+  bool validModelProvider(const QString &providerId) const;
+  void openSessionInternal(const QString &projectPath,
+                           const QString &requestedSessionId,
+                           const PiLaunchOptions &sessionOptions);
 
   QString piProgram_;
   KissWorkerStorage::StorageRoots storageRoots_;
@@ -69,9 +100,7 @@ class AgentBridge : public QObject {
   QString activeProjectPath_;
   QJsonObject sessionHistory_;
   bool sessionReady_ = false;
-  bool historyResponseReceived_ = false;
-  int pendingSessionSetupResponses_ = 0;
   bool currentTurnErrorReported_ = false;
   bool stoppingIntentionally_ = false;
-  std::unique_ptr<PiProcess> process_;
+  std::unique_ptr<PiControlProcess> process_;
 };

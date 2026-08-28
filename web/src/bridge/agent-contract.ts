@@ -35,6 +35,89 @@ export type AgentSessionRecord = {
   status: "recent";
 };
 
+export type ThinkingLevel =
+  "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+
+export type ModelApiFormat =
+  | "anthropic-messages"
+  | "openai-completions"
+  | "openai-responses"
+  | (string & {});
+
+export type AgentModelInput = "text" | "image" | "video";
+export type AgentModelAvailability =
+  "available" | "unauthenticated" | "not_found";
+export type AgentModelSource = "builtin" | "remote" | "manual";
+
+export type AgentModel = {
+  provider: string;
+  id: string;
+  name: string;
+  alias: string;
+  api: ModelApiFormat;
+  reasoning: boolean;
+  thinkingLevels: ThinkingLevel[];
+  defaultThinking: ThinkingLevel;
+  input: AgentModelInput[];
+  output: "text"[];
+  contextWindow: number;
+  maxTokens: number;
+  enabled: boolean;
+  availability: AgentModelAvailability;
+  source: AgentModelSource;
+};
+
+export type AgentProviderConfig = {
+  baseUrl: string;
+  modelsUrl: string;
+  apiFormat: ModelApiFormat;
+  authHeaderName: string;
+};
+
+export type AgentProvider = {
+  id: string;
+  name: string;
+  alias: string;
+  isBuiltin: boolean;
+  enabled: boolean;
+  auth: { apiKey: boolean; oauth: boolean };
+  status: "ready" | "not_configured" | "error" | "disabled";
+  credentialType: "api_key" | "oauth" | null;
+  modelCount: number;
+  enabledModelCount: number;
+  config?: AgentProviderConfig;
+  refreshError?: string;
+  lastRefreshAt?: number;
+};
+
+export type AgentModelCatalog = {
+  providers: AgentProvider[];
+  models: AgentModel[];
+  availableModels: AgentModel[];
+};
+
+export type AgentProviderConfigInput = {
+  providerId?: string;
+  name: string;
+  baseUrl: string;
+  modelsUrl?: string;
+  apiFormat: ModelApiFormat;
+  authHeaderName?: string;
+};
+
+export type AgentModelConfigInput = {
+  providerId: string;
+  modelId: string;
+  alias?: string;
+  contextWindow: number;
+  maxTokens: number;
+  input: AgentModelInput[];
+  reasoning: boolean;
+  thinkingLevels?: ThinkingLevel[];
+  defaultThinking?: ThinkingLevel;
+  enabled?: boolean;
+};
+
 export type AgentEvent =
   | { type: "session_ready"; sessionId: string }
   | { type: "agent_start"; sessionId: string }
@@ -77,9 +160,42 @@ export interface AgentBridge {
   openSession(input: {
     sessionId: string;
     projectPath: string;
+    provider?: string;
+    model?: string;
+    thinkingLevel?: ThinkingLevel;
   }): Promise<AgentSession>;
   prompt(input: { sessionId: string; message: string }): Promise<void>;
+  setModel?(input: {
+    sessionId: string;
+    provider: string;
+    model: string;
+  }): Promise<void>;
+  setThinkingLevel?(input: {
+    sessionId: string;
+    level: ThinkingLevel;
+  }): Promise<void>;
   abort(input: { sessionId: string }): Promise<void>;
   close(input: { sessionId: string }): Promise<void>;
   subscribe(listener: (event: AgentEvent) => void): () => void;
+  getModelCatalog?(providerId?: string): Promise<AgentModelCatalog>;
+  setProviderApiKey?(input: {
+    providerId: string;
+    apiKey: string;
+  }): Promise<AgentModelCatalog>;
+  loginProvider?(providerId: string): Promise<AgentModelCatalog>;
+  logoutProvider?(providerId: string): Promise<AgentModelCatalog>;
+  saveCustomProvider?(
+    input: AgentProviderConfigInput,
+  ): Promise<AgentModelCatalog>;
+  deleteCustomProvider?(providerId: string): Promise<AgentModelCatalog>;
+  setProviderEnabled?(input: {
+    providerId: string;
+    enabled: boolean;
+  }): Promise<AgentModelCatalog>;
+  saveModel?(input: AgentModelConfigInput): Promise<AgentModelCatalog>;
+  setModelEnabled?(input: {
+    providerId: string;
+    modelId: string;
+    enabled: boolean;
+  }): Promise<AgentModelCatalog>;
 }

@@ -21,15 +21,16 @@
 | ------- | ------------------------------------ | ------------------------------------------- |
 | UI 配置 | `~/.config/kiss_worker_beta/ui`      | Kiss Worker UI 配置，统一使用 JSONC         |
 | UI 数据 | `~/.local/share/kiss_worker_beta/ui` | 会话索引等 Kiss Worker 数据，统一使用 JSONC |
-| Pi 配置 | `~/.config/kiss_worker_beta/pi`      | Pi 的 `models.json`、认证和其他 Pi 配置     |
+| Pi 配置 | `~/.config/kiss_worker_beta/pi`      | Pi 的 `models.json`、认证，以及 Kiss Worker 的模型接入状态 |
 | Pi 数据 | `~/.local/share/kiss_worker_beta/pi` | Pi 原生 Session、缓存和运行数据             |
 
-Qt 启动时负责创建四个目录，并将 Pi 目录传给 RPC 子进程：
+Qt 启动时负责创建四个目录，并将 Pi 目录传给 Node.js sidecar：
 
-- `PI_CODING_AGENT_DIR` 和子进程 `HOME` 指向 `~/.config/kiss_worker_beta/pi`。
-- `PI_CODING_AGENT_SESSION_DIR` 与 `--session-dir` 指向 `~/.local/share/kiss_worker_beta/pi`。
+- sidecar 的 `PI_CODING_AGENT_DIR` 和 `HOME` 指向 `~/.config/kiss_worker_beta/pi`。
+- Pi SDK 的 `SessionManager` 指向 `~/.local/share/kiss_worker_beta/pi`。
 - Kiss Worker 会话索引写入 `~/.local/share/kiss_worker_beta/ui/tasks.jsonc`。
 - Pi 的工作目录仍然是用户选择的项目目录，不属于上述存储根目录。
+- `kiss-model-access.json` 与 `models.json` 都位于应用专用 Pi 配置目录；前者保存供应商/模型启停、别称、默认思考强度和本地覆盖，后者保存 Pi SDK 实际使用的模型定义。API Key 仍只写入 Pi 的 `auth.json`。
 
 ## 文件格式与写入规则
 
@@ -59,7 +60,7 @@ Qt 启动时负责创建四个目录，并将 Pi 目录传给 RPC 子进程：
 
 ## 会话删除
 
-删除会话时，Qt 先以会话 ID 精确移除 UI 索引记录并原子写回，再将 Pi 数据根目录中首行 session header ID 相同的原生 `.jsonl` 文件移入系统废纸篓。未匹配、格式异常或位于存储根目录之外的文件不会被处理；Pi 历史已经缺失时仍可清理 UI 索引。移动失败会尝试恢复原索引，并向 UI 返回失败状态。删除当前会话前会关闭对应 Pi 进程。
+删除会话时，Qt 先以会话 ID 精确移除 UI 索引记录并原子写回，再将 Pi 数据根目录中首行 session header ID 相同的原生 `.jsonl` 文件移入系统废纸篓。未匹配、格式异常或位于存储根目录之外的文件不会被处理；Pi 历史已经缺失时仍可清理 UI 索引。移动失败会尝试恢复原索引，并向 UI 返回失败状态。删除当前会话前会通知 Node.js sidecar 关闭对应 `AgentSession`。
 
 未来升级时按 `version` 建立单向迁移链：先备份并读取旧版本，逐版本转换到当前 schema，通过完整校验后再原子写回；未知版本、校验失败或迁移失败时保留原文件，不覆盖它，新建会话继续使用默认目录。
 

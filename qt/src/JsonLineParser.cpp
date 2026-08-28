@@ -51,7 +51,7 @@ void JsonLineParser::processLine(const QByteArray &line) {
       QJsonDocument::fromJson(line, &parseError);
   if (parseError.error != QJsonParseError::NoError || !document.isObject()) {
     if (onError_) {
-      onError_(QStringLiteral("Invalid Pi RPC JSONL object: %1")
+      onError_(QStringLiteral("Invalid Pi sidecar JSONL object: %1")
                    .arg(parseError.errorString()));
     }
     return;

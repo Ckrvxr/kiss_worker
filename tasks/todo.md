@@ -212,7 +212,7 @@ Task 4、Task 5、Task 6、Task 7 在 Task 3 完成并冻结共享设置行/状�
 - [x] UI 配置：`~/.config/kiss_worker_beta/ui`；UI 数据：`~/.local/share/kiss_worker_beta/ui`。
 - [x] Pi 配置：`~/.config/kiss_worker_beta/pi`；Pi 数据：`~/.local/share/kiss_worker_beta/pi`。
 - [x] UI 会话索引使用 `ui/tasks.jsonc`，支持注释和尾逗号，并采用原子写入。
-- [x] Pi 的 `HOME`/`PI_CODING_AGENT_DIR` 指向 Pi 配置目录，`PI_CODING_AGENT_SESSION_DIR`/`--session-dir` 指向 Pi 数据目录。
+- [x] sidecar 的 `HOME`/`PI_CODING_AGENT_DIR` 指向 Pi 配置目录，Pi SDK `SessionManager` 指向 Pi 数据目录。
 - [x] 旧配置、Pi Session 和 `tasks.json` 只复制到新目录；源文件保留，转换前生成 `tasks.json.bak`，不覆盖已有目标文件。
 
 **验证方式：** 运行 `ctest --test-dir qt/build --output-on-failure`，并检查存储路径、JSONC 解析/写入和迁移回归测试。
@@ -237,17 +237,17 @@ Task 4、Task 5、Task 6、Task 7 在 Task 3 完成并冻结共享设置行/状�
 
 ### Task 12：连接真实 Pi 运行时
 
-**描述：** 正常桌面 UI 必须连接真实 Pi RPC，不能显示 fake response。Qt 启动时优先使用源码目录中的 `pi/pi`，其次查找 PATH 中的 `pi`；`KISS_WORKER_PI_PROGRAM` 可显式覆盖。fake Pi 和 fake bridge 仅保留在自动化测试边界。
+**描述：** 正常桌面 UI 必须连接系统 Pi SDK sidecar，不能显示 fake response。Qt 启动时使用 PATH 中的系统 `pi`；`KISS_WORKER_PI_PROGRAM` 可显式覆盖。fake sidecar 和 fake bridge 仅保留在自动化测试边界。
 
 **验收标准：**
 
-- [x] 正常 UI 不创建或注入 fake bridge，聊天请求通过 Qt `QWebChannel` 进入真实 Pi RPC。
-- [x] 未设置 `KISS_WORKER_PI_PROGRAM` 时自动发现仓库内或 PATH 中的真实 Pi。
+- [x] 正常 UI 不创建或注入 fake bridge，聊天请求通过 Qt `QWebChannel` 进入真实 Pi SDK sidecar。
+- [x] 未设置 `KISS_WORKER_PI_PROGRAM` 时自动发现 PATH 中的真实 Pi。
 - [x] 找不到真实 Pi 时宿主明确失败，不回退到 fake response。
-- [x] 真实 Pi RPC `get_messages` 握手成功，Pi 原生历史仍由私有 Session 目录管理。
-- [x] fake Pi 仅用于 Qt 测试，fake bridge 仅用于前端/E2E 测试。
+- [x] 真实 Pi SDK `AgentSession` 握手成功，Pi 原生历史仍由私有 Session 目录管理。
+- [x] fake sidecar 仅用于 Qt 测试，fake bridge 仅用于前端/E2E 测试。
 
-**验证方式：** 使用真实 Pi 的 `--mode rpc` 完成无模型调用的 `get_messages` 握手，并运行前端构建、前端测试和 Qt CTest。
+**验证方式：** 使用真实 Pi SDK 在临时私有目录完成无模型 AgentSession 握手，并运行前端构建、前端测试和 Qt CTest。
 
 **依赖：** Phase 2 Real Runtime UI；不把测试替身引入生产启动路径。
 
@@ -391,3 +391,23 @@ Task 4、Task 5、Task 6、Task 7 在 Task 3 完成并冻结共享设置行/状�
 - [x] Qt 窗口最小尺寸为 400×400px。
 - [x] 大窗口布局保持不变；两级窄屏模式符合已确认断点。
 - [x] Home、Conversation、Settings 均通过截图验收。
+
+## Phase 7：真实 Pi 模型接入与选择
+
+- [x] 21. Pi SDK 控制进程：实现隔离 Node JSONL helper，动态返回 Pi 供应商/可用模型。
+- [x] 22. Native bridge：接入 API Key、OAuth 登录、登出、检查和安全错误回传。
+- [x] 23. 设置页：替换 `oauth-api` mock，完成真实供应商状态、认证操作和模型刷新。
+- [x] 24. Composer：在文件夹选择右侧显示模型按钮；reasoning 模型显示思考强度按钮。
+- [x] 25. 会话：新会话启动和当前会话切换均调用 Pi `set_model`/`set_thinking_level`。
+- [x] 26. 测试：前端契约/UI、Qt 控制边界、Pi SDK 临时目录实测和安全检查。
+- [x] 27. 文档与质量门禁：README/docs、构建、测试、Lint、格式、E2E/浏览器检查。
+
+**验收：** 供应商清单来自 Pi 当前运行时；设置页的 Key/OAuth 操作改变 Pi 私有凭据；模型选择改变真实 Pi SDK 会话；无凭据时无假成功状态。
+
+## Phase 8：模型接入配置首版
+
+- [x] 内置和自定义供应商均支持打开页面/切换供应商时自动刷新模型目录。
+- [x] 支持 API 格式 `Anthropic Messages`、`Chat Completions`、`Responses`，并允许单独配置模型列表地址和认证请求头名称。
+- [x] 支持模型手动添加/编辑、别称、上下文窗口、最大输出 Token、输入类型和思考强度配置。
+- [x] 支持供应商/模型启用关闭；远端消失模型保留为不可用，自定义供应商可确认删除。
+- [x] 通过 Pi SDK native provider 处理自定义供应商认证和实际请求，API Key 不进入 Web UI 持久化。

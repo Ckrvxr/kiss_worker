@@ -71,6 +71,22 @@ try {
   await waitForServer();
   runBrowser(["open", e2eUrl]);
   runBrowser(["wait", "--text", "New chat"]);
+  runBrowser(["wait", "300"]);
+  runBrowser(["click", 'button[aria-label="选择模型"]']);
+  runBrowser(["click", ".model-picker__option:nth-child(2)"]);
+  runBrowser(["wait", "100"]);
+  const modelChooserState = readBrowserJson(
+    `JSON.stringify({
+      modelButtons: [...document.querySelectorAll('.model-picker__trigger')].map((button) => button.getAttribute('aria-label')),
+      modelText: document.querySelector('.model-picker__trigger')?.textContent?.trim(),
+    })`,
+  );
+  if (!modelChooserState.modelButtons.includes("选择模型")) {
+    throw new Error("Composer should expose the Pi model selector");
+  }
+  if (!modelChooserState.modelButtons.includes("选择思考强度")) {
+    throw new Error("Reasoning models should expose the thinking selector");
+  }
 
   runBrowser(["set", "viewport", "599", "600"]);
   runBrowser(["wait", "300"]);

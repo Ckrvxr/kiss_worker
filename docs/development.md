@@ -6,7 +6,7 @@
 - Node.js。通过官方 npm 包安装 Pi 时，需要 Node.js `>=22.19.0`
 - npm、CMake 和 Qt 6
 - Go Task
-- 一个可执行的真实 Pi 程序（可通过 PATH、仓库内 `pi/pi` 或环境变量提供）
+- 系统中可执行的真实 Pi 程序（用于定位对应的 Pi SDK，PATH 提供或由环境变量指定）
 
 Pi 不随仓库提交，也不会由 Task 自动安装。
 
@@ -17,7 +17,7 @@ brew install go-task
 npm install --prefix web
 ```
 
-推荐通过 npm 安装 Pi：
+推荐通过 npm 安装系统 Pi：
 
 ```sh
 npm install -g --ignore-scripts @earendil-works/pi-coding-agent
@@ -25,7 +25,7 @@ export KISS_WORKER_PI_PROGRAM="$(command -v pi)"
 test -x "$KISS_WORKER_PI_PROGRAM"
 ```
 
-也可以使用自行下载或构建的真实 Pi。`KISS_WORKER_PI_PROGRAM` 可以指向可执行文件的绝对路径。若将文件放在工作区根目录的 `pi/`，该目录已被 `.gitignore` 忽略，不应提交。
+也可以使用自行下载或构建的真实 Pi，但必须通过 `KISS_WORKER_PI_PROGRAM` 指向可执行文件的绝对路径。项目不再携带或自动发现工作区内的 `pi/`。
 
 ### 启动开发环境
 
@@ -33,7 +33,7 @@ test -x "$KISS_WORKER_PI_PROGRAM"
 task dev
 ```
 
-`task dev` 会启动前端和桌面宿主，并连接真实 Pi。Qt 会优先查找仓库内的 `pi/pi`，再查找 PATH 中的 `pi`；如果都不存在，命令会直接失败。`KISS_WORKER_PI_PROGRAM` 可用于明确指定某个真实 Pi 版本。
+`task dev` 会启动前端和桌面宿主，并连接 PATH 中的系统 Pi。若需要使用其他版本，`KISS_WORKER_PI_PROGRAM` 可指定某个真实 Pi 的绝对路径；如果系统 Pi 不存在，命令会直接失败。
 
 开发过程中可以刷新桌面窗口而不重启 Vite：
 
@@ -43,45 +43,33 @@ task refresh
 
 ## Pi 配置
 
-开发期可以通过环境变量选择 provider、model、服务地址和思考强度：
+开发期可以通过环境变量选择 provider、model 和思考强度；API Key/OAuth 请在设置页完成：
 
 | 环境变量                        | 默认值                     | 作用                             |
 | ------------------------------- | -------------------------- | -------------------------------- |
 | `KISS_WORKER_PI_PROGRAM`        | 自动发现                   | 覆盖自动发现的真实 Pi 可执行文件 |
 | `KISS_WORKER_UI_URL`            | `http://127.0.0.1:4173`    | 桌面宿主要加载的本地 UI 地址     |
-| `KISS_WORKER_PI_PROVIDER`       | `openai-compatible`        | 模型 provider                    |
-| `KISS_WORKER_PI_MODEL`          | `gpt-5.6-luna`             | 使用的模型                       |
-| `KISS_WORKER_PI_BASE_URL`       | `http://127.0.0.1:8317/v1` | OpenAI-compatible 服务地址       |
-| `KISS_WORKER_PI_THINKING_LEVEL` | `low`                      | 思考强度                         |
-| `KISS_WORKER_PI_API_KEY`        | 空                         | 当前开发运行使用的 API Key       |
+| `KISS_WORKER_PI_PROVIDER`       | 空；由设置页选择             | 模型 provider                    |
+| `KISS_WORKER_PI_MODEL`          | 空；由设置页选择             | 使用的模型                       |
+| `KISS_WORKER_PI_THINKING_LEVEL` | 空；由设置页选择             | 思考强度                         |
 
-API Key 依次回退到 `OPENAI_API_KEY` 和 `OPENROUTER_API_KEY`。思考强度支持 `off`、`minimal`、`low`、`medium`、`high`、`xhigh` 和 `max`。
+思考强度支持 `off`、`minimal`、`low`、`medium`、`high`、`xhigh` 和 `max`。模型、认证和会话均由系统 Node.js 启动的 Pi SDK sidecar 处理。
+
+设置页通过 Pi SDK 动态显示当前版本的全部 OAuth/API provider。API Key 由 Pi 写入应用私有 `auth.json`，OAuth 复用 Pi provider 的原生流程；Web UI 不持久化密钥。模型选择器位于文件夹选择右侧，reasoning 模型会显示思考强度按钮。
+
+“模型接入”页面打开时会自动刷新目录，切换供应商时只刷新当前供应商。内置供应商的目录刷新由 Pi SDK 负责；自定义供应商使用基础地址对应的 `/models`（也可单独填写模型列表地址），并通过 Pi SDK 的 provider 处理实际模型请求。自定义 API 格式使用 Anthropic Messages (`/v1/messages`)、Chat Completions (`/chat/completions`) 或 Responses (`/responses`)；模型也可以手动添加或编辑。关闭的供应商/模型只隐藏，不删除；远端消失的模型会保留并标记为不可用。
 
 例如，使用 OpenRouter：
 
 ```sh
 KISS_WORKER_PI_PROVIDER=openrouter \
 KISS_WORKER_PI_MODEL=poolside/laguna-s-2.1:free \
-OPENROUTER_API_KEY=<your-openrouter-key> \
 KISS_WORKER_PI_PROGRAM=/absolute/path/to/pi \
 KISS_WORKER_UI_URL=http://127.0.0.1:4173 \
 qt/build/kiss_worker_qt
 ```
 
-使用本地 OpenAI-compatible 服务：
-
-```sh
-KISS_WORKER_PI_PROVIDER=openai-compatible \
-KISS_WORKER_PI_BASE_URL=http://127.0.0.1:8317/v1 \
-KISS_WORKER_PI_MODEL=gpt-5.6-luna \
-KISS_WORKER_PI_THINKING_LEVEL=low \
-KISS_WORKER_PI_API_KEY=<your-local-provider-key> \
-KISS_WORKER_PI_PROGRAM=/absolute/path/to/pi \
-KISS_WORKER_UI_URL=http://127.0.0.1:4173 \
-qt/build/kiss_worker_qt
-```
-
-更完整的开发运行说明见[Pi RPC 开发运行](docs/pi-rpc-dev.md)。
+启动后在设置页完成 provider 的 API Key 或 OAuth 接入，再在文件夹选择右侧选择模型。
 
 ## 常用命令
 
@@ -112,7 +100,7 @@ ctest --test-dir qt/build --output-on-failure
 
 ## 测试
 
-前端使用 Vitest、jsdom 和 Solid testing library。Qt 部分使用 CTest 和 fake Pi。浏览器 E2E 使用 `agent-browser`，覆盖选择目录、创建会话、进入对话、发送后续消息和返回 Home 等流程。
+前端使用 Vitest、jsdom 和 Solid testing library。Qt 部分使用 CTest，sidecar 边界测试使用 fake Node sidecar，另有真实 Pi SDK 临时目录测试。浏览器 E2E 使用 `agent-browser`，覆盖选择目录、创建会话、进入对话、发送后续消息和返回 Home 等流程。
 
 运行完整的前端与 Qt 测试：
 
@@ -128,8 +116,7 @@ task test
 ├── qt/        # macOS 桌面宿主和 Qt 测试
 ├── docs/      # 开发运行和数据管理说明
 ├── SPEC-*.md  # 界面与运行能力的规格文件
-├── tasks/     # 实施计划、roadmap 和待办
-└── pi/        # 本地 Pi runtime，不提交到仓库
+└── tasks/     # 实施计划、roadmap 和待办
 ```
 
 前端主要页面位于 `web/src/ui/features/`，通用输入区域位于 `web/src/ui/components/`。桌面宿主的构建定义在 `qt/CMakeLists.txt`。
@@ -137,19 +124,16 @@ task test
 ## 暂未提供
 
 - Scheduled、Combos 和 Settings 页面。
-- 模型列表发现和模型选择界面。
-- OAuth、Keychain 和完整的设置持久化。
+- Keychain 和完整的设置持久化。
 - 上下文文件和能力选择的实际执行。
 - 远程仓库、云同步、账号、团队协作和权限系统。
 - macOS bundle、签名、App Sandbox、安装和发布流程。
 
-规格文件中有些内容描述的是早期原型或后续计划。当前行为以代码和测试为准；设置页相关内容目前仍是 mock 规划，详见[SPEC-settings-ui.md](SPEC-settings-ui.md)。
+规格文件中有些内容描述的是早期原型或后续计划。当前行为以代码和测试为准；设置页规格仍包含部分后续计划，详见[SPEC-settings-ui.md](../SPEC-settings-ui.md)。
 
 ## 项目资料
 
-- [Pi RPC 开发运行](docs/pi-rpc-dev.md)
-- [数据与配置文件管理规范](docs/data-and-config-management.md)
-- [Home UI 规格](SPEC-home-ui.md)
-- [Conversation UI 规格](SPEC-conversation-ui.md)
-- [Pi RPC 集成规格](SPEC-pi-rpc-integration.md)
-- [Settings UI 规格](SPEC-settings-ui.md)
+- [数据与配置文件管理规范](data-and-config-management.md)
+- [Home UI 规格](../SPEC-home-ui.md)
+- [Conversation UI 规格](../SPEC-conversation-ui.md)
+- [Settings UI 规格](../SPEC-settings-ui.md)

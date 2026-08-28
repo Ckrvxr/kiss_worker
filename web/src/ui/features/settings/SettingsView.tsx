@@ -17,10 +17,17 @@ import {
   type MockSettingsValue,
 } from "./settings-state";
 import { SettingsSelect } from "./SettingsSelect";
+import { ModelAccessPanel } from "./ModelAccessPanel";
+import type {
+  AgentBridge,
+  AgentModelCatalog,
+} from "../../../bridge/agent-contract";
 
 export type SettingsViewProps = {
   entryId: string;
   onEntrySelect: (entryId: string) => void;
+  agentBridge?: AgentBridge;
+  onModelCatalogChange?: (catalog: AgentModelCatalog) => void;
 };
 
 function SettingsNavEntry(props: {
@@ -238,11 +245,20 @@ export function SettingsView(props: SettingsViewProps) {
         <div>
           <p class="eyebrow">SETTINGS PREVIEW</p>
           <h1>设置</h1>
-          <p class="settings-view__subtitle">
-            这里展示设置页面的交互方向，当前所有选项均为 mock。
-          </p>
+          <Show
+            when={entry()?.id === "oauth-api"}
+            fallback={
+              <p class="settings-view__subtitle">
+                这里展示设置页面的交互方向，其他选项仍在逐步接入。
+              </p>
+            }
+          >
+            <p class="settings-view__subtitle">
+              模型接入使用 Pi 原生供应商与凭据流程，其他设置仍在逐步接入。
+            </p>
+          </Show>
         </div>
-        <span class="settings-view__badge">Mock only</span>
+        <span class="settings-view__badge">Pi + mock</span>
       </header>
 
       <div class="settings-view__layout">
@@ -282,35 +298,54 @@ export function SettingsView(props: SettingsViewProps) {
         </nav>
 
         <section
-          aria-labelledby="settings-detail-title"
+          aria-label={entry()?.id === "oauth-api" ? "模型接入" : undefined}
+          aria-labelledby={
+            entry()?.id === "oauth-api" ? undefined : "settings-detail-title"
+          }
           class="settings-view__detail"
         >
           <div class="settings-detail__content">
             <Show when={entry()}>
               {(activeEntry) => (
                 <>
-                  <p class="settings-detail__eyebrow">当前设置</p>
-                  <h2 id="settings-detail-title">
-                    设置 · {activeEntry().label}
-                  </h2>
-                  <p class="settings-detail__description">
-                    {activeEntry().description}
-                  </p>
-                  <p class="settings-detail__notice" role="note">
-                    演示模式：修改只在当前页面中生效，不会保存到应用配置。
-                  </p>
-                  <div class="settings-control-list">
-                    <For each={activeEntry().controls}>
-                      {(control) => (
-                        <SettingsControlRow
-                          control={control}
-                          value={values()[control.id] ?? ""}
-                          onAction={() => triggerAction(control)}
-                          onChange={(value) => updateControl(control, value)}
-                        />
-                      )}
-                    </For>
-                  </div>
+                  <Show when={activeEntry().id !== "oauth-api"}>
+                    <p class="settings-detail__eyebrow">当前设置</p>
+                    <h2 id="settings-detail-title">
+                      设置 · {activeEntry().label}
+                    </h2>
+                    <p class="settings-detail__description">
+                      {activeEntry().description}
+                    </p>
+                  </Show>
+                  <Show
+                    when={activeEntry().id === "oauth-api"}
+                    fallback={
+                      <>
+                        <p class="settings-detail__notice" role="note">
+                          演示模式：修改只在当前页面中生效，不会保存到应用配置。
+                        </p>
+                        <div class="settings-control-list">
+                          <For each={activeEntry().controls}>
+                            {(control) => (
+                              <SettingsControlRow
+                                control={control}
+                                value={values()[control.id] ?? ""}
+                                onAction={() => triggerAction(control)}
+                                onChange={(value) =>
+                                  updateControl(control, value)
+                                }
+                              />
+                            )}
+                          </For>
+                        </div>
+                      </>
+                    }
+                  >
+                    <ModelAccessPanel
+                      agentBridge={props.agentBridge}
+                      onCatalogChange={props.onModelCatalogChange}
+                    />
+                  </Show>
                   <Show when={activeEntry().presets?.length}>
                     <section
                       aria-labelledby="settings-presets-title"

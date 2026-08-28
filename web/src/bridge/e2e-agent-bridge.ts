@@ -1,6 +1,7 @@
 import type {
   AgentBridge,
   AgentEvent,
+  AgentModelCatalog,
   AgentSessionRecord,
 } from "./agent-contract";
 import type { RuntimeAgentBridge } from "./agent-bridge";
@@ -8,6 +9,72 @@ import type { RuntimeAgentBridge } from "./agent-bridge";
 export function createE2EAgentBridge(): RuntimeAgentBridge {
   const listeners = new Set<(event: AgentEvent) => void>();
   const sessions: AgentSessionRecord[] = [];
+  const modelCatalog: AgentModelCatalog = {
+    providers: [
+      {
+        id: "openrouter",
+        name: "OpenRouter",
+        alias: "",
+        isBuiltin: true,
+        enabled: true,
+        auth: { apiKey: true, oauth: true },
+        status: "ready",
+        credentialType: "api_key",
+        modelCount: 2,
+        enabledModelCount: 2,
+      },
+      {
+        id: "anthropic",
+        name: "Anthropic",
+        alias: "",
+        isBuiltin: true,
+        enabled: true,
+        auth: { apiKey: true, oauth: true },
+        status: "not_configured",
+        credentialType: null,
+        modelCount: 1,
+        enabledModelCount: 1,
+      },
+    ],
+    models: [
+      {
+        provider: "openrouter",
+        id: "openai/gpt-4o-mini",
+        name: "GPT-4o mini",
+        alias: "",
+        api: "openai-completions",
+        reasoning: false,
+        thinkingLevels: [],
+        defaultThinking: "off",
+        input: ["text", "image"],
+        output: ["text"],
+        contextWindow: 128000,
+        maxTokens: 16384,
+        enabled: true,
+        availability: "available",
+        source: "builtin",
+      },
+      {
+        provider: "openrouter",
+        id: "openai/o3-mini",
+        name: "o3-mini",
+        alias: "",
+        api: "openai-completions",
+        reasoning: true,
+        thinkingLevels: ["off", "low", "medium", "high"],
+        defaultThinking: "medium",
+        input: ["text"],
+        output: ["text"],
+        contextWindow: 200000,
+        maxTokens: 100000,
+        enabled: true,
+        availability: "available",
+        source: "builtin",
+      },
+    ],
+    availableModels: [],
+  };
+  modelCatalog.availableModels = modelCatalog.models;
   const emit = (event: AgentEvent) => {
     for (const listener of listeners) listener(event);
   };
@@ -32,6 +99,12 @@ export function createE2EAgentBridge(): RuntimeAgentBridge {
       state: "ready" as const,
       history: { messages: [] },
     }),
+    getModelCatalog: async () => modelCatalog,
+    setProviderApiKey: async () => modelCatalog,
+    loginProvider: async () => modelCatalog,
+    logoutProvider: async () => modelCatalog,
+    setModel: async () => undefined,
+    setThinkingLevel: async () => undefined,
     prompt: async ({ sessionId, message }) => {
       window.setTimeout(() => {
         emit({ type: "agent_start", sessionId });

@@ -9,6 +9,11 @@ import {
   createSessionRecord,
   type SessionRecord,
 } from "./task-state";
+import type {
+  AgentModel,
+  AgentModelCatalog,
+  ThinkingLevel,
+} from "../../../bridge/agent-contract";
 
 export type { FolderPicker } from "../../components/TaskComposer";
 
@@ -16,6 +21,11 @@ export type HomeViewProps = {
   picker?: FolderPicker;
   initialFolder?: string | null;
   onSessionCreated: (session: SessionRecord) => void;
+  modelCatalog?: AgentModelCatalog;
+  selectedModel?: AgentModel;
+  thinkingLevel?: ThinkingLevel;
+  onModelChange?: (model: AgentModel) => void;
+  onThinkingChange?: (level: ThinkingLevel) => void;
 };
 
 export function HomeView(props: HomeViewProps) {
@@ -54,6 +64,11 @@ export function HomeView(props: HomeViewProps) {
         <TaskComposer
           initialFolder={props.initialFolder}
           picker={props.picker}
+          models={props.modelCatalog?.availableModels}
+          onModelChange={props.onModelChange}
+          onThinkingChange={props.onThinkingChange}
+          selectedModel={props.selectedModel}
+          thinkingLevel={props.thinkingLevel}
           onSubmit={submitSession}
         />
 

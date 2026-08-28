@@ -27,8 +27,8 @@ tasks:
     preconditions:
       - sh: command -v node >/dev/null 2>&1
         msg: "Node.js is required to run the development server."
-      - sh: test -z "${KISS_WORKER_PI_PROGRAM:-}" && (test -x "./pi/pi" || command -v pi >/dev/null 2>&1) || test -x "$KISS_WORKER_PI_PROGRAM"
-        msg: "Real Pi was not found; install pi, keep ./pi/pi available, or set KISS_WORKER_PI_PROGRAM to an executable path."
+      - sh: test -z "${KISS_WORKER_PI_PROGRAM:-}" && command -v pi >/dev/null 2>&1 || test -x "$KISS_WORKER_PI_PROGRAM"
+        msg: "System Pi was not found; install @earendil-works/pi-coding-agent or set KISS_WORKER_PI_PROGRAM to an executable path."
 
   test:
     desc: Run frontend unit and Qt tests

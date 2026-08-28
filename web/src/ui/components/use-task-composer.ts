@@ -1,5 +1,6 @@
 import { createEffect, createSignal, onCleanup, onMount } from "solid-js";
 import type { Capability } from "./ComposerTools";
+import type { AgentModel, ThinkingLevel } from "../../bridge/agent-contract";
 
 export type FolderPicker = {
   pick: () => Promise<string | null>;
@@ -20,6 +21,11 @@ export type TaskComposerProps = {
   submitLabel?: string;
   formLabel?: string;
   disabled?: boolean;
+  models?: AgentModel[];
+  selectedModel?: AgentModel;
+  thinkingLevel?: ThinkingLevel;
+  onModelChange?: (model: AgentModel) => void;
+  onThinkingChange?: (level: ThinkingLevel) => void;
 };
 
 type DirectoryHandle = {

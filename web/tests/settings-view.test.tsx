@@ -56,6 +56,15 @@ describe("SettingsView", () => {
     expect(screen.queryByText("没有匹配的设置")).toBeNull();
   });
 
+  it("does not repeat the settings header above model access", () => {
+    render(() => <SettingsView entryId="oauth-api" onEntrySelect={vi.fn()} />);
+
+    expect(
+      screen.queryByRole("heading", { name: "设置 · 模型接入" }),
+    ).toBeNull();
+    expect(screen.getByRole("heading", { name: "模型接入" })).toBeTruthy();
+  });
+
   it("renders home, sidebar, and conversation as appearance sections", () => {
     render(() => <SettingsView entryId="appearance" onEntrySelect={vi.fn()} />);
 

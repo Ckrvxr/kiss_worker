@@ -17,8 +17,8 @@ Kiss Worker 采用“Web UI + 原生桌面宿主 + 本地 Agent runtime”的分
 Solid.js + TypeScript Web UI
             ↕ QWebChannel 类型化 bridge
 C++20 + Qt 6 macOS 桌面宿主
-            ↕ QProcess / JSONL RPC
-本地 Pi Agent runtime
+            ↕ QProcess / JSONL sidecar protocol
+系统 Node.js + Pi SDK runtime
 ```
 Kiss Worker 会把自己的配置、会话索引和 Pi 会话保存在应用专用目录中，与系统中已有的 Pi、Codex 或 CLIProxyAPI 数据分开。项目本身仍在用户选择的原目录中工作。
 
@@ -30,6 +30,10 @@ Kiss Worker 会把自己的配置、会话索引和 Pi 会话保存在应用专�
 
 - Home 页面可以选择本地项目并创建会话。
 - 对话页可以显示流式回复、思考过程、工具步骤和错误状态。
+- 设置页通过 Pi SDK 动态列出当前支持的 OAuth/API provider；API Key、OAuth 登录和连接检查由 Pi 处理。
+- 设置页的模型接入按供应商逐层展开：内置和自定义供应商都支持自动获取模型、手动添加、模型别称、参数配置和启用/关闭；自定义连接支持 Anthropic Messages、Chat Completions、Responses 三种 API 格式。
+- 文件夹选择右侧可以选择已认证模型；支持思考的模型会同时显示思考强度按钮，选择会应用到真实 Pi 会话。
+- 对话、模型目录和认证共用一个 Node.js sidecar；Pi 配置与会话数据仍写入 Kiss Worker 的私有目录。
 - 会话会保存在本机，重新打开后可以继续查看对应历史。
 - 侧栏可以搜索、切换和管理最近会话。
 - 前端、桌面宿主和浏览器流程都有测试入口。

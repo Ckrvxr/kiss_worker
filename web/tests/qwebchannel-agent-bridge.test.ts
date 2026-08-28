@@ -139,6 +139,93 @@ describe("QWebChannel AgentBridge adapter", () => {
     expect(native.pickProjectDirectory).toHaveBeenCalledOnce();
   });
 
+  it("bridges real Pi model catalog and credential operations", async () => {
+    const native = createNativeBridge();
+    const modelResponse = new FakeSignal<
+      (requestId: string, response: unknown) => void
+    >();
+    native.modelResponse = modelResponse;
+    const catalog = {
+      providers: [
+        {
+          id: "anthropic",
+          name: "Anthropic",
+          alias: "",
+          isBuiltin: true,
+          enabled: true,
+          auth: { apiKey: true, oauth: true },
+          status: "ready" as const,
+          credentialType: "api_key" as const,
+          modelCount: 1,
+          enabledModelCount: 1,
+        },
+      ],
+      models: [],
+      availableModels: [],
+    };
+    native.getModelCatalog = vi.fn((requestId) =>
+      queueMicrotask(() =>
+        modelResponse.emit(requestId, { success: true, data: catalog }),
+      ),
+    );
+    native.setProviderApiKey = vi.fn((requestId, providerId, apiKey) => {
+      expect(providerId).toBe("anthropic");
+      expect(apiKey).toBe("secret-is-only-an-input");
+      queueMicrotask(() =>
+        modelResponse.emit(requestId, { success: true, data: catalog }),
+      );
+    });
+    const bridge = await createQWebChannelAgentBridge({ native });
+
+    await expect(bridge.getModelCatalog?.()).resolves.toEqual(catalog);
+    await expect(
+      bridge.setProviderApiKey?.({
+        providerId: "anthropic",
+        apiKey: "secret-is-only-an-input",
+      }),
+    ).resolves.toEqual(catalog);
+    expect(native.getModelCatalog).toHaveBeenCalledOnce();
+    expect(native.setProviderApiKey).toHaveBeenCalledOnce();
+  });
+
+  it("passes a selected model to native session startup", async () => {
+    const native = createNativeBridge();
+    native.openSessionWithModel = vi.fn(
+      (projectPath, sessionId, provider, model, thinkingLevel) => {
+        expect([
+          projectPath,
+          sessionId,
+          provider,
+          model,
+          thinkingLevel,
+        ]).toEqual([
+          "/tmp/project",
+          "kiss-session",
+          "openrouter",
+          "openai/o3-mini",
+          "high",
+        ]);
+        queueMicrotask(() => native.sessionReady.emit(sessionId, projectPath));
+      },
+    );
+    const bridge = await createQWebChannelAgentBridge({ native });
+
+    await bridge.openSession({
+      sessionId: "kiss-session",
+      projectPath: "/tmp/project",
+      provider: "openrouter",
+      model: "openai/o3-mini",
+      thinkingLevel: "high",
+    });
+    expect(native.openSessionWithModel).toHaveBeenCalledWith(
+      "/tmp/project",
+      "kiss-session",
+      "openrouter",
+      "openai/o3-mini",
+      "high",
+    );
+  });
+
   it("returns persisted session history from the native session-ready signal", async () => {
     const native = createNativeBridge();
     native.openSession = vi.fn((projectPath: string, sessionId: string) => {

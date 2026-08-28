@@ -16,27 +16,12 @@
 
 namespace {
 
-QString configuredOrDefault(const char *name, const QString &fallback) {
-  const QString configured = qEnvironmentVariable(name);
-  return configured.isEmpty() ? fallback : configured;
-}
-
 QString resolvePiProgram() {
   const QString configured = qEnvironmentVariable("KISS_WORKER_PI_PROGRAM");
   if (!configured.isEmpty()) return configured;
 
-  // Source checkouts carry the tested Pi runtime in pi/pi. Prefer it over a
-  // different globally installed version when running the checkout build.
-  const QString bundled = QDir(QCoreApplication::applicationDirPath())
-                              .filePath(QStringLiteral("../../pi/pi"));
-  const QFileInfo bundledInfo(bundled);
-  if (bundledInfo.isFile() && bundledInfo.isExecutable()) {
-    return bundledInfo.canonicalFilePath();
-  }
-
-  // Installed development environments commonly expose the real Pi CLI on
-  // PATH. This path is never a test fixture unless the user explicitly puts
-  // one there.
+  // Pi is an external runtime dependency. Use the system installation so the
+  // CLI and Node SDK resolve from the same installation.
   return QStandardPaths::findExecutable(QStringLiteral("pi"));
 }
 
@@ -87,21 +72,10 @@ int main(int argc, char *argv[]) {
   }
 
   PiLaunchOptions piLaunchOptions;
-  piLaunchOptions.provider = configuredOrDefault(
-      "KISS_WORKER_PI_PROVIDER", QStringLiteral("openai-compatible"));
-  piLaunchOptions.model = configuredOrDefault("KISS_WORKER_PI_MODEL",
-                                             QStringLiteral("gpt-5.6-luna"));
-  piLaunchOptions.baseUrl = configuredOrDefault(
-      "KISS_WORKER_PI_BASE_URL", QStringLiteral("http://127.0.0.1:8317/v1"));
-  piLaunchOptions.thinkingLevel = configuredOrDefault(
-      "KISS_WORKER_PI_THINKING_LEVEL", QStringLiteral("low"));
-  piLaunchOptions.apiKey = qEnvironmentVariable("KISS_WORKER_PI_API_KEY");
-  if (piLaunchOptions.apiKey.isEmpty()) {
-    piLaunchOptions.apiKey = qEnvironmentVariable("OPENAI_API_KEY");
-  }
-  if (piLaunchOptions.apiKey.isEmpty()) {
-    piLaunchOptions.apiKey = qEnvironmentVariable("OPENROUTER_API_KEY");
-  }
+  piLaunchOptions.provider = qEnvironmentVariable("KISS_WORKER_PI_PROVIDER");
+  piLaunchOptions.model = qEnvironmentVariable("KISS_WORKER_PI_MODEL");
+  piLaunchOptions.thinkingLevel =
+      qEnvironmentVariable("KISS_WORKER_PI_THINKING_LEVEL");
 
   QWebEngineView view;
   if (!installWebChannelClient(view.page())) {

@@ -185,22 +185,10 @@ export const settingsGroups: readonly SettingsGroup[] = [
       {
         id: "oauth-api",
         label: "模型接入",
-        description: "预览 OAuth 登录和 API provider 的配置入口。",
+        description:
+          "通过 Pi 原生运行时接入 OAuth 和 API provider，并读取已认证模型。",
         group: "model",
-        controls: [
-          mockControls.select("provider", "Provider", [
-            "未配置",
-            "OpenAI Compatible",
-            "OpenRouter",
-          ]),
-          mockControls.text("base-url", "Base URL"),
-          mockControls.select("oauth-status", "授权状态", [
-            "未配置",
-            "演示已授权",
-          ]),
-          mockControls.action("api-check", "连接检查", "演示连接检查"),
-          mockControls.action("oauth-start", "OAuth 授权", "开始授权演示"),
-        ],
+        controls: [],
       },
       {
         id: "reverse-proxy",
