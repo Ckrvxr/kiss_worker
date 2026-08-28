@@ -9,6 +9,7 @@
 ```text
 ~/.config/kiss_worker_beta/
 ├── ui/                         # Kiss Worker UI 配置，JSONC
+│   └── settings.jsonc          # 设置值（不包含 API/OAuth secret）
 └── pi/                         # Pi 配置，由 Pi 原生格式决定
 
 ~/.local/share/kiss_worker_beta/
@@ -19,7 +20,7 @@
 
 | 类型    | 固定路径                             | 当前职责                                    |
 | ------- | ------------------------------------ | ------------------------------------------- |
-| UI 配置 | `~/.config/kiss_worker_beta/ui`      | Kiss Worker UI 配置，统一使用 JSONC         |
+| UI 配置 | `~/.config/kiss_worker_beta/ui`      | Kiss Worker UI 配置和 `settings.jsonc`，统一使用 JSONC |
 | UI 数据 | `~/.local/share/kiss_worker_beta/ui` | 会话索引等 Kiss Worker 数据，统一使用 JSONC |
 | Pi 配置 | `~/.config/kiss_worker_beta/pi`      | Pi 的 `models.json`、认证，以及 Kiss Worker 的模型接入状态 |
 | Pi 数据 | `~/.local/share/kiss_worker_beta/pi` | Pi 原生 Session、缓存和运行数据             |
@@ -30,11 +31,12 @@ Qt 启动时负责创建四个目录，并将 Pi 目录传给 Node.js sidecar：
 - Pi SDK 的 `SessionManager` 指向 `~/.local/share/kiss_worker_beta/pi`。
 - Kiss Worker 会话索引写入 `~/.local/share/kiss_worker_beta/ui/tasks.jsonc`。
 - Pi 的工作目录仍然是用户选择的项目目录，不属于上述存储根目录。
-- `kiss-model-access.json` 与 `models.json` 都位于应用专用 Pi 配置目录；前者保存供应商/模型启停、别称、默认思考强度和本地覆盖，后者保存 Pi SDK 实际使用的模型定义。API Key 仍只写入 Pi 的 `auth.json`。
+- `kiss-model-access.json` 与 `models.json` 都位于应用专用 Pi 配置目录；前者保存已添加供应商/模型的启停、别称、默认思考强度和本地覆盖，后者保存 Pi SDK 实际使用的模型定义。未添加的 Pi 内置供应商只作为运行时预设返回，不写入这两个文件。API Key 仍只写入 Pi 的 `auth.json`。
 
 ## 文件格式与写入规则
 
 - UI 配置和 UI 数据文件必须使用 `.jsonc` 扩展名；解析支持 `//`、`/* ... */` 注释和尾逗号，写入使用原子替换。
+- `settings.jsonc` 包含 `version: 1` 和 `settings` 对象；只允许已知的字符串/布尔设置值，未知字段、嵌套对象和损坏文件不会被写回覆盖。
 - Pi 配置和 Pi 数据继续遵循 Pi 原生格式，不能为了统一扩展名而把 Pi 文件改写为 JSONC。
 - 会话索引包含 `version` 和 `sessions` 字段；读取时兼容历史的 `tasks` 字段。当前 schema 版本为 `1`，每条记录必须包含非空的 `id`、`title`、`prompt`、绝对路径 `folderPath` 和值为 `recent` 的 `status`，且 `id` 不重复。
 - 四个存储目录和 UI 文件使用仅 owner 可读写/进入的权限；API Key 不进入 Web 存储、普通日志或 Session 文本。

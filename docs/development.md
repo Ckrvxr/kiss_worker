@@ -43,7 +43,7 @@ task refresh
 
 ## Pi 配置
 
-开发期可以通过环境变量选择 provider、model 和思考强度；API Key/OAuth 请在设置页完成：
+开发期可以通过环境变量选择 provider、model 和思考强度；API Key/OAuth 请在设置页完成。模型接入首次为空，打开“添加供应商”后从 Pi 预设中一次选择一个并确认添加；自定义供应商仍通过同一对话框进入：
 
 | 环境变量                        | 默认值                     | 作用                             |
 | ------------------------------- | -------------------------- | -------------------------------- |
@@ -55,11 +55,11 @@ task refresh
 
 思考强度支持 `off`、`minimal`、`low`、`medium`、`high`、`xhigh` 和 `max`。模型、认证和会话均由系统 Node.js 启动的 Pi SDK sidecar 处理。
 
-设置页通过 Pi SDK 动态显示当前版本的全部 OAuth/API provider。API Key 由 Pi 写入应用私有 `auth.json`，OAuth 复用 Pi provider 的原生流程；Web UI 不持久化密钥。模型选择器位于文件夹选择右侧，reasoning 模型会显示思考强度按钮。
+设置页通过 Pi SDK 动态显示已添加的 OAuth/API provider；未添加的内置 provider 只作为可选预设返回。API Key 由 Pi 写入应用私有 `auth.json`，OAuth 复用 Pi provider 的原生流程；Web UI 不持久化密钥。模型选择器位于文件夹选择右侧，reasoning 模型会显示思考强度按钮。
 
-Web 界面支持简体中文和 English。默认跟随系统语言，也可以在设置 · 常规 · 语言中显式选择；选择会立即生效并保存在 Web 的 `localStorage`，不需要重启。动态供应商名、模型 ID、别称和用户输入保持原文。未来 macOS 菜单和托盘应复用 `web/src/i18n/locales/` 中的 key，不要另建一套文案。
+Web 界面支持简体中文和 English。默认跟随系统语言，也可以在设置 · 常规 · 语言中显式选择；选择会立即生效，并由 Qt 宿主保存到应用专用 UI 配置，重启后恢复。Web 的 `localStorage` 仍作为无原生桥接时的回退存储。动态供应商名、模型 ID、别称和用户输入保持原文。未来 macOS 菜单和托盘应复用 `web/src/i18n/locales/` 中的 key，不要另建一套文案。
 
-“模型接入”页面打开时会自动刷新目录，切换供应商时只刷新当前供应商。内置供应商的目录刷新由 Pi SDK 负责；自定义供应商使用基础地址对应的 `/models`（也可单独填写模型列表地址），并通过 Pi SDK 的 provider 处理实际模型请求。自定义 API 格式使用 Anthropic Messages (`/v1/messages`)、Chat Completions (`/chat/completions`) 或 Responses (`/responses`)；模型也可以手动添加或编辑。关闭的供应商/模型只隐藏，不删除；远端消失的模型会保留并标记为不可用。
+“模型接入”页面打开时只读取已添加供应商的目录，切换供应商时只刷新当前供应商；添加预设后才会首次加载该供应商。内置供应商的目录刷新由 Pi SDK 负责；自定义供应商使用基础地址对应的 `/models`（也可单独填写模型列表地址），并通过 Pi SDK 的 provider 处理实际模型请求。自定义 API 格式使用 Anthropic Messages (`/v1/messages`)、Chat Completions (`/chat/completions`) 或 Responses (`/responses`)；模型也可以手动添加或编辑。关闭的供应商/模型只隐藏，不删除；显式删除已添加供应商会移除其本地接入状态；远端消失的模型会保留并标记为不可用。
 
 例如，使用 OpenRouter：
 

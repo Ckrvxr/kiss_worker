@@ -1,4 +1,11 @@
-import { For, Show, createMemo, createSignal, onMount } from "solid-js";
+import {
+  For,
+  Show,
+  createMemo,
+  createSignal,
+  onCleanup,
+  onMount,
+} from "solid-js";
 import type {
   AgentBridge,
   AgentModel,
@@ -6,6 +13,7 @@ import type {
   AgentProvider,
 } from "../../../bridge/agent-contract";
 import { ModelConfigDialog } from "./ModelConfigDialog";
+import { ProviderPresetDialog } from "./ProviderPresetDialog";
 import { ProviderConfigDialog } from "./ProviderConfigDialog";
 import { useI18n, type Translate } from "../../../i18n/i18n";
 
@@ -16,18 +24,10 @@ export type ModelAccessPanelProps = {
 
 const emptyCatalog: AgentModelCatalog = {
   providers: [],
+  providerPresets: [],
   models: [],
   availableModels: [],
 };
-
-function providerStatus(provider: AgentProvider, t: Translate): string {
-  if (provider.status === "ready") return t("modelAccess.status.ready");
-  if (provider.status === "error") return t("modelAccess.status.error");
-  if (provider.status === "disabled") return t("modelAccess.status.disabled");
-  return provider.credentialType
-    ? t("modelAccess.status.credentialCheck")
-    : t("modelAccess.status.unconfigured");
-}
 
 function apiFormatLabel(value: string | undefined, t: Translate): string {
   if (value === "anthropic-messages")
@@ -57,10 +57,15 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
   const [apiKey, setApiKey] = createSignal("");
   const [busy, setBusy] = createSignal(false);
   const [feedback, setFeedback] = createSignal<string>();
+  const [catalogLoaded, setCatalogLoaded] = createSignal(false);
+  const [providerPresetDialogOpen, setProviderPresetDialogOpen] =
+    createSignal(false);
   const [providerDialogOpen, setProviderDialogOpen] = createSignal(false);
   const [modelDialogOpen, setModelDialogOpen] = createSignal(false);
   const [editingProvider, setEditingProvider] = createSignal<AgentProvider>();
   const [editingModel, setEditingModel] = createSignal<AgentModel>();
+  let apiKeySaveTimer: number | undefined;
+  let apiKeySaveVersion = 0;
 
   const selectedProvider = createMemo(() =>
     catalog().providers.find(
@@ -105,6 +110,7 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
   const reload = async (providerId?: string, message?: string) => {
     if (!props.agentBridge?.getModelCatalog) {
       setFeedback(t("modelAccess.noHost"));
+      setCatalogLoaded(true);
       return;
     }
     setBusy(true);
@@ -120,11 +126,46 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
       );
     } finally {
       setBusy(false);
+      setCatalogLoaded(true);
+    }
+  };
+
+  const addBuiltinProvider = async (providerId: string) => {
+    if (!props.agentBridge?.addBuiltinProvider) {
+      setFeedback(t("modelAccess.noHost"));
+      return;
+    }
+    const preset = catalog().providerPresets.find(
+      (candidate) => candidate.id === providerId,
+    );
+    setBusy(true);
+    setFeedback(undefined);
+    try {
+      applyCatalog(await props.agentBridge.addBuiltinProvider(providerId));
+      setSelectedProviderId(providerId);
+      setProviderPresetDialogOpen(false);
+      setFeedback(
+        t("modelAccess.providerAdded", { name: preset?.name ?? providerId }),
+      );
+    } catch (error: unknown) {
+      setFeedback(
+        error instanceof Error
+          ? error.message
+          : t("modelAccess.providerAddFailed"),
+      );
+    } finally {
+      setBusy(false);
     }
   };
 
   const selectProvider = (provider: AgentProvider) => {
     if (provider.id === selectedProviderId()) return;
+    if (apiKeySaveTimer !== undefined) {
+      window.clearTimeout(apiKeySaveTimer);
+      apiKeySaveTimer = undefined;
+    }
+    apiKeySaveVersion += 1;
+    setApiKey("");
     setSelectedProviderId(provider.id);
     setModelQuery("");
     void reload(
@@ -133,29 +174,54 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
     );
   };
 
-  const saveApiKey = async () => {
+  const saveApiKey = async (value: string) => {
     const provider = selectedProvider();
-    if (!provider || !apiKey() || !props.agentBridge?.setProviderApiKey) return;
+    if (!provider || !value || !props.agentBridge?.setProviderApiKey) return;
+    const providerId = provider.id;
+    const saveVersion = apiKeySaveVersion;
     setBusy(true);
     try {
       applyCatalog(
         await props.agentBridge.setProviderApiKey({
-          providerId: provider.id,
-          apiKey: apiKey(),
+          providerId,
+          apiKey: value,
         }),
       );
-      setApiKey("");
-      setFeedback(t("modelAccess.apiKeySaved", { name: provider.name }));
+      if (
+        saveVersion === apiKeySaveVersion &&
+        selectedProviderId() === providerId &&
+        apiKey() === value
+      ) {
+        setApiKey("");
+        setFeedback(t("modelAccess.apiKeySaved", { name: provider.name }));
+      }
     } catch (error: unknown) {
-      setFeedback(
-        error instanceof Error
-          ? error.message
-          : t("modelAccess.apiKeySaveFailed"),
-      );
+      if (saveVersion === apiKeySaveVersion) {
+        setFeedback(
+          error instanceof Error
+            ? error.message
+            : t("modelAccess.apiKeySaveFailed"),
+        );
+      }
     } finally {
       setBusy(false);
     }
   };
+
+  const scheduleApiKeySave = (value: string) => {
+    setApiKey(value);
+    if (apiKeySaveTimer !== undefined) window.clearTimeout(apiKeySaveTimer);
+    apiKeySaveTimer = undefined;
+    if (!value) return;
+    apiKeySaveTimer = window.setTimeout(() => {
+      apiKeySaveTimer = undefined;
+      void saveApiKey(value);
+    }, 400);
+  };
+
+  onCleanup(() => {
+    if (apiKeySaveTimer !== undefined) window.clearTimeout(apiKeySaveTimer);
+  });
 
   const login = async () => {
     const provider = selectedProvider();
@@ -263,12 +329,7 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
 
   const deleteProvider = async () => {
     const provider = selectedProvider();
-    if (
-      !provider ||
-      provider.isBuiltin ||
-      !props.agentBridge?.deleteCustomProvider
-    )
-      return;
+    if (!provider || !props.agentBridge?.deleteCustomProvider) return;
     if (
       !window.confirm(
         t("modelAccess.confirmDeleteProvider", { name: provider.name }),
@@ -328,390 +389,430 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
       </div>
 
       <div class="model-access__toolbar">
-        <label class="model-access__search">
-          <span class="sr-only">{t("modelAccess.searchProviders")}</span>
-          <input
-            aria-label={t("modelAccess.searchProviders")}
-            placeholder={t("modelAccess.searchProviders")}
-            type="search"
-            value={providerQuery()}
-            onInput={(event) => setProviderQuery(event.currentTarget.value)}
-          />
-        </label>
+        <Show when={catalog().providers.length > 0}>
+          <label class="model-access__search">
+            <span class="sr-only">{t("modelAccess.searchProviders")}</span>
+            <input
+              aria-label={t("modelAccess.searchProviders")}
+              placeholder={t("modelAccess.searchProviders")}
+              type="search"
+              value={providerQuery()}
+              onInput={(event) => setProviderQuery(event.currentTarget.value)}
+            />
+          </label>
+        </Show>
         <button
+          aria-label={t("modelAccess.addProvider")}
           class="settings-action settings-action--muted"
           type="button"
-          onClick={() => {
-            setEditingProvider(undefined);
-            setProviderDialogOpen(true);
-          }}
+          onClick={() => setProviderPresetDialogOpen(true)}
         >
           ＋ {t("modelAccess.addProvider")}
         </button>
       </div>
 
-      <div class="model-access__layout">
-        <aside
-          class="model-access__providers"
-          aria-label={t("modelAccess.providerList")}
-        >
-          <Show
-            when={filteredProviders().some((provider) => provider.isBuiltin)}
-          >
-            <p class="model-access__group-label">
-              {t("modelAccess.builtInProviders")}
-            </p>
-            <For
-              each={filteredProviders().filter(
-                (provider) => provider.isBuiltin,
-              )}
-            >
-              {(provider) => (
-                <div
-                  class={`model-access__provider ${selectedProviderId() === provider.id ? "is-selected" : ""}`}
-                >
-                  <button
-                    aria-current={
-                      selectedProviderId() === provider.id ? "true" : undefined
-                    }
-                    type="button"
-                    onClick={() => selectProvider(provider)}
-                  >
-                    <span>
-                      <strong>{provider.alias || provider.name}</strong>
-                    </span>
-                    <em
-                      class={`model-access__status model-access__status--${provider.status}`}
-                    >
-                      {providerStatus(provider, t)}
-                    </em>
-                  </button>
-                  <label class="settings-toggle settings-toggle--compact">
-                    <span class="sr-only">
-                      {t("modelAccess.enableProvider", { name: provider.name })}
-                    </span>
-                    <input
-                      checked={provider.enabled}
-                      disabled={busy()}
-                      type="checkbox"
-                      onChange={() => void toggleProvider(provider)}
-                    />
-                    <span aria-hidden="true" class="settings-toggle__track" />
-                  </label>
-                </div>
-              )}
-            </For>
-          </Show>
-          <Show
-            when={filteredProviders().some((provider) => !provider.isBuiltin)}
-          >
-            <p class="model-access__group-label">
-              {t("modelAccess.customProviders")}
-            </p>
-            <For
-              each={filteredProviders().filter(
-                (provider) => !provider.isBuiltin,
-              )}
-            >
-              {(provider) => (
-                <div
-                  class={`model-access__provider ${selectedProviderId() === provider.id ? "is-selected" : ""}`}
-                >
-                  <button
-                    aria-current={
-                      selectedProviderId() === provider.id ? "true" : undefined
-                    }
-                    type="button"
-                    onClick={() => selectProvider(provider)}
-                  >
-                    <span>
-                      <strong>{provider.alias || provider.name}</strong>
-                    </span>
-                    <em
-                      class={`model-access__status model-access__status--${provider.status}`}
-                    >
-                      {providerStatus(provider, t)}
-                    </em>
-                  </button>
-                  <label class="settings-toggle settings-toggle--compact">
-                    <span class="sr-only">
-                      {t("modelAccess.enableProvider", { name: provider.name })}
-                    </span>
-                    <input
-                      checked={provider.enabled}
-                      disabled={busy()}
-                      type="checkbox"
-                      onChange={() => void toggleProvider(provider)}
-                    />
-                    <span aria-hidden="true" class="settings-toggle__track" />
-                  </label>
-                </div>
-              )}
-            </For>
-          </Show>
-          <Show when={filteredProviders().length === 0}>
-            <p class="model-access__empty">
-              {t("modelAccess.noMatchingProviders")}
-            </p>
-          </Show>
-        </aside>
-
+      <Show
+        when={catalogLoaded()}
+        fallback={
+          <p class="model-access__empty" role="status">
+            {t("modelAccess.loadingProviders")}
+          </p>
+        }
+      >
         <Show
-          when={selectedProvider()}
+          when={catalog().providers.length > 0}
           fallback={
-            <p class="model-access__empty">
-              {t("modelAccess.loadingProviders")}
-            </p>
+            <div class="model-access__empty-state" role="status">
+              <h3>{t("modelAccess.emptyTitle")}</h3>
+              <p>{t("modelAccess.emptyDescription")}</p>
+              <button
+                class="settings-action"
+                type="button"
+                onClick={() => setProviderPresetDialogOpen(true)}
+              >
+                ＋ {t("modelAccess.chooseProviderPreset")}
+              </button>
+            </div>
           }
         >
-          {(provider) => (
-            <div class="model-access__detail">
-              <div class="model-access__detail-heading">
-                <div>
-                  <h3>{provider().alias || provider().name}</h3>
-                  <p>
-                    {t("modelAccess.providerModelCount", {
-                      enabled: provider().enabledModelCount,
-                      total: provider().modelCount,
-                    })}
-                  </p>
-                </div>
-                <div class="model-access__detail-actions">
-                  <span
-                    class={`model-access__status model-access__status--${provider().status}`}
-                  >
-                    {providerStatus(provider(), t)}
-                  </span>
-                  <Show when={!provider().isBuiltin}>
-                    <button
-                      aria-label={t("modelAccess.editProvider")}
-                      class="settings-icon-button"
-                      type="button"
-                      onClick={() => {
-                        setEditingProvider(provider());
-                        setProviderDialogOpen(true);
-                      }}
-                    >
-                      {t("common.edit")}
-                    </button>
-                    <button
-                      aria-label={t("modelAccess.deleteProvider")}
-                      class="settings-icon-button settings-icon-button--danger"
-                      disabled={busy()}
-                      type="button"
-                      onClick={() => void deleteProvider()}
-                    >
-                      {t("common.delete")}
-                    </button>
-                  </Show>
-                  <button
-                    class="settings-action settings-action--muted"
-                    disabled={busy() || !provider().credentialType}
-                    type="button"
-                    onClick={() => void logout()}
-                  >
-                    {t("modelAccess.logout")}
-                  </button>
-                  <button
-                    class="settings-action settings-action--muted"
-                    disabled={busy()}
-                    type="button"
-                    onClick={() =>
-                      void reload(
-                        provider().id,
-                        t("modelAccess.providerRefreshed", {
-                          name: provider().name,
-                        }),
-                      )
-                    }
-                  >
-                    {t("modelAccess.refreshProvider")}
-                  </button>
-                </div>
-              </div>
-
-              <Show when={provider().config}>
-                {(config) => (
-                  <div class="model-access__provider-summary">
-                    <span>{apiFormatLabel(config().apiFormat, t)}</span>
-                    <span>{config().baseUrl}</span>
-                    <span>
-                      {t("modelAccess.modelsUrl", { url: config().modelsUrl })}
-                    </span>
-                    <button
-                      class="settings-action settings-action--link"
-                      type="button"
-                      onClick={() => {
-                        setEditingProvider(provider());
-                        setProviderDialogOpen(true);
-                      }}
-                    >
-                      {t("common.edit")}
-                    </button>
-                  </div>
+          <div class="model-access__layout">
+            <aside
+              class="model-access__providers"
+              aria-label={t("modelAccess.providerList")}
+            >
+              <Show
+                when={filteredProviders().some(
+                  (provider) => provider.isBuiltin,
                 )}
-              </Show>
-
-              <Show when={provider().auth.apiKey}>
-                <div class="model-access__auth-row">
-                  <div class="model-access__auth-control">
-                    <input
-                      aria-label={`${provider().name} ${t("modelAccess.apiKey")}`}
-                      autocomplete="off"
-                      placeholder={t("modelAccess.apiKeyPlaceholder")}
-                      type="password"
-                      value={apiKey()}
-                      onInput={(event) => setApiKey(event.currentTarget.value)}
-                    />
-                    <button
-                      class="settings-action"
-                      disabled={busy() || !apiKey()}
-                      type="button"
-                      onClick={() => void saveApiKey()}
+              >
+                <p class="model-access__group-label">
+                  {t("modelAccess.builtInProviders")}
+                </p>
+                <For
+                  each={filteredProviders().filter(
+                    (provider) => provider.isBuiltin,
+                  )}
+                >
+                  {(provider) => (
+                    <div
+                      class={`model-access__provider ${selectedProviderId() === provider.id ? "is-selected" : ""}`}
                     >
-                      {t("modelAccess.saveApiKey")}
-                    </button>
-                  </div>
-                </div>
-              </Show>
-
-              <Show when={provider().auth.oauth}>
-                <div class="model-access__actions">
-                  <button
-                    class="settings-action"
-                    disabled={busy()}
-                    type="button"
-                    onClick={() => void login()}
-                  >
-                    {t("modelAccess.loginOAuth")}
-                  </button>
-                </div>
-              </Show>
-
-              <div class="model-access__models">
-                <div class="model-access__models-heading">
-                  <h4>{t("modelAccess.modelList")}</h4>
-                  <div class="model-access__model-tools">
-                    <label class="model-access__search model-access__search--model">
-                      <span class="sr-only">
-                        {t("modelAccess.searchModels")}
-                      </span>
-                      <input
-                        aria-label={t("modelAccess.searchModels")}
-                        placeholder={t("modelAccess.searchModels")}
-                        type="search"
-                        value={modelQuery()}
-                        onInput={(event) =>
-                          setModelQuery(event.currentTarget.value)
+                      <button
+                        aria-current={
+                          selectedProviderId() === provider.id
+                            ? "true"
+                            : undefined
                         }
-                      />
-                    </label>
-                  </div>
-                </div>
-                <div class="model-access__model-list">
-                  <For each={selectedModels()}>
-                    {(model) => (
-                      <div
-                        class={`model-access__model-row ${model.enabled ? "" : "is-disabled"}`}
+                        type="button"
+                        onClick={() => selectProvider(provider)}
                       >
-                        <label class="settings-toggle settings-toggle--model">
-                          <span class="sr-only">
-                            {t("modelAccess.enableModel", {
-                              label: model.alias || model.name,
-                            })}
-                          </span>
-                          <input
-                            checked={model.enabled}
-                            disabled={busy()}
-                            type="checkbox"
-                            onChange={() => void toggleModel(model)}
-                          />
-                          <span
-                            aria-hidden="true"
-                            class="settings-toggle__track"
-                          />
-                        </label>
-                        <div class="model-access__model-copy">
-                          <strong>{model.alias || model.name}</strong>
-                          <small>
-                            {model.alias ? `${model.name} · ` : ""}
-                            {model.id}
-                          </small>
-                          <div class="model-access__badges">
-                            <span>
-                              {model.contextWindow.toLocaleString()}{" "}
-                              {t("modelAccess.context")}
-                            </span>
-                            <span>
-                              {model.maxTokens.toLocaleString()}{" "}
-                              {t("modelAccess.output")}
-                            </span>
-                            <span>
-                              {model.input
-                                .map((input) => t(`common.${input}`))
-                                .join(" / ")}
-                            </span>
-                            <Show when={model.reasoning}>
-                              <span>
-                                {t("modelAccess.reasoning")} ·{" "}
-                                {model.thinkingLevels
-                                  .filter((level) => level !== "off")
-                                  .map((level) => t(`model.thinking.${level}`))
-                                  .join(" / ")}
-                              </span>
-                            </Show>
-                            <Show when={model.availability !== "available"}>
-                              <span class="is-warning">
-                                {modelAvailability(model, t)}
-                              </span>
-                            </Show>
-                          </div>
-                        </div>
-                        <button
-                          aria-label={t("modelAccess.editModel", {
-                            label: model.alias || model.name,
+                        <span>
+                          <strong>{provider.alias || provider.name}</strong>
+                        </span>
+                      </button>
+                      <label class="settings-toggle settings-toggle--compact">
+                        <span class="sr-only">
+                          {t("modelAccess.enableProvider", {
+                            name: provider.name,
                           })}
+                        </span>
+                        <input
+                          checked={provider.enabled}
+                          disabled={busy()}
+                          type="checkbox"
+                          onChange={() => void toggleProvider(provider)}
+                        />
+                        <span
+                          aria-hidden="true"
+                          class="settings-toggle__track"
+                        />
+                      </label>
+                    </div>
+                  )}
+                </For>
+              </Show>
+              <Show
+                when={filteredProviders().some(
+                  (provider) => !provider.isBuiltin,
+                )}
+              >
+                <p class="model-access__group-label">
+                  {t("modelAccess.customProviders")}
+                </p>
+                <For
+                  each={filteredProviders().filter(
+                    (provider) => !provider.isBuiltin,
+                  )}
+                >
+                  {(provider) => (
+                    <div
+                      class={`model-access__provider ${selectedProviderId() === provider.id ? "is-selected" : ""}`}
+                    >
+                      <button
+                        aria-current={
+                          selectedProviderId() === provider.id
+                            ? "true"
+                            : undefined
+                        }
+                        type="button"
+                        onClick={() => selectProvider(provider)}
+                      >
+                        <span>
+                          <strong>{provider.alias || provider.name}</strong>
+                        </span>
+                      </button>
+                      <label class="settings-toggle settings-toggle--compact">
+                        <span class="sr-only">
+                          {t("modelAccess.enableProvider", {
+                            name: provider.name,
+                          })}
+                        </span>
+                        <input
+                          checked={provider.enabled}
+                          disabled={busy()}
+                          type="checkbox"
+                          onChange={() => void toggleProvider(provider)}
+                        />
+                        <span
+                          aria-hidden="true"
+                          class="settings-toggle__track"
+                        />
+                      </label>
+                    </div>
+                  )}
+                </For>
+              </Show>
+              <Show when={filteredProviders().length === 0}>
+                <p class="model-access__empty">
+                  {t("modelAccess.noMatchingProviders")}
+                </p>
+              </Show>
+            </aside>
+
+            <Show
+              when={selectedProvider()}
+              fallback={
+                <p class="model-access__empty">
+                  {t("modelAccess.loadingProviders")}
+                </p>
+              }
+            >
+              {(provider) => (
+                <div class="model-access__detail">
+                  <div class="model-access__detail-heading">
+                    <div class="model-access__detail-title">
+                      <h3>{provider().alias || provider().name}</h3>
+                      <p>
+                        {t("modelAccess.providerModelCount", {
+                          enabled: provider().enabledModelCount,
+                          total: provider().modelCount,
+                        })}
+                      </p>
+                    </div>
+                    <div class="model-access__detail-top-actions">
+                      <button
+                        class="settings-action settings-action--muted"
+                        disabled={busy()}
+                        type="button"
+                        onClick={() =>
+                          void reload(
+                            provider().id,
+                            t("modelAccess.providerRefreshed", {
+                              name: provider().name,
+                            }),
+                          )
+                        }
+                      >
+                        {t("modelAccess.refreshProvider")}
+                      </button>
+                      <Show when={props.agentBridge?.deleteCustomProvider}>
+                        <button
+                          aria-label={t("modelAccess.deleteProvider")}
+                          class="settings-action settings-action--muted model-access__delete-provider-action"
+                          disabled={busy()}
+                          type="button"
+                          onClick={() => void deleteProvider()}
+                        >
+                          {t("common.delete")}
+                        </button>
+                      </Show>
+                    </div>
+                    <div class="model-access__detail-actions">
+                      <div class="model-access__detail-action-buttons">
+                        <button
                           class="settings-icon-button"
+                          disabled={
+                            busy() ||
+                            !provider().credentialType ||
+                            !props.agentBridge?.logoutProvider
+                          }
+                          type="button"
+                          onClick={() => void logout()}
+                        >
+                          {t("modelAccess.logout")}
+                        </button>
+                        <Show when={!provider().isBuiltin}>
+                          <button
+                            aria-label={t("modelAccess.editProvider")}
+                            class="settings-icon-button"
+                            type="button"
+                            onClick={() => {
+                              setEditingProvider(provider());
+                              setProviderDialogOpen(true);
+                            }}
+                          >
+                            {t("common.edit")}
+                          </button>
+                        </Show>
+                      </div>
+                    </div>
+                  </div>
+
+                  <Show when={provider().config}>
+                    {(config) => (
+                      <div class="model-access__provider-summary">
+                        <span>{apiFormatLabel(config().apiFormat, t)}</span>
+                        <span>{config().baseUrl}</span>
+                        <span>
+                          {t("modelAccess.modelsUrl", {
+                            url: config().modelsUrl,
+                          })}
+                        </span>
+                        <button
+                          class="settings-action settings-action--link"
                           type="button"
                           onClick={() => {
-                            setEditingModel(model);
-                            setModelDialogOpen(true);
+                            setEditingProvider(provider());
+                            setProviderDialogOpen(true);
                           }}
                         >
                           {t("common.edit")}
                         </button>
                       </div>
                     )}
-                  </For>
-                  <Show when={selectedModels().length === 0}>
-                    <p class="model-access__empty">
-                      {t("modelAccess.noModels")}
+                  </Show>
+
+                  <Show when={provider().auth.apiKey}>
+                    <form
+                      class="model-access__auth-row"
+                      onSubmit={(event) => event.preventDefault()}
+                    >
+                      <div class="model-access__auth-control">
+                        <input
+                          aria-label={`${provider().name} ${t("modelAccess.apiKey")}`}
+                          autocomplete="off"
+                          placeholder={t("modelAccess.apiKeyPlaceholder")}
+                          type="password"
+                          value={apiKey()}
+                          onInput={(event) =>
+                            scheduleApiKeySave(event.currentTarget.value)
+                          }
+                        />
+                      </div>
+                    </form>
+                  </Show>
+
+                  <Show when={provider().auth.oauth}>
+                    <div class="model-access__actions">
+                      <button
+                        class="settings-action"
+                        disabled={busy()}
+                        type="button"
+                        onClick={() => void login()}
+                      >
+                        {t("modelAccess.loginOAuth")}
+                      </button>
+                    </div>
+                  </Show>
+
+                  <div class="model-access__models">
+                    <div class="model-access__models-heading">
+                      <h4>{t("modelAccess.modelList")}</h4>
+                      <div class="model-access__model-tools">
+                        <label class="model-access__search model-access__search--model">
+                          <span class="sr-only">
+                            {t("modelAccess.searchModels")}
+                          </span>
+                          <input
+                            aria-label={t("modelAccess.searchModels")}
+                            placeholder={t("modelAccess.searchModels")}
+                            type="search"
+                            value={modelQuery()}
+                            onInput={(event) =>
+                              setModelQuery(event.currentTarget.value)
+                            }
+                          />
+                        </label>
+                      </div>
+                    </div>
+                    <div class="model-access__model-list">
+                      <For each={selectedModels()}>
+                        {(model) => (
+                          <div
+                            class={`model-access__model-row ${model.enabled ? "" : "is-disabled"}`}
+                          >
+                            <label class="settings-toggle settings-toggle--model">
+                              <span class="sr-only">
+                                {t("modelAccess.enableModel", {
+                                  label: model.alias || model.name,
+                                })}
+                              </span>
+                              <input
+                                checked={model.enabled}
+                                disabled={busy()}
+                                type="checkbox"
+                                onChange={() => void toggleModel(model)}
+                              />
+                              <span
+                                aria-hidden="true"
+                                class="settings-toggle__track"
+                              />
+                            </label>
+                            <div class="model-access__model-copy">
+                              <strong>{model.alias || model.name}</strong>
+                              <small>
+                                {model.alias ? `${model.name} · ` : ""}
+                                {model.id}
+                              </small>
+                              <div class="model-access__badges">
+                                <span>
+                                  {model.contextWindow.toLocaleString()}{" "}
+                                  {t("modelAccess.context")}
+                                </span>
+                                <span>
+                                  {model.maxTokens.toLocaleString()}{" "}
+                                  {t("modelAccess.output")}
+                                </span>
+                                <span>
+                                  {model.input
+                                    .map((input) => t(`common.${input}`))
+                                    .join(" / ")}
+                                </span>
+                                <Show when={model.reasoning}>
+                                  <span>
+                                    {t("modelAccess.reasoning")} ·{" "}
+                                    {model.thinkingLevels
+                                      .filter((level) => level !== "off")
+                                      .map((level) =>
+                                        t(`model.thinking.${level}`),
+                                      )
+                                      .join(" / ")}
+                                  </span>
+                                </Show>
+                                <Show when={model.availability !== "available"}>
+                                  <span class="is-warning">
+                                    {modelAvailability(model, t)}
+                                  </span>
+                                </Show>
+                              </div>
+                            </div>
+                            <button
+                              aria-label={t("modelAccess.editModel", {
+                                label: model.alias || model.name,
+                              })}
+                              class="settings-icon-button"
+                              type="button"
+                              onClick={() => {
+                                setEditingModel(model);
+                                setModelDialogOpen(true);
+                              }}
+                            >
+                              {t("common.edit")}
+                            </button>
+                          </div>
+                        )}
+                      </For>
+                      <Show when={selectedModels().length === 0}>
+                        <p class="model-access__empty">
+                          {t("modelAccess.noModels")}
+                        </p>
+                      </Show>
+                    </div>
+                    <button
+                      class="settings-action settings-action--muted model-access__add-model"
+                      type="button"
+                      onClick={() => {
+                        setEditingModel(undefined);
+                        setModelDialogOpen(true);
+                      }}
+                    >
+                      ＋ {t("modelAccess.addModel")}
+                    </button>
+                  </div>
+
+                  <Show when={provider().refreshError}>
+                    <p class="settings-form-error" role="alert">
+                      {t("modelAccess.refreshFailed", {
+                        error: provider().refreshError ?? "",
+                      })}
                     </p>
                   </Show>
                 </div>
-                <button
-                  class="settings-action settings-action--muted model-access__add-model"
-                  type="button"
-                  onClick={() => {
-                    setEditingModel(undefined);
-                    setModelDialogOpen(true);
-                  }}
-                >
-                  ＋ {t("modelAccess.addModel")}
-                </button>
-              </div>
-
-              <Show when={provider().refreshError}>
-                <p class="settings-form-error" role="alert">
-                  {t("modelAccess.refreshFailed", {
-                    error: provider().refreshError ?? "",
-                  })}
-                </p>
-              </Show>
-            </div>
-          )}
+              )}
+            </Show>
+          </div>
         </Show>
-      </div>
+      </Show>
 
       <Show when={feedback()}>
         {(message) => (
@@ -719,6 +820,19 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
             {message()}
           </p>
         )}
+      </Show>
+      <Show when={providerPresetDialogOpen()}>
+        <ProviderPresetDialog
+          busy={busy()}
+          onClose={() => setProviderPresetDialogOpen(false)}
+          onConfirm={(providerId) => void addBuiltinProvider(providerId)}
+          onCustom={() => {
+            setProviderPresetDialogOpen(false);
+            setEditingProvider(undefined);
+            setProviderDialogOpen(true);
+          }}
+          presets={catalog().providerPresets}
+        />
       </Show>
       <Show when={providerDialogOpen()}>
         <ProviderConfigDialog

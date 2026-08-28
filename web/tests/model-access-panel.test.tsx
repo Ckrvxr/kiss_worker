@@ -23,11 +23,87 @@ const catalog: AgentModelCatalog = {
       enabledModelCount: 1,
     },
   ],
+  providerPresets: [],
+  models: [],
+  availableModels: [],
+};
+
+const emptyCatalog: AgentModelCatalog = {
+  providers: [],
+  providerPresets: [
+    {
+      id: "anthropic",
+      name: "Anthropic",
+      auth: { apiKey: true, oauth: true },
+    },
+  ],
   models: [],
   availableModels: [],
 };
 
 describe("ModelAccessPanel", () => {
+  it("starts empty and adds one built-in preset only after confirmation", async () => {
+    const bridge = createExplicitTestBridge();
+    bridge.getModelCatalog = vi.fn(async () => emptyCatalog);
+    bridge.addBuiltinProvider = vi.fn(async (providerId) => {
+      expect(providerId).toBe("anthropic");
+      return catalog;
+    });
+
+    render(() => (
+      <SettingsView
+        agentBridge={bridge}
+        entryId="oauth-api"
+        onEntrySelect={vi.fn()}
+      />
+    ));
+
+    await waitFor(() =>
+      expect(screen.getByText("尚未添加供应商")).toBeTruthy(),
+    );
+    expect(screen.queryByRole("button", { name: "Anthropic" })).toBeNull();
+
+    await fireEvent.click(screen.getByRole("button", { name: "添加供应商" }));
+    const confirmButton = screen.getByRole("button", { name: "确认添加" });
+    expect((confirmButton as HTMLButtonElement).disabled).toBe(true);
+
+    await fireEvent.click(screen.getByRole("button", { name: "Anthropic" }));
+    expect((confirmButton as HTMLButtonElement).disabled).toBe(false);
+    await fireEvent.click(confirmButton);
+
+    expect(bridge.addBuiltinProvider).toHaveBeenCalledWith("anthropic");
+    await waitFor(() =>
+      expect(screen.getByText("1/1 个模型已启用")).toBeTruthy(),
+    );
+    expect(screen.getByLabelText("Anthropic API Key")).toBeTruthy();
+  });
+
+  it("returns to the empty state after removing an added built-in provider", async () => {
+    const bridge = createExplicitTestBridge();
+    bridge.getModelCatalog = vi.fn(async () => catalog);
+    bridge.deleteCustomProvider = vi.fn(async () => emptyCatalog);
+    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(true);
+
+    render(() => (
+      <SettingsView
+        agentBridge={bridge}
+        entryId="oauth-api"
+        onEntrySelect={vi.fn()}
+      />
+    ));
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /Anthropic/ })).toBeTruthy(),
+    );
+    await fireEvent.click(screen.getByRole("button", { name: "删除供应商" }));
+
+    expect(bridge.deleteCustomProvider).toHaveBeenCalledWith("anthropic");
+    await waitFor(() =>
+      expect(screen.getByText("尚未添加供应商")).toBeTruthy(),
+    );
+    confirmSpy.mockRestore();
+  });
+
   it("removes the circled provider metadata while keeping the credential control", async () => {
     const bridge = createExplicitTestBridge();
     bridge.getModelCatalog = vi.fn(async () => catalog);
@@ -47,19 +123,22 @@ describe("ModelAccessPanel", () => {
     expect(screen.queryByText("PI 模型接入")).toBeNull();
     expect(screen.queryByRole("button", { name: "刷新目录" })).toBeNull();
     expect(screen.queryByText(/^anthropic$/)).toBeNull();
+    expect(screen.queryByText("未配置")).toBeNull();
     expect(screen.queryByText("PI PROVIDER")).toBeNull();
     expect(
       screen.queryByText("Anthropic · anthropic · 1/1 个模型已启用"),
     ).toBeNull();
     expect(screen.queryByText(/由 Pi 写入私有 auth\.json/)).toBeNull();
+    expect(screen.queryByText(/停止输入后自动保存/)).toBeNull();
 
     expect(screen.getByText("1/1 个模型已启用")).toBeTruthy();
     expect(screen.getByLabelText("Anthropic API Key")).toBeTruthy();
   });
 
-  it("moves credential actions to the provider header and removes disabled-model controls", async () => {
+  it("places credential actions in the provider header and removes disabled-model controls", async () => {
     const bridge = createExplicitTestBridge();
     bridge.getModelCatalog = vi.fn(async () => catalog);
+    bridge.deleteCustomProvider = vi.fn(async () => catalog);
 
     render(() => (
       <SettingsView
@@ -77,21 +156,32 @@ describe("ModelAccessPanel", () => {
     const refreshButton = screen.getByRole("button", {
       name: "刷新此供应商",
     });
+    const deleteButton = screen.getByRole("button", {
+      name: "删除供应商",
+    });
 
     expect(logoutButton.closest(".model-access__detail-actions")).toBeTruthy();
-    expect(refreshButton.closest(".model-access__detail-actions")).toBeTruthy();
+    expect(
+      refreshButton.closest(".model-access__detail-top-actions"),
+    ).toBeTruthy();
+    expect(
+      deleteButton.closest(".model-access__detail-top-actions"),
+    ).toBeTruthy();
     expect(
       document.querySelector(".model-access__actions")?.textContent,
     ).not.toContain("移除凭据");
     expect(
       document.querySelector(".model-access__actions")?.textContent,
     ).not.toContain("刷新此供应商");
+    expect(
+      document.querySelector(".model-access__detail-actions"),
+    ).toBeTruthy();
     expect(screen.queryByText(/个已知模型/)).toBeNull();
     expect(screen.queryByRole("checkbox", { name: "显示已关闭" })).toBeNull();
     expect(screen.queryByText(/显示已关闭/)).toBeNull();
   });
 
-  it("loads Pi providers and sends an API key only to the native bridge", async () => {
+  it("auto-saves an API key through the native bridge without a save button", async () => {
     const bridge = createExplicitTestBridge();
     bridge.getModelCatalog = vi.fn(async () => catalog);
     bridge.setProviderApiKey = vi.fn(async (_input) => ({
@@ -117,13 +207,16 @@ describe("ModelAccessPanel", () => {
       expect(screen.getByRole("button", { name: /Anthropic/ })).toBeTruthy(),
     );
     const input = screen.getByLabelText("Anthropic API Key");
+    expect(screen.queryByRole("button", { name: "保存 API Key" })).toBeNull();
+    expect(screen.queryByText(/停止输入后自动保存/)).toBeNull();
     await fireEvent.input(input, { target: { value: "secret-api-key" } });
-    await fireEvent.click(screen.getByRole("button", { name: "保存 API Key" }));
 
-    expect(bridge.setProviderApiKey).toHaveBeenCalledWith({
-      providerId: "anthropic",
-      apiKey: "secret-api-key",
-    });
+    await waitFor(() =>
+      expect(bridge.setProviderApiKey).toHaveBeenCalledWith({
+        providerId: "anthropic",
+        apiKey: "secret-api-key",
+      }),
+    );
     await waitFor(() => expect((input as HTMLInputElement).value).toBe(""));
     expect(screen.queryByText("secret-api-key")).toBeNull();
   });
@@ -168,6 +261,7 @@ describe("ModelAccessPanel", () => {
           },
         },
       ],
+      providerPresets: [],
       models: [customModel],
       availableModels: [],
     };

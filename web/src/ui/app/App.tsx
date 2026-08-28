@@ -34,6 +34,7 @@ export function App(props: AppProps) {
   const [storageError, setStorageError] = createSignal<string>();
   const [modelCatalog, setModelCatalog] = createSignal<AgentModelCatalog>({
     providers: [],
+    providerPresets: [],
     models: [],
     availableModels: [],
   });

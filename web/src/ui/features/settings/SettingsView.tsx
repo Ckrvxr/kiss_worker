@@ -1,4 +1,4 @@
-import { For, Show, createSignal } from "solid-js";
+import { For, Show, createSignal, onMount } from "solid-js";
 import { Icon } from "../../components/Icon";
 import { useI18n, type LocalePreference } from "../../../i18n/i18n";
 import {
@@ -14,8 +14,11 @@ import {
   type SettingsSection,
 } from "./settings-data";
 import {
-  createMockSettingsValues,
-  type MockSettingsValue,
+  createSettingsValues,
+  readSettingsFromStorage,
+  writeSettingsToStorage,
+  type SettingsValue,
+  type SettingsValues,
 } from "./settings-state";
 import { SettingsSelect } from "./SettingsSelect";
 import { ModelAccessPanel } from "./ModelAccessPanel";
@@ -95,8 +98,8 @@ function SettingsGroupNavigation(props: {
 
 function SettingsControlRow(props: {
   control: SettingsControl;
-  value: MockSettingsValue;
-  onChange: (value: MockSettingsValue) => void;
+  value: SettingsValue;
+  onChange: (value: SettingsValue) => void;
   onAction: () => void;
 }) {
   const { t } = useI18n();
@@ -132,7 +135,7 @@ function SettingsControlRow(props: {
             <input
               aria-label={props.control.label}
               autocomplete="off"
-              placeholder={t("settings.demoPlaceholder")}
+              placeholder={t("settings.settingsPlaceholder")}
               type="text"
               value={String(props.value)}
               onInput={(event) => props.onChange(event.currentTarget.value)}
@@ -187,8 +190,8 @@ function SettingsPresetRow(props: {
 
 function SettingsDetailSection(props: {
   section: SettingsSection;
-  values: Record<string, MockSettingsValue>;
-  onChange: (control: SettingsControl, value: MockSettingsValue) => void;
+  values: SettingsValues;
+  onChange: (control: SettingsControl, value: SettingsValue) => void;
   onAction: (control: SettingsControl) => void;
 }) {
   return (
@@ -215,19 +218,54 @@ function SettingsDetailSection(props: {
 }
 
 export function SettingsView(props: SettingsViewProps) {
-  const { preference, setPreference, t } = useI18n();
+  const { setPreference, t } = useI18n();
   const localizedGroups = () => localizeSettingsGroups(settingsGroups, t);
   const entry = () =>
     findSettingsEntryIn(localizedGroups(), props.entryId) ??
     findSettingsEntryIn(localizedGroups(), defaultSettingsEntryId);
   const [query, setQuery] = createSignal("");
-  const [values, setValues] = createSignal<Record<string, MockSettingsValue>>(
-    createMockSettingsValues(settingsGroups),
+  const [values, setValues] = createSignal<SettingsValues>(
+    readSettingsFromStorage(settingsGroups),
   );
   const [feedback, setFeedback] = createSignal<string>();
   const filteredGroups = () => filterSettingsGroups(localizedGroups(), query());
 
-  const displayValue = (control: SettingsControl, value: MockSettingsValue) => {
+  const saveValues = (nextValues: SettingsValues) => {
+    const bridge = props.agentBridge;
+    if (bridge?.saveSettings) {
+      void bridge.saveSettings(nextValues).catch(() => {
+        setFeedback(t("settings.saveFailed"));
+      });
+      return;
+    }
+    try {
+      writeSettingsToStorage(nextValues);
+    } catch {
+      setFeedback(t("settings.saveFailed"));
+    }
+  };
+
+  onMount(() => {
+    const bridge = props.agentBridge;
+    if (!bridge?.loadSettings) return;
+    void bridge
+      .loadSettings()
+      .then((persisted) => {
+        setValues(createSettingsValues(settingsGroups, persisted));
+        if (
+          persisted.language === "system" ||
+          persisted.language === "zh-CN" ||
+          persisted.language === "en-US"
+        ) {
+          setPreference(persisted.language);
+        }
+      })
+      .catch(() => {
+        setFeedback(t("settings.loadFailed"));
+      });
+  });
+
+  const displayValue = (control: SettingsControl, value: SettingsValue) => {
     if (control.id === "language") {
       return t(
         `settings.option.language.${String(value)}`,
@@ -236,7 +274,7 @@ export function SettingsView(props: SettingsViewProps) {
       );
     }
     if (typeof value === "boolean") {
-      return value ? t("settings.mockEnabled") : t("settings.mockDisabled");
+      return value ? t("settings.enabled") : t("settings.disabled");
     }
     const optionIndex = control.options?.indexOf(String(value)) ?? -1;
     if (optionIndex >= 0) {
@@ -245,14 +283,13 @@ export function SettingsView(props: SettingsViewProps) {
     return String(value);
   };
 
-  const updateControl = (
-    control: SettingsControl,
-    value: MockSettingsValue,
-  ) => {
+  const updateControl = (control: SettingsControl, value: SettingsValue) => {
     if (control.id === "language") {
       setPreference(value as LocalePreference);
     }
-    setValues((current) => ({ ...current, [control.id]: value }));
+    const nextValues = { ...values(), [control.id]: value };
+    setValues(nextValues);
+    saveValues(nextValues);
     setFeedback(
       t("settings.feedbackChanged", {
         label: control.label,
@@ -266,11 +303,13 @@ export function SettingsView(props: SettingsViewProps) {
   };
 
   const updatePreset = (preset: SettingsPreset, enabled: boolean) => {
-    setValues((current) => ({ ...current, [preset.id]: enabled }));
+    const nextValues = { ...values(), [preset.id]: enabled };
+    setValues(nextValues);
+    saveValues(nextValues);
     setFeedback(
       t("settings.feedbackChanged", {
         label: preset.label,
-        value: enabled ? t("settings.mockEnabled") : t("settings.mockDisabled"),
+        value: enabled ? t("settings.enabled") : t("settings.disabled"),
       }),
     );
   };
@@ -364,7 +403,7 @@ export function SettingsView(props: SettingsViewProps) {
                     fallback={
                       <>
                         <p class="settings-detail__notice" role="note">
-                          {t("settings.demoNotice")}
+                          {t("settings.savedNotice")}
                         </p>
                         <div class="settings-control-list">
                           <For each={activeEntry().controls}>

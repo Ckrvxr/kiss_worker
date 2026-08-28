@@ -27,6 +27,28 @@ constexpr qsizetype kMaxSessionTitleCharacters = 256;
 constexpr qsizetype kMaxSessionPathCharacters = 4096;
 constexpr qint64 kMaxPiSessionHeaderBytes = 64 * 1024;
 constexpr int kCurrentSessionIndexVersion = 1;
+constexpr int kCurrentSettingsVersion = 1;
+constexpr qsizetype kMaxSettingValueCharacters = 4096;
+
+const QSet<QString> kPersistedSettingKeys = {
+    QStringLiteral("language"),       QStringLiteral("show-tips"),
+    QStringLiteral("confirmation"),   QStringLiteral("smart-suggestions"),
+    QStringLiteral("theme"),          QStringLiteral("density"),
+    QStringLiteral("animations"),     QStringLiteral("start-page"),
+    QStringLiteral("welcome-message"), QStringLiteral("sidebar-width"),
+    QStringLiteral("sidebar-search"),  QStringLiteral("message-density"),
+    QStringLiteral("auto-scroll"),     QStringLiteral("tray-icon"),
+    QStringLiteral("proxy-url"),       QStringLiteral("proxy-enabled"),
+    QStringLiteral("default-prompt"),  QStringLiteral("project-context"),
+    QStringLiteral("browser-use"),     QStringLiteral("computer-use"),
+    QStringLiteral("web-search"),      QStringLiteral("paper-search"),
+    QStringLiteral("ast-grep"),        QStringLiteral("mcp-status"),
+    QStringLiteral("skills-status"),   QStringLiteral("commands-enabled"),
+    QStringLiteral("thinking-level"),  QStringLiteral("analysis-summary"),
+    QStringLiteral("storage-status"),  QStringLiteral("integrity-status"),
+    QStringLiteral("migration-status"), QStringLiteral("log-level"),
+    QStringLiteral("debug-mode"),      QStringLiteral("feedback-topic"),
+};
 
 bool validTaskText(const QString &value, qsizetype maxCharacters) {
   if (value.isEmpty() || value.size() > maxCharacters || value.contains(QChar(0))) {
@@ -48,6 +70,21 @@ bool validSessionObject(const QJsonObject &session) {
          QFileInfo(folderPath).isAbsolute() &&
          session.value(QStringLiteral("status")).toString() ==
              QStringLiteral("recent");
+}
+
+bool validSettingsObject(const QJsonObject &settings) {
+  if (settings.size() > kPersistedSettingKeys.size()) return false;
+  for (const QString &key : settings.keys()) {
+    if (!kPersistedSettingKeys.contains(key)) return false;
+    const QJsonValue value = settings.value(key);
+    if (value.isBool()) continue;
+    if (!value.isString() ||
+        value.toString().size() > kMaxSettingValueCharacters ||
+        value.toString().contains(QChar(0))) {
+      return false;
+    }
+  }
+  return true;
 }
 
 QString jsonValueText(const QJsonValue &value) {
@@ -285,6 +322,30 @@ QJsonObject AgentBridge::listSessions() const {
   }
   return {{QStringLiteral("ok"), true},
           {QStringLiteral("sessions"), sessions}};
+}
+
+QJsonObject AgentBridge::loadSettings() const {
+  QJsonObject settings;
+  QString error;
+  if (!readSettings(&settings, &error)) {
+    return {{QStringLiteral("ok"), false}, {QStringLiteral("error"), error}};
+  }
+  return {{QStringLiteral("ok"), true},
+          {QStringLiteral("settings"), settings}};
+}
+
+bool AgentBridge::saveSettings(const QJsonObject &settings) {
+  QString error;
+  if (!validSettingsObject(settings)) {
+    emitError({}, QStringLiteral("SETTINGS_STORAGE_ERROR"),
+              QStringLiteral("App settings are invalid."));
+    return false;
+  }
+  if (!writeSettings(settings, &error)) {
+    emitError({}, QStringLiteral("SETTINGS_STORAGE_ERROR"), error);
+    return false;
+  }
+  return true;
 }
 
 bool AgentBridge::saveSession(const QString &sessionId, const QString &title,
@@ -625,6 +686,22 @@ void AgentBridge::getModelCatalog(const QString &requestId,
   sendNodeCommand(requestId, command);
 }
 
+void AgentBridge::addBuiltinProvider(const QString &requestId,
+                                     const QString &providerId) {
+  if (!validModelRequest(requestId) || !validModelProvider(providerId)) {
+    emit modelResponse(requestId, {{QStringLiteral("success"), false},
+                                   {QStringLiteral("error"),
+                                    QStringLiteral("Pi 内置供应商 ID 无效。")}});
+    return;
+  }
+  sendNodeCommand(
+      requestId,
+      {{QStringLiteral("type"), QStringLiteral("add_builtin_provider")},
+       {QStringLiteral("scope"), QStringLiteral("model")},
+       {QStringLiteral("id"), requestId},
+       {QStringLiteral("providerId"), providerId}});
+}
+
 void AgentBridge::setProviderApiKey(const QString &requestId,
                                     const QString &providerId,
                                     const QString &apiKey) {
@@ -705,7 +782,7 @@ void AgentBridge::deleteCustomProvider(const QString &requestId,
   if (!validModelRequest(requestId) || !validModelProvider(providerId)) {
     emit modelResponse(requestId, {{QStringLiteral("success"), false},
                                    {QStringLiteral("error"),
-                                    QStringLiteral("自定义供应商 ID 无效。")}});
+                                    QStringLiteral("供应商 ID 无效。")}});
     return;
   }
   sendNodeCommand(
@@ -1019,6 +1096,93 @@ bool AgentBridge::validModelRequest(const QString &requestId) const {
 
 bool AgentBridge::validModelProvider(const QString &providerId) const {
   return validModelValue(providerId);
+}
+
+QString AgentBridge::settingsPath() const {
+  return QDir(storageRoots_.uiConfigurationRoot)
+      .filePath(QStringLiteral("settings.jsonc"));
+}
+
+bool AgentBridge::readSettings(QJsonObject *settings, QString *error) const {
+  if (!settings || storageRoots_.uiConfigurationRoot.isEmpty() ||
+      !QFileInfo(storageRoots_.uiConfigurationRoot).isAbsolute() ||
+      !QDir().mkpath(storageRoots_.uiConfigurationRoot) ||
+      !QFileInfo(storageRoots_.uiConfigurationRoot).isDir() ||
+      !QFile::setPermissions(
+          storageRoots_.uiConfigurationRoot,
+          QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner)) {
+    if (error)
+      *error = QStringLiteral("Settings configuration root is unavailable.");
+    return false;
+  }
+
+  QFile file(settingsPath());
+  if (!file.exists()) {
+    *settings = {};
+    return true;
+  }
+  if (QFileInfo(settingsPath()).isSymLink() ||
+      !file.open(QIODevice::ReadOnly)) {
+    if (error) *error = QStringLiteral("Cannot read app settings.");
+    return false;
+  }
+
+  QJsonDocument document;
+  if (!KissWorkerJsonc::parse(file.readAll(), &document, error) ||
+      !document.isObject()) {
+    if (error) *error = QStringLiteral("App settings are invalid.");
+    return false;
+  }
+
+  const QJsonObject root = document.object();
+  const QJsonValue storedSettings = root.value(QStringLiteral("settings"));
+  if (root.value(QStringLiteral("version")).toInt() !=
+          kCurrentSettingsVersion ||
+      !storedSettings.isObject() ||
+      !validSettingsObject(storedSettings.toObject())) {
+    if (error) *error = QStringLiteral("App settings are invalid.");
+    return false;
+  }
+  *settings = storedSettings.toObject();
+  return true;
+}
+
+bool AgentBridge::writeSettings(const QJsonObject &settings,
+                                QString *error) const {
+  if (!validSettingsObject(settings) ||
+      storageRoots_.uiConfigurationRoot.isEmpty() ||
+      !QFileInfo(storageRoots_.uiConfigurationRoot).isAbsolute() ||
+      !QDir().mkpath(storageRoots_.uiConfigurationRoot) ||
+      !QFileInfo(storageRoots_.uiConfigurationRoot).isDir() ||
+      !QFile::setPermissions(
+          storageRoots_.uiConfigurationRoot,
+          QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner)) {
+    if (error)
+      *error = QStringLiteral("Settings configuration root is unavailable.");
+    return false;
+  }
+
+  QFileInfo settingsInfo(settingsPath());
+  if (settingsInfo.isSymLink()) {
+    if (error) *error = QStringLiteral("App settings file is a symlink.");
+    return false;
+  }
+  if (settingsInfo.exists()) {
+    QJsonObject existing;
+    if (!readSettings(&existing, error)) return false;
+  }
+
+  const QJsonObject root{{QStringLiteral("version"), kCurrentSettingsVersion},
+                         {QStringLiteral("settings"), settings}};
+  const QByteArray contents = KissWorkerJsonc::toJsonc(QJsonDocument(root));
+  QSaveFile file(settingsPath());
+  if (!file.open(QIODevice::WriteOnly) || file.write(contents) != contents.size() ||
+      !file.commit()) {
+    if (error) *error = QStringLiteral("Cannot write app settings.");
+    return false;
+  }
+  QFile::setPermissions(settingsPath(), QFile::ReadOwner | QFile::WriteOwner);
+  return true;
 }
 
 void AgentBridge::handleModelObject(const QJsonObject &object) {

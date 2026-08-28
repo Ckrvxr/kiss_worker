@@ -149,10 +149,9 @@ void PiNodeSidecarTest::listsModelsThroughTheSamePiSdkProcess() {
       waitForResponse(events, QStringLiteral("catalog"));
   QVERIFY2(!response.isEmpty(), "Pi SDK sidecar did not return a catalog.");
   QVERIFY(response.value(QStringLiteral("success")).toBool());
-  QVERIFY(response.value(QStringLiteral("data")).toObject()
-              .value(QStringLiteral("providers"))
-              .toArray()
-              .size() > 0);
+  const QJsonObject data = response.value(QStringLiteral("data")).toObject();
+  QCOMPARE(data.value(QStringLiteral("providers")).toArray().size(), 0);
+  QVERIFY(data.value(QStringLiteral("providerPresets")).toArray().size() > 0);
 
   process.stop();
 }

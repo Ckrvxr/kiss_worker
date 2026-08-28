@@ -2649,6 +2649,10 @@ kbd {
   justify-content: space-between;
 }
 
+.model-access__toolbar > .settings-action {
+  margin-left: auto;
+}
+
 .model-access__search {
   flex: 1;
   min-width: 0;
@@ -2671,7 +2675,15 @@ kbd {
 }
 
 .model-access__auth-control input {
-  width: min(220px, 24vw);
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+}
+
+.model-access__auth-control {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
 }
 
 .model-access__layout {
@@ -2712,7 +2724,7 @@ kbd {
 }
 
 .model-access__provider > span,
-.model-access__detail-heading > div {
+.model-access__detail-heading > .model-access__detail-title {
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -2767,9 +2779,9 @@ kbd {
 }
 
 .model-access__detail-heading {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: flex-start;
-  justify-content: space-between;
   gap: 12px;
   padding-bottom: 13px;
   border-bottom: 1px solid var(--line);
@@ -2788,6 +2800,7 @@ kbd {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-direction: column;
   gap: 12px;
   padding: 14px 0;
   border-bottom: 1px solid var(--line);
@@ -2835,6 +2848,35 @@ kbd {
   color: var(--ink-faint);
   font-size: 11px;
   font-weight: 750;
+  line-height: 1.5;
+}
+
+.model-access__empty-state {
+  display: flex;
+  min-height: 280px;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  padding: 32px;
+  text-align: center;
+  background: var(--surface-soft);
+  border: 1px dashed var(--line-strong);
+  border-radius: 15px;
+}
+
+.model-access__empty-state h3 {
+  margin: 0;
+  color: var(--ink);
+  font-size: 18px;
+  letter-spacing: -0.03em;
+}
+
+.model-access__empty-state p {
+  max-width: 420px;
+  margin: 8px 0 17px;
+  color: var(--ink-soft);
+  font-size: 12px;
+  font-weight: 650;
   line-height: 1.5;
 }
 
@@ -2921,6 +2963,56 @@ kbd {
   min-width: 0;
 }
 
+.model-access__provider-presets {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+  margin-top: 18px;
+}
+
+.model-access__provider-preset {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+  color: var(--ink-soft);
+  background: var(--surface-soft);
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  text-align: left;
+}
+
+.model-access__provider-preset:hover,
+.model-access__provider-preset:focus-visible,
+.model-access__provider-preset.is-selected {
+  color: var(--ink);
+  background: var(--green-pale);
+  border-color: var(--green);
+}
+
+.model-access__provider-preset strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.model-access__provider-preset small {
+  overflow: hidden;
+  color: var(--ink-faint);
+  font-size: 10px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.model-access__custom-provider-option {
+  width: 100%;
+  margin-top: 12px;
+  text-align: left;
+}
+
 .model-access__provider > button strong,
 .model-access__provider > button small {
   display: block;
@@ -2957,6 +3049,7 @@ kbd {
 }
 
 .model-access__detail-actions,
+.model-access__detail-top-actions,
 .model-access__provider-summary,
 .model-access__model-tools,
 .model-access__models-heading,
@@ -2969,11 +3062,34 @@ kbd {
 }
 
 .model-access__detail-actions {
-  flex: 0 1 auto;
+  grid-column: 1 / -1;
+  justify-content: flex-end;
+  width: 100%;
+  gap: 8px;
+}
+
+.model-access__detail-top-actions {
+  min-width: 0;
+  justify-content: flex-end;
+}
+
+.model-access__detail-top-actions .settings-action {
+  width: auto;
   max-width: 100%;
+}
+
+.model-access__delete-provider-action:hover,
+.model-access__delete-provider-action:focus-visible {
+  color: var(--coral);
+  background: #ffe9e1;
+  border-color: var(--coral);
+}
+
+.model-access__detail-action-buttons {
+  display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
-  align-items: flex-end;
+  gap: 8px;
 }
 
 .model-access__detail-actions .settings-action {
@@ -3217,6 +3333,23 @@ kbd {
   letter-spacing: -0.04em;
 }
 
+.settings-modal__eyebrow {
+  margin: 0 0 5px;
+  color: var(--ink-faint);
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.settings-modal__description {
+  margin: 16px 0 0;
+  color: var(--ink-soft);
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.5;
+}
+
 .settings-modal__close {
   width: 32px;
   height: 32px;
@@ -3382,6 +3515,23 @@ kbd {
   }
 }
 
+@media (max-width: 1400px) {
+  .model-access__detail-heading {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .model-access__detail-top-actions {
+    width: 100%;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+
+  .model-access__detail-actions {
+    width: 100%;
+  }
+}
+
 @media (max-width: 1060px) {
   .sidebar:not(.sidebar--collapsed) {
     width: var(--sidebar-width, 228px);
@@ -3423,6 +3573,26 @@ kbd {
   .settings-control-row input[type="text"],
   .settings-select {
     width: min(100%, 230px);
+  }
+}
+
+@media (min-width: 600px) and (max-width: 900px) {
+  .settings-view__layout {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    overflow: hidden;
+  }
+
+  .settings-view__nav {
+    flex: 0 0 auto;
+    max-height: 176px;
+  }
+
+  .settings-view__detail {
+    flex: 1;
+    min-width: 0;
+    max-width: none;
   }
 }
 
@@ -3607,6 +3777,10 @@ kbd {
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .model-access__provider-presets {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .model-access__providers {
     max-height: 168px;
   }
@@ -3617,27 +3791,33 @@ kbd {
   }
 
   .model-access__detail-heading {
+    display: flex;
     flex-direction: column;
+  }
+
+  .model-access__detail-top-actions {
+    width: 100%;
+    flex-wrap: wrap;
+    justify-content: flex-start;
   }
 
   .model-access__detail-actions {
     width: 100%;
-    align-items: stretch;
-    justify-content: flex-start;
+    align-items: flex-start;
+    flex-direction: column;
   }
 
   .model-access__detail-actions .model-access__status {
     align-self: flex-start;
   }
 
+  .model-access__detail-action-buttons {
+    justify-content: flex-start;
+  }
+
   .model-access__detail-actions .settings-action {
     width: auto;
     align-self: flex-start;
-  }
-
-  .model-access__auth-control input {
-    flex: 1;
-    width: auto;
   }
 
   .model-access__intro,

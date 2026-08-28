@@ -1,12 +1,19 @@
-import { For, Show, createSignal, onCleanup, onMount } from "solid-js";
+import {
+  For,
+  Show,
+  createEffect,
+  createSignal,
+  onCleanup,
+  onMount,
+} from "solid-js";
 import { Icon } from "../../components/Icon";
 import type { SettingsControl } from "./settings-data";
-import type { MockSettingsValue } from "./settings-state";
+import type { SettingsValue } from "./settings-state";
 
 export type SettingsSelectProps = {
   control: SettingsControl;
-  value: MockSettingsValue;
-  onChange: (value: MockSettingsValue) => void;
+  value: SettingsValue;
+  onChange: (value: SettingsValue) => void;
 };
 
 export function SettingsSelect(props: SettingsSelectProps) {
@@ -25,6 +32,10 @@ export function SettingsSelect(props: SettingsSelectProps) {
   const [highlightedIndex, setHighlightedIndex] = createSignal(0);
   let root: HTMLDivElement | undefined;
   let trigger: HTMLButtonElement | undefined;
+
+  createEffect(() => {
+    setSelected(String(props.value));
+  });
 
   const close = () => {
     setIsOpen(false);

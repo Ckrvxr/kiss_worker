@@ -1,5 +1,6 @@
 import { vi } from "vitest";
 import type {
+  AgentSettings,
   AgentBridge,
   AgentEvent,
   AgentSessionHistory,
@@ -8,6 +9,7 @@ import type {
 import { DEFAULT_PROJECT_FOLDER } from "../../src/ui/features/home/task-state";
 
 type TestBridgeOptions = {
+  settings?: AgentSettings;
   sessions?: AgentSessionRecord[];
   suggestedFolder?: string;
   history?: AgentSessionHistory;
@@ -20,6 +22,7 @@ export function createExplicitTestBridge(
 ): AgentBridge {
   const listeners = new Set<(event: AgentEvent) => void>();
   const sessions = [...(options.sessions ?? [])];
+  let settings = { ...(options.settings ?? {}) };
   const emit = (event: AgentEvent) => {
     for (const listener of listeners) listener(event);
   };
@@ -42,6 +45,10 @@ export function createExplicitTestBridge(
     deleteSession: vi.fn(async (sessionId: string) => {
       const index = sessions.findIndex((session) => session.id === sessionId);
       if (index >= 0) sessions.splice(index, 1);
+    }),
+    loadSettings: vi.fn(async () => ({ ...settings })),
+    saveSettings: vi.fn(async (nextSettings: AgentSettings) => {
+      settings = { ...nextSettings };
     }),
     openSession: vi.fn(async ({ projectPath, sessionId }) => ({
       sessionId,

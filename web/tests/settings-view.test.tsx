@@ -1,13 +1,22 @@
-import { fireEvent, screen } from "@testing-library/dom";
+import { fireEvent, screen, waitFor } from "@testing-library/dom";
 import { render } from "@solidjs/testing-library";
 import { describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "../src/i18n/i18n";
+import type { AgentBridge, AgentSettings } from "../src/bridge/agent-contract";
 import { SettingsView } from "../src/ui/features/settings/SettingsView";
 
-function renderSettings(entryId: string, onEntrySelect = vi.fn()) {
+function renderSettings(
+  entryId: string,
+  onEntrySelect = vi.fn(),
+  agentBridge?: AgentBridge,
+) {
   return render(() => (
     <I18nProvider initialPreference="system">
-      <SettingsView entryId={entryId} onEntrySelect={onEntrySelect} />
+      <SettingsView
+        agentBridge={agentBridge}
+        entryId={entryId}
+        onEntrySelect={onEntrySelect}
+      />
     </I18nProvider>
   ));
 }
@@ -203,5 +212,61 @@ describe("SettingsView", () => {
       screen.getByRole("checkbox", { name: "Show operation tips" }),
     ).toBeTruthy();
     expect(document.documentElement.lang).toBe("en-US");
+  });
+
+  it("restores saved controls and keeps them after the settings page remounts", async () => {
+    class StatefulSettingsBridge {
+      savedSettings: AgentSettings = {
+        "show-tips": false,
+        theme: "奶油绿",
+        "browser-use": true,
+      };
+
+      loadSettings() {
+        return Promise.resolve({ ...this.savedSettings });
+      }
+
+      saveSettings(nextSettings: AgentSettings) {
+        this.savedSettings = { ...nextSettings };
+        return Promise.resolve();
+      }
+    }
+
+    const bridge = new StatefulSettingsBridge();
+    const loadSettings = vi.spyOn(bridge, "loadSettings");
+    const saveSettings = vi.spyOn(bridge, "saveSettings");
+    const agentBridge = bridge as unknown as AgentBridge;
+
+    const firstView = renderSettings("general", vi.fn(), agentBridge);
+    const tips = screen.getByRole("checkbox", { name: "显示操作提示" });
+    await waitFor(() => expect((tips as HTMLInputElement).checked).toBe(false));
+
+    await fireEvent.click(tips);
+    await waitFor(() =>
+      expect(saveSettings).toHaveBeenCalledWith(
+        expect.objectContaining({ "show-tips": true }),
+      ),
+    );
+    firstView.unmount();
+
+    renderSettings("appearance", vi.fn(), agentBridge);
+    await waitFor(() =>
+      expect(
+        screen.getByRole("combobox", { name: "主题" }).textContent,
+      ).toContain("奶油绿"),
+    );
+
+    const packView = renderSettings("pack", vi.fn(), agentBridge);
+    await waitFor(() =>
+      expect(
+        (
+          screen.getByRole("checkbox", {
+            name: "启用 Browser Use",
+          }) as HTMLInputElement
+        ).checked,
+      ).toBe(true),
+    );
+    expect(loadSettings).toHaveBeenCalled();
+    packView.unmount();
   });
 });

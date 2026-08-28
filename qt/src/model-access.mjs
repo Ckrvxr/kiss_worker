@@ -139,6 +139,23 @@ function normalizeState(raw) {
   if (!isRecord(raw)) return state;
   state.providers = isRecord(raw.providers) ? raw.providers : {};
   state.models = isRecord(raw.models) ? raw.models : {};
+  for (const [providerId, provider] of Object.entries(state.providers)) {
+    if (!isRecord(provider)) {
+      delete state.providers[providerId];
+      continue;
+    }
+    if (!provider.custom && provider.added !== true) {
+      delete state.providers[providerId];
+    }
+  }
+  for (const [modelKeyValue, model] of Object.entries(state.models)) {
+    if (
+      !isRecord(model) ||
+      !isRecord(state.providers[model.providerId])
+    ) {
+      delete state.models[modelKeyValue];
+    }
+  }
   return state;
 }
 
@@ -362,7 +379,12 @@ export function createModelAccessController({
   });
 
   const providerIsCustom = (providerId) =>
-    Boolean(providerState(providerId).custom);
+    Boolean(state.providers[providerId]?.custom);
+
+  const providerIsAdded = (providerId) => {
+    const settings = state.providers[providerId];
+    return Boolean(settings?.custom || settings?.added === true);
+  };
 
   function createCustomProvider(provider) {
     const config = customProviderConfig(provider);
@@ -563,6 +585,7 @@ export function createModelAccessController({
     const next = isRecord(modelsConfig) ? modelsConfig : { providers: {} };
     next.providers = isRecord(next.providers) ? next.providers : {};
     for (const provider of runtime.getProviders()) {
+      if (!providerIsAdded(provider.id)) continue;
       const settings = providerState(provider.id);
       const overrides = modelOverrides(provider.id);
       const manual = manualModels(provider.id, {
@@ -614,12 +637,7 @@ export function createModelAccessController({
       };
     }
     for (const providerId of Object.keys(next.providers)) {
-      if (providerIsCustom(providerId)) continue;
-      const hasState =
-        Object.values(state.models).some(
-          (record) => record?.providerId === providerId,
-        ) || isRecord(next.providers[providerId]?.modelOverrides);
-      if (!hasState && !runtime.getProvider(providerId))
+      if (!runtime.getProvider(providerId) || !providerIsAdded(providerId))
         delete next.providers[providerId];
     }
     await writeJson(statePath, { ...state, version: STATE_VERSION });
@@ -684,6 +702,7 @@ export function createModelAccessController({
   }
 
   async function refreshProvider(providerId) {
+    if (!providerIsAdded(providerId)) return;
     const provider = providerState(providerId);
     if (!provider.enabled) return;
     try {
@@ -718,7 +737,19 @@ export function createModelAccessController({
     );
     const models = [];
     const providers = [];
+    const providerPresets = [];
     for (const provider of runtime.getProviders()) {
+      if (!providerIsAdded(provider.id)) {
+        providerPresets.push({
+          id: provider.id,
+          name: provider.name,
+          auth: {
+            apiKey: Boolean(provider.auth?.apiKey),
+            oauth: Boolean(provider.auth?.oauth),
+          },
+        });
+        continue;
+      }
       const settings = providerState(provider.id);
       let status = "not_configured";
       if (!settings.enabled) {
@@ -814,7 +845,12 @@ export function createModelAccessController({
           })(),
       source: model.source,
     }));
-    return { providers, models: serializedModels, availableModels };
+    return {
+      providers,
+      providerPresets,
+      models: serializedModels,
+      availableModels,
+    };
   }
 
   async function initialize() {
@@ -890,18 +926,36 @@ export function createModelAccessController({
     return catalog();
   }
 
+  async function addBuiltinProvider(providerId) {
+    const provider = runtime.getProvider(providerId);
+    if (!provider || providerIsCustom(providerId))
+      throw new Error("未知的 Pi 内置供应商。");
+    const settings = providerState(providerId);
+    Object.assign(settings, {
+      added: true,
+      enabled: true,
+      refreshError: "",
+    });
+    await writeJson(statePath, { ...state, version: STATE_VERSION });
+    await refreshProvider(providerId);
+    return catalog();
+  }
+
   async function deleteProvider(providerId) {
-    if (!providerIsCustom(providerId))
-      throw new Error("Pi 内置供应商不能删除。");
+    const provider = runtime.getProvider(providerId);
+    if (!provider || !providerIsAdded(providerId))
+      throw new Error("供应商不存在或尚未添加。");
+    const isCustom = providerIsCustom(providerId);
     await runtime.logout(providerId).catch(() => undefined);
-    runtime.unregisterProvider(providerId);
-    customProviders.delete(providerId);
+    if (isCustom) {
+      runtime.unregisterProvider(providerId);
+      customProviders.delete(providerId);
+    }
     delete state.providers[providerId];
     for (const [key, record] of Object.entries(state.models)) {
       if (record?.providerId === providerId) delete state.models[key];
     }
     await persistConfiguration();
-    await runtime.refresh({ allowNetwork: false });
     return catalog();
   }
 
@@ -985,15 +1039,19 @@ export function createModelAccessController({
     catalog,
     refresh: async (providerId) => {
       const providerIds = providerId
-        ? [providerId]
+        ? providerIsAdded(providerId)
+          ? [providerId]
+          : []
         : runtime
             .getProviders()
             .map((provider) => provider.id)
+            .filter((id) => providerIsAdded(id))
             .filter((id) => providerState(id).enabled);
       for (const id of providerIds) await refreshProvider(id);
       return catalog();
     },
     saveProvider,
+    addBuiltinProvider,
     deleteProvider,
     saveModel,
     setProviderEnabled,

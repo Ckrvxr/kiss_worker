@@ -4,6 +4,7 @@ import type {
   AgentEvent,
   AgentModelCatalog,
   AgentProviderConfigInput,
+  AgentSettings,
   AgentSession,
   AgentSessionHistory,
   AgentSessionRecord,
@@ -46,6 +47,11 @@ export interface QWebChannelNativeBridge {
     callback: (accepted: boolean) => void,
   ): void;
   deleteSession(sessionId: string, callback: (accepted: boolean) => void): void;
+  loadSettings?(callback: (response: unknown) => void): void;
+  saveSettings?(
+    settings: AgentSettings,
+    callback: (accepted: boolean) => void,
+  ): void;
   openSession(
     projectPath: string,
     sessionId: string,
@@ -79,6 +85,7 @@ export interface QWebChannelNativeBridge {
     callback: (accepted: boolean) => void,
   ): void;
   getModelCatalog?(requestId: string, providerId?: string): void;
+  addBuiltinProvider?(requestId: string, providerId: string): void;
   setProviderApiKey?(
     requestId: string,
     providerId: string,
@@ -269,6 +276,36 @@ class QWebChannelAgentBridge implements RuntimeAgentBridge {
     );
   }
 
+  loadSettings(): Promise<AgentSettings> {
+    const loadSettings = this.native.loadSettings;
+    if (!loadSettings) {
+      return Promise.reject(new Error("App settings are unavailable"));
+    }
+    return new Promise((resolve, reject) => {
+      try {
+        loadSettings((response) => {
+          try {
+            resolve(parseSettingsResponse(response));
+          } catch (error) {
+            reject(asError(error));
+          }
+        });
+      } catch (error) {
+        reject(asError(error));
+      }
+    });
+  }
+
+  saveSettings(settings: AgentSettings): Promise<void> {
+    const saveSettings = this.native.saveSettings;
+    if (!saveSettings) {
+      return Promise.reject(new Error("App settings are unavailable"));
+    }
+    return this.callBoolean("saveSettings", (callback) =>
+      saveSettings(settings, callback),
+    );
+  }
+
   prompt(input: { sessionId: string; message: string }): Promise<void> {
     return this.callBoolean("prompt", (callback) =>
       this.native.prompt(input.sessionId, input.message, callback),
@@ -318,6 +355,15 @@ class QWebChannelAgentBridge implements RuntimeAgentBridge {
       providerId === undefined
         ? this.native.getModelCatalog!(requestId)
         : this.native.getModelCatalog!(requestId, providerId),
+    );
+  }
+
+  addBuiltinProvider(providerId: string) {
+    if (!this.native.addBuiltinProvider) {
+      return Promise.reject(new Error("Pi provider presets are unavailable"));
+    }
+    return this.callModelRequest("addBuiltinProvider", (requestId) =>
+      this.native.addBuiltinProvider!(requestId, providerId),
     );
   }
 
@@ -584,12 +630,42 @@ function parseModelResponse(value: unknown): AgentModelCatalog {
   const candidate = data as Record<string, unknown>;
   if (
     !Array.isArray(candidate.providers) ||
+    !Array.isArray(candidate.providerPresets) ||
     !Array.isArray(candidate.models) ||
     !Array.isArray(candidate.availableModels)
   ) {
     throw new Error("Pi 返回了无效模型目录");
   }
   return candidate as unknown as AgentModelCatalog;
+}
+
+function parseSettingsResponse(value: unknown): AgentSettings {
+  if (!value || typeof value !== "object") {
+    throw new Error("Invalid persisted app settings");
+  }
+  const response = value as Record<string, unknown>;
+  if (response.ok !== true) {
+    const message =
+      typeof response.error === "string" && response.error.trim()
+        ? response.error
+        : "Unable to load app settings";
+    throw new Error(message);
+  }
+  if (
+    !response.settings ||
+    typeof response.settings !== "object" ||
+    Array.isArray(response.settings)
+  ) {
+    throw new Error("Invalid persisted app settings");
+  }
+  const settings: AgentSettings = {};
+  for (const [key, setting] of Object.entries(response.settings)) {
+    if (typeof setting !== "string" && typeof setting !== "boolean") {
+      throw new Error("Invalid persisted app settings");
+    }
+    settings[key] = setting;
+  }
+  return settings;
 }
 
 function parseModelError(value: unknown): string {

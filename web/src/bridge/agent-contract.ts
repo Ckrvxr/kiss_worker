@@ -35,6 +35,9 @@ export type AgentSessionRecord = {
   status: "recent";
 };
 
+export type AgentSettingsValue = string | boolean;
+export type AgentSettings = Record<string, AgentSettingsValue>;
+
 export type ThinkingLevel =
   "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
 
@@ -90,8 +93,16 @@ export type AgentProvider = {
   lastRefreshAt?: number;
 };
 
+export type AgentProviderPreset = {
+  id: string;
+  name: string;
+  auth: { apiKey: boolean; oauth: boolean };
+};
+
 export type AgentModelCatalog = {
   providers: AgentProvider[];
+  /** Built-in providers available for explicit, one-at-a-time activation. */
+  providerPresets: AgentProviderPreset[];
   models: AgentModel[];
   availableModels: AgentModel[];
 };
@@ -157,6 +168,8 @@ export interface AgentBridge {
   listSessions(): Promise<AgentSessionRecord[]>;
   suggestNewSessionFolder(): Promise<string>;
   saveSession(session: AgentSessionRecord): Promise<void>;
+  loadSettings?(): Promise<AgentSettings>;
+  saveSettings?(settings: AgentSettings): Promise<void>;
   deleteSession(sessionId: string): Promise<void>;
   openSession(input: {
     sessionId: string;
@@ -179,6 +192,8 @@ export interface AgentBridge {
   close(input: { sessionId: string }): Promise<void>;
   subscribe(listener: (event: AgentEvent) => void): () => void;
   getModelCatalog?(providerId?: string): Promise<AgentModelCatalog>;
+  /** Activates one built-in provider and returns its refreshed catalog. */
+  addBuiltinProvider?(providerId: string): Promise<AgentModelCatalog>;
   setProviderApiKey?(input: {
     providerId: string;
     apiKey: string;

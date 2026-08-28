@@ -2,6 +2,7 @@ import type {
   AgentBridge,
   AgentEvent,
   AgentModelCatalog,
+  AgentSettings,
   AgentSessionRecord,
 } from "./agent-contract";
 import type { RuntimeAgentBridge } from "./agent-bridge";
@@ -9,6 +10,8 @@ import type { RuntimeAgentBridge } from "./agent-bridge";
 export function createE2EAgentBridge(): RuntimeAgentBridge {
   const listeners = new Set<(event: AgentEvent) => void>();
   const sessions: AgentSessionRecord[] = [];
+  let settings: AgentSettings = {};
+  let hasAddedBuiltinProvider = false;
   const modelCatalog: AgentModelCatalog = {
     providers: [
       {
@@ -23,19 +26,8 @@ export function createE2EAgentBridge(): RuntimeAgentBridge {
         modelCount: 2,
         enabledModelCount: 2,
       },
-      {
-        id: "anthropic",
-        name: "Anthropic",
-        alias: "",
-        isBuiltin: true,
-        enabled: true,
-        auth: { apiKey: true, oauth: true },
-        status: "not_configured",
-        credentialType: null,
-        modelCount: 1,
-        enabledModelCount: 1,
-      },
     ],
+    providerPresets: [],
     models: [
       {
         provider: "openrouter",
@@ -75,6 +67,18 @@ export function createE2EAgentBridge(): RuntimeAgentBridge {
     availableModels: [],
   };
   modelCatalog.availableModels = modelCatalog.models;
+  const emptyModelCatalog: AgentModelCatalog = {
+    providers: [],
+    providerPresets: [
+      {
+        id: "openrouter",
+        name: "OpenRouter",
+        auth: { apiKey: true, oauth: true },
+      },
+    ],
+    models: [],
+    availableModels: [],
+  };
   const emit = (event: AgentEvent) => {
     for (const listener of listeners) listener(event);
   };
@@ -89,6 +93,10 @@ export function createE2EAgentBridge(): RuntimeAgentBridge {
       if (existingIndex >= 0) sessions.splice(existingIndex, 1);
       sessions.unshift(session);
     },
+    loadSettings: async () => ({ ...settings }),
+    saveSettings: async (nextSettings) => {
+      settings = { ...nextSettings };
+    },
     deleteSession: async (sessionId) => {
       const index = sessions.findIndex((session) => session.id === sessionId);
       if (index >= 0) sessions.splice(index, 1);
@@ -99,7 +107,20 @@ export function createE2EAgentBridge(): RuntimeAgentBridge {
       state: "ready" as const,
       history: { messages: [] },
     }),
-    getModelCatalog: async () => modelCatalog,
+    getModelCatalog: async () =>
+      hasAddedBuiltinProvider ? modelCatalog : emptyModelCatalog,
+    addBuiltinProvider: async (providerId) => {
+      if (
+        !emptyModelCatalog.providerPresets.some(({ id }) => id === providerId)
+      )
+        throw new Error("Unknown provider preset");
+      hasAddedBuiltinProvider = true;
+      return modelCatalog;
+    },
+    deleteCustomProvider: async () => {
+      hasAddedBuiltinProvider = false;
+      return emptyModelCatalog;
+    },
     setProviderApiKey: async () => modelCatalog,
     loginProvider: async () => modelCatalog,
     logoutProvider: async () => modelCatalog,

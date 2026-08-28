@@ -29,6 +29,8 @@ class AgentBridge : public QObject {
   QJsonObject listSessions() const;
   bool saveSession(const QString &sessionId, const QString &title,
                const QString &prompt, const QString &folderPath);
+  QJsonObject loadSettings() const;
+  bool saveSettings(const QJsonObject &settings);
   bool deleteSession(const QString &sessionId);
   void openSession(const QString &projectPath, const QString &sessionId);
   void openSessionWithModel(const QString &projectPath, const QString &sessionId,
@@ -44,6 +46,7 @@ class AgentBridge : public QObject {
   QString suggestNewSessionFolder() const;
   void getModelCatalog(const QString &requestId,
                        const QString &providerId = QString());
+  void addBuiltinProvider(const QString &requestId, const QString &providerId);
   void setProviderApiKey(const QString &requestId, const QString &providerId,
                          const QString &apiKey);
   void loginProvider(const QString &requestId, const QString &providerId);
@@ -89,6 +92,9 @@ class AgentBridge : public QObject {
   void sendNodeCommand(const QString &requestId, const QJsonObject &command);
   bool validModelRequest(const QString &requestId) const;
   bool validModelProvider(const QString &providerId) const;
+  QString settingsPath() const;
+  bool readSettings(QJsonObject *settings, QString *error) const;
+  bool writeSettings(const QJsonObject &settings, QString *error) const;
   void openSessionInternal(const QString &projectPath,
                            const QString &requestedSessionId,
                            const PiLaunchOptions &sessionOptions);

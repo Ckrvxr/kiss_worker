@@ -6,6 +6,11 @@ import {
   findSettingsEntry,
   settingsGroups,
 } from "../src/ui/features/settings/settings-data";
+import {
+  createDefaultSettingsValues,
+  createSettingsValues,
+  getPersistedLocalePreference,
+} from "../src/ui/features/settings/settings-state";
 
 describe("settings data", () => {
   it("keeps the default entry and every navigation item addressable", () => {
@@ -96,5 +101,32 @@ describe("settings data", () => {
 
   it("returns all groups and entries for an empty query", () => {
     expect(filterSettingsGroups(settingsGroups, "")).toEqual(settingsGroups);
+  });
+
+  it("restores saved scalar values over defaults and ignores invalid entries", () => {
+    const defaults = createDefaultSettingsValues(settingsGroups);
+    const values = createSettingsValues(settingsGroups, {
+      "show-tips": false,
+      theme: "奶油绿",
+      "browser-use": true,
+      "unknown-setting": "不要保存",
+      "debug-mode": { enabled: true },
+    });
+
+    expect(defaults["show-tips"]).toBe(true);
+    expect(values["show-tips"]).toBe(false);
+    expect(values.theme).toBe("奶油绿");
+    expect(values["browser-use"]).toBe(true);
+    expect(values["unknown-setting"]).toBeUndefined();
+    expect(values["debug-mode"]).toBe(false);
+  });
+
+  it("extracts the saved language for app startup", () => {
+    expect(getPersistedLocalePreference({ language: "en-US" })).toBe("en-US");
+    expect(getPersistedLocalePreference({ language: "system" })).toBe("system");
+    expect(getPersistedLocalePreference({ language: "not-a-locale" })).toBe(
+      undefined,
+    );
+    expect(getPersistedLocalePreference(undefined)).toBeUndefined();
   });
 });

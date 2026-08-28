@@ -3,6 +3,7 @@ import { createRuntimeAgentBridge } from "./bridge/agent-bridge";
 import { createE2EAgentBridge } from "./bridge/e2e-agent-bridge";
 import { App } from "./ui/app/App";
 import { createI18nStore, I18nProvider } from "./i18n/i18n";
+import { getPersistedLocalePreference } from "./ui/features/settings/settings-state";
 import "./ui/styles/global.css";
 
 const bridgePromise =
@@ -11,13 +12,18 @@ const bridgePromise =
     : createRuntimeAgentBridge();
 
 void bridgePromise
-  .then((agentBridge) => {
+  .then(async (agentBridge) => {
+    const persistedSettings = agentBridge.loadSettings
+      ? await agentBridge.loadSettings().catch(() => undefined)
+      : undefined;
     const folderPicker = agentBridge.pickProjectDirectory
       ? { pick: () => agentBridge.pickProjectDirectory!() }
       : undefined;
     render(
       () => (
-        <I18nProvider>
+        <I18nProvider
+          initialPreference={getPersistedLocalePreference(persistedSettings)}
+        >
           <App agentBridge={agentBridge} folderPicker={folderPicker} />
         </I18nProvider>
       ),

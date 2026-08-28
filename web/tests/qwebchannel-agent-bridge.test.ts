@@ -169,6 +169,7 @@ describe("QWebChannel AgentBridge adapter", () => {
           enabledModelCount: 1,
         },
       ],
+      providerPresets: [],
       models: [],
       availableModels: [],
     };
@@ -184,9 +185,18 @@ describe("QWebChannel AgentBridge adapter", () => {
         modelResponse.emit(requestId, { success: true, data: catalog }),
       );
     });
+    native.addBuiltinProvider = vi.fn((requestId, providerId) => {
+      expect(providerId).toBe("anthropic");
+      queueMicrotask(() =>
+        modelResponse.emit(requestId, { success: true, data: catalog }),
+      );
+    });
     const bridge = await createQWebChannelAgentBridge({ native });
 
     await expect(bridge.getModelCatalog?.()).resolves.toEqual(catalog);
+    await expect(bridge.addBuiltinProvider?.("anthropic")).resolves.toEqual(
+      catalog,
+    );
     await expect(
       bridge.setProviderApiKey?.({
         providerId: "anthropic",
@@ -194,6 +204,7 @@ describe("QWebChannel AgentBridge adapter", () => {
       }),
     ).resolves.toEqual(catalog);
     expect(native.getModelCatalog).toHaveBeenCalledOnce();
+    expect(native.addBuiltinProvider).toHaveBeenCalledOnce();
     expect(native.setProviderApiKey).toHaveBeenCalledOnce();
   });
 
@@ -341,6 +352,26 @@ describe("QWebChannel AgentBridge adapter", () => {
       session.title,
       session.prompt,
       session.folderPath,
+      expect.any(Function),
+    );
+  });
+
+  it("loads and saves app settings through the native bridge", async () => {
+    const native = createNativeBridge();
+    native.loadSettings = vi.fn((callback) =>
+      callback({ ok: true, settings: { "show-tips": false } }),
+    );
+    native.saveSettings = vi.fn((_settings, callback) => callback(true));
+    const bridge = await createQWebChannelAgentBridge({ native });
+
+    await expect(bridge.loadSettings?.()).resolves.toEqual({
+      "show-tips": false,
+    });
+    await bridge.saveSettings?.({ "show-tips": true });
+
+    expect(native.loadSettings).toHaveBeenCalledOnce();
+    expect(native.saveSettings).toHaveBeenCalledWith(
+      { "show-tips": true },
       expect.any(Function),
     );
   });

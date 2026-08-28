@@ -50,8 +50,10 @@ function safeMessage(command) {
       return "Pi 连接检查失败。";
     case "save_provider":
       return "自定义供应商保存失败。";
+    case "add_builtin_provider":
+      return "Pi 内置供应商添加失败。";
     case "delete_provider":
-      return "自定义供应商删除失败。";
+      return "供应商删除失败。";
     case "save_model":
       return "模型配置保存失败。";
     case "set_provider_enabled":
@@ -535,10 +537,19 @@ async function handleModelCommand(command) {
     success(id, await modelAccess.saveProvider(command.config));
     return;
   }
+  if (name === "add_builtin_provider") {
+    const providerId = command.providerId;
+    if (typeof providerId !== "string") {
+      failure(id, "Pi 内置供应商 ID 无效。");
+      return;
+    }
+    success(id, await modelAccess.addBuiltinProvider(providerId));
+    return;
+  }
   if (name === "delete_provider") {
     const providerId = command.providerId;
     if (typeof providerId !== "string") {
-      failure(id, "自定义供应商 ID 无效。");
+      failure(id, "供应商 ID 无效。");
       return;
     }
     success(id, await modelAccess.deleteProvider(providerId));

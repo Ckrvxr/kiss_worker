@@ -22,6 +22,8 @@ class AgentBridgeTest : public QObject {
  private slots:
   void opensPrivateProjectSessionAndMapsEvents();
   void persistsSessionIndexAcrossBridgeInstances();
+  void persistsSettingsAcrossBridgeInstances();
+  void rejectsCorruptSettingsWithoutOverwritingIt();
   void deletesSessionIndexAndMatchingPiHistory();
   void rejectsCorruptSessionIndexWithoutOverwritingIt();
   void opensWithoutStartupSessionEvent();
@@ -157,6 +159,63 @@ void AgentBridgeTest::persistsSessionIndexAcrossBridgeInstances() {
   QCOMPARE(reopened.value("sessions").toArray().size(), 1);
   QCOMPARE(reopened.value("sessions").toArray().first().toObject().value("id"),
            QJsonValue("session-1"));
+}
+
+void AgentBridgeTest::persistsSettingsAcrossBridgeInstances() {
+  QTemporaryDir configRoot;
+  QTemporaryDir dataRoot;
+  QVERIFY(configRoot.isValid());
+  QVERIFY(dataRoot.isValid());
+
+  const auto roots = testStorageRoots(configRoot, dataRoot);
+  AgentBridge firstBridge(piProgram(), roots);
+  const QJsonObject initiallyEmpty = firstBridge.loadSettings();
+  QVERIFY(initiallyEmpty.value("ok").toBool());
+  QCOMPARE(initiallyEmpty.value("settings").toObject().size(), 0);
+
+  const QJsonObject settings{{"language", "zh-CN"},
+                              {"show-tips", false},
+                              {"theme", "奶油绿"}};
+  QVERIFY(firstBridge.saveSettings(settings));
+
+  const QString settingsPath =
+      QDir(roots.uiConfigurationRoot).filePath(QStringLiteral("settings.jsonc"));
+  QFile file(settingsPath);
+  QVERIFY(file.open(QIODevice::ReadOnly));
+  QVERIFY(file.readAll().startsWith("// Kiss Worker JSONC"));
+
+  AgentBridge reopenedBridge(piProgram(), roots);
+  const QJsonObject reopened = reopenedBridge.loadSettings();
+  QVERIFY(reopened.value("ok").toBool());
+  QCOMPARE(reopened.value("settings").toObject(), settings);
+  QVERIFY(!reopenedBridge.saveSettings(
+      QJsonObject{{"unexpected", QJsonObject{{"secret", "value"}}}}));
+}
+
+void AgentBridgeTest::rejectsCorruptSettingsWithoutOverwritingIt() {
+  QTemporaryDir configRoot;
+  QTemporaryDir dataRoot;
+  QVERIFY(configRoot.isValid());
+  QVERIFY(dataRoot.isValid());
+
+  const auto roots = testStorageRoots(configRoot, dataRoot);
+  const QString settingsPath =
+      QDir(roots.uiConfigurationRoot).filePath(QStringLiteral("settings.jsonc"));
+  QVERIFY(QDir().mkpath(QFileInfo(settingsPath).absolutePath()));
+  const QByteArray corruptContents = "{not valid json";
+  QFile file(settingsPath);
+  QVERIFY(file.open(QIODevice::WriteOnly));
+  QCOMPARE(file.write(corruptContents), corruptContents.size());
+  file.close();
+
+  AgentBridge bridge(piProgram(), roots);
+  const QJsonObject loaded = bridge.loadSettings();
+  QVERIFY(!loaded.value("ok").toBool());
+  QVERIFY(!bridge.saveSettings(QJsonObject{{"show-tips", true}}));
+
+  QFile unchanged(settingsPath);
+  QVERIFY(unchanged.open(QIODevice::ReadOnly));
+  QCOMPARE(unchanged.readAll(), corruptContents);
 }
 
 void AgentBridgeTest::deletesSessionIndexAndMatchingPiHistory() {
@@ -465,9 +524,11 @@ void AgentBridgeTest::exposesOnlyTheBusinessSlots() {
   QCOMPARE(publicSlots,
            QSet<QByteArray>({"listSessions", "saveSession", "openSession",
                              "openSessionWithModel", "deleteSession", "prompt",
+                             "loadSettings", "saveSettings",
                              "setModel", "setThinkingLevel", "abort", "close",
                              "pickProjectDirectory", "suggestNewSessionFolder",
                              "getModelCatalog", "setProviderApiKey",
+                             "addBuiltinProvider",
                              "loginProvider", "logoutProvider",
                              "saveCustomProvider", "deleteCustomProvider",
                              "setProviderEnabled", "saveModel",

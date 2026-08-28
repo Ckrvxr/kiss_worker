@@ -72,6 +72,52 @@ try {
   runBrowser(["open", e2eUrl]);
   runBrowser(["wait", ".new-chat"]);
   runBrowser(["wait", "300"]);
+  runBrowser(["click", 'button.sidebar-link[aria-label="Settings"]']);
+  runBrowser(["wait", "300"]);
+  runBrowser(["find", "role", "button", "click", "--name", "Model access"]);
+  runBrowser(["wait", "300"]);
+  const emptyModelAccessState = readBrowserJson(
+    `JSON.stringify({
+      providers: document.querySelectorAll('.model-access__provider').length,
+      emptyTitle: document.querySelector('.model-access__empty-state h3')?.textContent?.trim(),
+      overflow: document.documentElement.scrollWidth > window.innerWidth,
+    })`,
+  );
+  if (
+    emptyModelAccessState.providers !== 0 ||
+    emptyModelAccessState.emptyTitle !== "No providers added" ||
+    emptyModelAccessState.overflow
+  ) {
+    throw new Error(
+      `Model access should start empty: ${JSON.stringify(emptyModelAccessState)}`,
+    );
+  }
+  runBrowser(["click", 'button[aria-label="Add provider"]']);
+  runBrowser(["wait", "100"]);
+  runBrowser(["click", ".model-access__provider-preset"]);
+  runBrowser(["click", ".settings-modal__footer button:last-child"]);
+  runBrowser(["wait", "300"]);
+  const addedModelAccessState = readBrowserJson(
+    `JSON.stringify({
+      providers: document.querySelectorAll('.model-access__provider').length,
+      dialogs: document.querySelectorAll('[role="dialog"]').length,
+      title: document.querySelector('.model-access__detail-title h3')?.textContent?.trim(),
+      overflow: document.documentElement.scrollWidth > window.innerWidth,
+    })`,
+  );
+  if (
+    addedModelAccessState.providers !== 1 ||
+    addedModelAccessState.dialogs !== 0 ||
+    addedModelAccessState.title !== "OpenRouter" ||
+    addedModelAccessState.overflow
+  ) {
+    throw new Error(
+      `Model access should add one selected provider: ${JSON.stringify(addedModelAccessState)}`,
+    );
+  }
+  runBrowser(["click", ".new-chat"]);
+  runBrowser(["wait", ".new-chat"]);
+  runBrowser(["wait", "300"]);
   runBrowser(["click", ".model-picker__trigger"]);
   runBrowser(["click", ".model-picker__option:nth-child(2)"]);
   runBrowser(["wait", "100"]);
