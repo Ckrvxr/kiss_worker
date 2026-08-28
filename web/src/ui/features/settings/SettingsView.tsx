@@ -97,43 +97,49 @@ function SettingsControlRow(props: {
         <strong>{props.control.label}</strong>
         <span>{props.control.description}</span>
       </div>
-      <Show when={props.control.kind === "toggle"}>
-        <label class="settings-toggle">
-          <span class="sr-only">{props.control.label}</span>
-          <input
-            aria-label={props.control.label}
-            checked={props.value === true}
-            type="checkbox"
-            onChange={(event) => props.onChange(event.currentTarget.checked)}
+      <div class="settings-control-row__control">
+        <Show when={props.control.kind === "toggle"}>
+          <label class="settings-toggle">
+            <span class="sr-only">{props.control.label}</span>
+            <input
+              aria-label={props.control.label}
+              checked={props.value === true}
+              type="checkbox"
+              onChange={(event) => props.onChange(event.currentTarget.checked)}
+            />
+            <span aria-hidden="true" class="settings-toggle__track" />
+          </label>
+        </Show>
+        <Show when={props.control.kind === "select"}>
+          <SettingsSelect
+            control={props.control}
+            value={props.value}
+            onChange={props.onChange}
           />
-          <span aria-hidden="true" class="settings-toggle__track" />
-        </label>
-      </Show>
-      <Show when={props.control.kind === "select"}>
-        <SettingsSelect
-          control={props.control}
-          value={props.value}
-          onChange={props.onChange}
-        />
-      </Show>
-      <Show when={props.control.kind === "text"}>
-        <label>
-          <span class="sr-only">{props.control.label}</span>
-          <input
-            aria-label={props.control.label}
-            autocomplete="off"
-            placeholder="仅演示，不会保存"
-            type="text"
-            value={String(props.value)}
-            onInput={(event) => props.onChange(event.currentTarget.value)}
-          />
-        </label>
-      </Show>
-      <Show when={props.control.kind === "action"}>
-        <button class="settings-action" type="button" onClick={props.onAction}>
-          {props.control.actionLabel ?? "查看演示"}
-        </button>
-      </Show>
+        </Show>
+        <Show when={props.control.kind === "text"}>
+          <label>
+            <span class="sr-only">{props.control.label}</span>
+            <input
+              aria-label={props.control.label}
+              autocomplete="off"
+              placeholder="仅演示，不会保存"
+              type="text"
+              value={String(props.value)}
+              onInput={(event) => props.onChange(event.currentTarget.value)}
+            />
+          </label>
+        </Show>
+        <Show when={props.control.kind === "action"}>
+          <button
+            class="settings-action"
+            type="button"
+            onClick={props.onAction}
+          >
+            {props.control.actionLabel ?? "查看演示"}
+          </button>
+        </Show>
+      </div>
     </div>
   );
 }
@@ -149,16 +155,18 @@ function SettingsPresetRow(props: {
         <strong>{props.preset.label}</strong>
         <span>{props.preset.description}</span>
       </div>
-      <label class="settings-toggle">
-        <span class="sr-only">启用 {props.preset.label}</span>
-        <input
-          aria-label={`启用 ${props.preset.label}`}
-          checked={props.enabled}
-          type="checkbox"
-          onChange={(event) => props.onChange(event.currentTarget.checked)}
-        />
-        <span aria-hidden="true" class="settings-toggle__track" />
-      </label>
+      <div class="settings-control-row__control">
+        <label class="settings-toggle">
+          <span class="sr-only">启用 {props.preset.label}</span>
+          <input
+            aria-label={`启用 ${props.preset.label}`}
+            checked={props.enabled}
+            type="checkbox"
+            onChange={(event) => props.onChange(event.currentTarget.checked)}
+          />
+          <span aria-hidden="true" class="settings-toggle__track" />
+        </label>
+      </div>
     </div>
   );
 }
@@ -277,82 +285,86 @@ export function SettingsView(props: SettingsViewProps) {
           aria-labelledby="settings-detail-title"
           class="settings-view__detail"
         >
-          <Show when={entry()}>
-            {(activeEntry) => (
-              <>
-                <p class="settings-detail__eyebrow">当前设置</p>
-                <h2 id="settings-detail-title">设置 · {activeEntry().label}</h2>
-                <p class="settings-detail__description">
-                  {activeEntry().description}
-                </p>
-                <p class="settings-detail__notice" role="note">
-                  演示模式：修改只在当前页面中生效，不会保存到应用配置。
-                </p>
-                <div class="settings-control-list">
-                  <For each={activeEntry().controls}>
-                    {(control) => (
-                      <SettingsControlRow
-                        control={control}
-                        value={values()[control.id] ?? ""}
-                        onAction={() => triggerAction(control)}
-                        onChange={(value) => updateControl(control, value)}
-                      />
-                    )}
-                  </For>
-                </div>
-                <Show when={activeEntry().presets?.length}>
-                  <section
-                    aria-labelledby="settings-presets-title"
-                    class="settings-preset-section"
-                  >
-                    <div class="settings-preset-section__header">
-                      <h3 id="settings-presets-title">内置预设组合技</h3>
-                      <p>可同时启用多个预设；当前仅展示 mock 状态。</p>
-                    </div>
-                    <div class="settings-control-list">
-                      <For each={activeEntry().presets ?? []}>
-                        {(preset) => (
-                          <SettingsPresetRow
-                            enabled={values()[preset.id] === true}
-                            onChange={(enabled) =>
-                              updatePreset(preset, enabled)
-                            }
-                            preset={preset}
-                          />
-                        )}
-                      </For>
-                    </div>
-                  </section>
-                </Show>
-                <Show when={activeEntry().sections?.length}>
-                  <div class="settings-detail-section-list">
-                    <For each={activeEntry().sections ?? []}>
-                      {(section) => (
-                        <SettingsDetailSection
-                          onAction={triggerAction}
-                          onChange={updateControl}
-                          section={section}
-                          values={values()}
+          <div class="settings-detail__content">
+            <Show when={entry()}>
+              {(activeEntry) => (
+                <>
+                  <p class="settings-detail__eyebrow">当前设置</p>
+                  <h2 id="settings-detail-title">
+                    设置 · {activeEntry().label}
+                  </h2>
+                  <p class="settings-detail__description">
+                    {activeEntry().description}
+                  </p>
+                  <p class="settings-detail__notice" role="note">
+                    演示模式：修改只在当前页面中生效，不会保存到应用配置。
+                  </p>
+                  <div class="settings-control-list">
+                    <For each={activeEntry().controls}>
+                      {(control) => (
+                        <SettingsControlRow
+                          control={control}
+                          value={values()[control.id] ?? ""}
+                          onAction={() => triggerAction(control)}
+                          onChange={(value) => updateControl(control, value)}
                         />
                       )}
                     </For>
                   </div>
-                </Show>
-                <Show when={feedback()}>
-                  {(message) => (
-                    <p
-                      aria-label="Settings feedback"
-                      aria-live="polite"
-                      class="settings-detail__feedback"
-                      role="status"
+                  <Show when={activeEntry().presets?.length}>
+                    <section
+                      aria-labelledby="settings-presets-title"
+                      class="settings-preset-section"
                     >
-                      {message()}
-                    </p>
-                  )}
-                </Show>
-              </>
-            )}
-          </Show>
+                      <div class="settings-preset-section__header">
+                        <h3 id="settings-presets-title">内置预设组合技</h3>
+                        <p>可同时启用多个预设；当前仅展示 mock 状态。</p>
+                      </div>
+                      <div class="settings-control-list">
+                        <For each={activeEntry().presets ?? []}>
+                          {(preset) => (
+                            <SettingsPresetRow
+                              enabled={values()[preset.id] === true}
+                              onChange={(enabled) =>
+                                updatePreset(preset, enabled)
+                              }
+                              preset={preset}
+                            />
+                          )}
+                        </For>
+                      </div>
+                    </section>
+                  </Show>
+                  <Show when={activeEntry().sections?.length}>
+                    <div class="settings-detail-section-list">
+                      <For each={activeEntry().sections ?? []}>
+                        {(section) => (
+                          <SettingsDetailSection
+                            onAction={triggerAction}
+                            onChange={updateControl}
+                            section={section}
+                            values={values()}
+                          />
+                        )}
+                      </For>
+                    </div>
+                  </Show>
+                  <Show when={feedback()}>
+                    {(message) => (
+                      <p
+                        aria-label="Settings feedback"
+                        aria-live="polite"
+                        class="settings-detail__feedback"
+                        role="status"
+                      >
+                        {message()}
+                      </p>
+                    )}
+                  </Show>
+                </>
+              )}
+            </Show>
+          </div>
         </section>
       </div>
     </main>

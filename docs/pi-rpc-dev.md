@@ -1,5 +1,7 @@
 # Pi RPC 开发运行
 
+协议分层、所有实际命令/事件和 Qt/Web API 见[Pi RPC 交互与 API 全景](pi-rpc-interactions.md)。
+
 当前宿主只支持 macOS，尚未进入 bundle、签名和 App Sandbox 阶段。Qt 宿主通过环境变量接收开发期的 Pi 可执行文件、Vite 地址和模型配置；存储根目录固定，详见[数据与配置文件管理规范](data-and-config-management.md)。
 
 项目使用 [Go Task](https://taskfile.dev/) 统一开发、构建和测试入口。先安装 Task 并安装前端依赖：

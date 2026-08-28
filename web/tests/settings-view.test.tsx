@@ -65,6 +65,28 @@ describe("SettingsView", () => {
     }
   });
 
+  it("keeps each setting row's control inside one dedicated layout area", () => {
+    const view = render(() => (
+      <SettingsView entryId="appearance" onEntrySelect={vi.fn()} />
+    ));
+
+    const rows = view.container.querySelectorAll(".settings-control-row");
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows) {
+      expect(row.querySelector(".settings-control-row__control")).toBeTruthy();
+    }
+  });
+
+  it("renders detail content inside a centered content column", () => {
+    const view = render(() => (
+      <SettingsView entryId="appearance" onEntrySelect={vi.fn()} />
+    ));
+
+    expect(
+      view.container.querySelector(".settings-detail__content"),
+    ).toBeTruthy();
+  });
+
   it("renders 组合技 presets as independent mock toggles on the detail page", async () => {
     render(() => <SettingsView entryId="pack" onEntrySelect={vi.fn()} />);
 

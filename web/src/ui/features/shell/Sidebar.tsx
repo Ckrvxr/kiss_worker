@@ -67,6 +67,7 @@ function SidebarLink(
 function SidebarSection(props: {
   label: string;
   collapsed: boolean;
+  topbar?: boolean;
   expanded: boolean;
   children: JSX.Element;
   onToggle: () => void;
@@ -74,9 +75,9 @@ function SidebarSection(props: {
   return (
     <section
       aria-label={props.label}
-      class={`sidebar-section ${props.expanded ? "" : "sidebar-section--collapsed"}`}
+      class={`sidebar-section ${props.expanded ? "" : "sidebar-section--collapsed"} ${props.topbar ? "sidebar-section--topbar" : ""}`}
     >
-      <Show when={!props.collapsed}>
+      <Show when={!props.collapsed && !props.topbar}>
         <div class="sidebar-section__header">
           <h2 class="sidebar-section__title">{props.label}</h2>
           <button
@@ -94,7 +95,7 @@ function SidebarSection(props: {
           </button>
         </div>
       </Show>
-      <Show when={props.expanded}>{props.children}</Show>
+      <Show when={props.expanded || props.topbar}>{props.children}</Show>
     </section>
   );
 }
@@ -111,6 +112,9 @@ export type SidebarProps = {
 
 export function Sidebar(props: SidebarProps = {}) {
   const [collapsed, setCollapsed] = createSignal(false);
+  const [responsiveMode, setResponsiveMode] = createSignal<
+    "expanded" | "collapsed" | "topbar"
+  >("expanded");
   const [sidebarWidth, setSidebarWidth] = createSignal(SIDEBAR_DEFAULT_WIDTH);
   const [isResizing, setIsResizing] = createSignal(false);
   const [isSearchOpen, setIsSearchOpen] = createSignal(false);
@@ -126,7 +130,12 @@ export function Sidebar(props: SidebarProps = {}) {
   let resizePointerId: number | null = null;
   let resizeHandle: HTMLElement | null = null;
   let sidebarElement: HTMLElement | null = null;
+  let disposeResponsiveListeners: (() => void) | undefined;
   const sessions = () => props.sessions ?? [];
+
+  const isResponsiveCollapsed = () => responsiveMode() !== "expanded";
+  const isTopbar = () => responsiveMode() === "topbar";
+  const isCollapsed = () => collapsed() || isResponsiveCollapsed();
 
   const normalizedSearchQuery = () => searchQuery().trim().toLowerCase();
   const matchesSearch = (label: string) => {
@@ -233,12 +242,51 @@ export function Sidebar(props: SidebarProps = {}) {
     window.addEventListener("pointermove", handleResizePointerMove);
     window.addEventListener("pointerup", handleResizePointerUp);
     window.addEventListener("pointercancel", handleResizePointerUp);
+
+    if (typeof window.matchMedia !== "function") return;
+
+    const collapsedMediaQuery = window.matchMedia("(max-width: 599px)");
+    const topbarMediaQuery = window.matchMedia("(max-width: 499px)");
+    const updateResponsiveMode = () => {
+      const nextMode = topbarMediaQuery.matches
+        ? "topbar"
+        : collapsedMediaQuery.matches
+          ? "collapsed"
+          : "expanded";
+      setResponsiveMode(nextMode);
+      if (nextMode !== "expanded") setCollapsed(true);
+    };
+    const subscribe = (query: MediaQueryList) => {
+      if (query.addEventListener) {
+        query.addEventListener("change", updateResponsiveMode);
+      } else {
+        query.addListener?.(updateResponsiveMode);
+      }
+    };
+    const unsubscribe = (query: MediaQueryList) => {
+      if (query.removeEventListener) {
+        query.removeEventListener("change", updateResponsiveMode);
+      } else {
+        query.removeListener?.(updateResponsiveMode);
+      }
+    };
+
+    subscribe(collapsedMediaQuery);
+    subscribe(topbarMediaQuery);
+    window.addEventListener("resize", updateResponsiveMode);
+    updateResponsiveMode();
+    disposeResponsiveListeners = () => {
+      unsubscribe(collapsedMediaQuery);
+      unsubscribe(topbarMediaQuery);
+      window.removeEventListener("resize", updateResponsiveMode);
+    };
   });
 
   onCleanup(() => {
     window.removeEventListener("pointermove", handleResizePointerMove);
     window.removeEventListener("pointerup", handleResizePointerUp);
     window.removeEventListener("pointercancel", handleResizePointerUp);
+    disposeResponsiveListeners?.();
   });
 
   const handleResizePointerDown = (event: PointerEvent) => {
@@ -272,8 +320,13 @@ export function Sidebar(props: SidebarProps = {}) {
   return (
     <nav
       aria-label="Main navigation"
-      class={`sidebar ${collapsed() ? "sidebar--collapsed" : ""}`}
-      data-collapsed={collapsed()}
+      class={`sidebar ${isCollapsed() ? "sidebar--collapsed" : ""} ${isTopbar() ? "sidebar--topbar" : ""}`}
+      data-collapsed={isCollapsed()}
+      data-layout-mode={
+        responsiveMode() === "expanded" && isCollapsed()
+          ? "collapsed"
+          : responsiveMode()
+      }
       data-resizing={isResizing()}
       ref={(element) => {
         sidebarElement = element;
@@ -285,19 +338,21 @@ export function Sidebar(props: SidebarProps = {}) {
           <span aria-hidden="true" class="brand__mark">
             kw
           </span>
-          <Show when={!collapsed()}>
+          <Show when={!isCollapsed()}>
             <span class="brand__name">Kiss Worker</span>
           </Show>
         </button>
-        <button
-          aria-label={collapsed() ? "Expand sidebar" : "Collapse sidebar"}
-          class="icon-button sidebar__toggle"
-          title={collapsed() ? "Expand sidebar" : "Collapse sidebar"}
-          type="button"
-          onClick={() => setCollapsed((value) => !value)}
-        >
-          <Icon name="collapse" size={20} />
-        </button>
+        <Show when={!isResponsiveCollapsed()}>
+          <button
+            aria-label={collapsed() ? "Expand sidebar" : "Collapse sidebar"}
+            class="icon-button sidebar__toggle"
+            title={collapsed() ? "Expand sidebar" : "Collapse sidebar"}
+            type="button"
+            onClick={() => setCollapsed((value) => !value)}
+          >
+            <Icon name="collapse" size={20} />
+          </button>
+        </Show>
       </header>
 
       <div class="sidebar__content">
@@ -305,32 +360,37 @@ export function Sidebar(props: SidebarProps = {}) {
           <button
             aria-label="New chat"
             class="new-chat"
+            title={isCollapsed() ? "New chat" : undefined}
             type="button"
             onClick={props.onNewChat}
           >
             <Icon name="plus" size={19} />
-            <Show when={!collapsed()}>
+            <Show when={!isCollapsed()}>
               <span>New chat</span>
             </Show>
           </button>
 
-          <Show when={!collapsed()}>
+          <Show when={!isCollapsed() || isTopbar()}>
             <Show
               when={isSearchOpen()}
               fallback={
                 <button
                   aria-label="Search"
-                  class="sidebar-search"
+                  class={`sidebar-search ${isTopbar() ? "sidebar-search--topbar" : ""}`}
                   title="Search"
                   type="button"
                   onClick={() => setIsSearchOpen(true)}
                 >
                   <Icon name="search" size={19} />
-                  <span>Search</span>
+                  <Show when={!isTopbar()}>
+                    <span>Search</span>
+                  </Show>
                 </button>
               }
             >
-              <div class="sidebar-search sidebar-search--input">
+              <div
+                class={`sidebar-search sidebar-search--input ${isTopbar() ? "sidebar-search--topbar-input" : ""}`}
+              >
                 <Icon name="search" size={19} />
                 <input
                   ref={(element) => {
@@ -362,17 +422,18 @@ export function Sidebar(props: SidebarProps = {}) {
 
         <div class="sidebar__scroll-content">
           <SidebarSection
-            collapsed={collapsed()}
-            expanded={isSectionExpanded("Navigate")}
-            label="Navigate"
-            onToggle={() => toggleSection("Navigate")}
+            collapsed={isCollapsed()}
+            expanded={isSectionExpanded("导航")}
+            label="导航"
+            topbar={isTopbar()}
+            onToggle={() => toggleSection("导航")}
           >
             <For each={appNavigation}>
               {(item) => (
                 <SidebarLink
                   {...item}
                   active={item.id === props.activePage}
-                  collapsed={collapsed()}
+                  collapsed={isCollapsed()}
                   onClick={
                     item.id === "settings" ? props.onSettings : undefined
                   }
@@ -383,10 +444,11 @@ export function Sidebar(props: SidebarProps = {}) {
 
           <Show when={visibleSessions().length > 0}>
             <SidebarSection
-              collapsed={collapsed()}
-              expanded={isSectionExpanded("Sessions 会话")}
-              label="Sessions 会话"
-              onToggle={() => toggleSection("Sessions 会话")}
+              collapsed={isCollapsed()}
+              expanded={isSectionExpanded("会话")}
+              label="会话"
+              topbar={isTopbar()}
+              onToggle={() => toggleSection("会话")}
             >
               <For each={visibleSessions()}>
                 {(item) => (
@@ -401,7 +463,7 @@ export function Sidebar(props: SidebarProps = {}) {
                         : ""
                     }`}
                     data-session-id={item.id}
-                    title={collapsed() ? item.title : undefined}
+                    title={isCollapsed() ? item.title : undefined}
                     type="button"
                     onClick={() => props.onSessionSelect?.(item)}
                     onContextMenu={(event) =>
@@ -409,7 +471,7 @@ export function Sidebar(props: SidebarProps = {}) {
                     }
                   >
                     <Icon name="message" size={18} />
-                    <Show when={!collapsed()}>
+                    <Show when={!isCollapsed()}>
                       <span class="sidebar-link__label">{item.title}</span>
                     </Show>
                   </button>
@@ -422,7 +484,9 @@ export function Sidebar(props: SidebarProps = {}) {
                   type="button"
                   onClick={loadMoreSessions}
                 >
-                  Load more
+                  <Show when={isTopbar()} fallback="Load more">
+                    <Icon name="chevron-right" size={17} />
+                  </Show>
                 </button>
               </Show>
             </SidebarSection>
@@ -440,7 +504,7 @@ export function Sidebar(props: SidebarProps = {}) {
         </div>
       </div>
 
-      <Show when={!collapsed()}>
+      <Show when={!isCollapsed() && !isTopbar()}>
         <div
           aria-label="Resize sidebar"
           aria-orientation="vertical"

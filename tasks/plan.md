@@ -282,3 +282,67 @@
 
 - 页面标题、分组语言和 mock 默认值仍待产品确认；未确认前使用 `SPEC-settings-ui.md` 中的保守默认。
 - 帮助引导未来的真实目标未确定；本阶段只做可操作的视觉反馈。
+
+---
+
+# Implementation Plan: Responsive Window Layout
+
+## Overview
+
+在保持现有大窗口视觉结构和业务行为不变的前提下，将原生窗口最小尺寸调整为 `400 × 400px`，实现图标侧栏和顶栏两级窄屏布局，并对主页、对话页、共享 composer 和设置页进行小尺寸适配。具体约束见 `SPEC-responsive-window-layout.md`。
+
+## Task List
+
+### Phase 1: Window and Mode Foundation
+
+- [ ] Task 16：调整 Qt/Web 根容器最小尺寸契约。
+- [ ] Task 17：建立 `600px` / `500px` 两级响应式侧栏模式，补充模式可见性和手动状态测试。
+
+### Checkpoint: Shell Modes
+
+- [ ] Qt 窗口可缩小到 `400 × 400px`。
+- [ ] `≥600px` 完整侧栏、`500–599px` 图标侧栏、`400–499px` 顶栏的模式边界明确且无横向溢出。
+
+### Phase 2: Core Content Adaptation
+
+- [ ] Task 18：适配主页、对话页和共享 composer 的窄屏间距、滚动、换行和装饰元素。
+- [ ] Task 19：适配设置页的上下布局、横向设置导航、单列详情和独立滚动。
+
+### Checkpoint: Core Pages
+
+- [ ] Home、Conversation、Settings 在 `400 × 400px` 和 `499 × 600px` 可正常操作。
+- [ ] 消息区、设置详情和 composer 没有横向溢出，发送/导航/设置入口仍可用。
+
+### Phase 3: Screenshot and Regression Gate
+
+- [ ] Task 20：补全浏览器尺寸回归、截图验收和全量质量门禁。
+
+### Checkpoint: Complete
+
+- [ ] 截图覆盖 `1440×900`、`1000×800`、`599×600`、`499×600`、`400×400`。
+- [ ] 所有测试、构建、Lint、格式检查和 E2E 通过。
+- [ ] 大窗口截图确认无非预期视觉回归。
+
+## Dependency Order
+
+Task 16 → Task 17 → Task 18/19 → Task 20。Task 18 与 Task 19 在壳层模式稳定后可并行；截图验收必须在两者完成后进行。
+
+## Risks and Mitigations
+
+| Risk | Impact | Mitigation |
+| --- | --- | --- |
+| CSS 断点覆盖现有宽度/折叠规则 | High | 先写尺寸回归，使用明确模式选择器和浏览器 computed style 检查 |
+| 顶栏内容过多导致入口被裁切 | High | 会话区单独横向滚动，核心入口保持固定可见 |
+| 设置页窄屏双栏互相挤压 | High | 在 `599px` 以下切换上下布局，设置导航和详情分别管理滚动 |
+| composer 高度挤压消息区 | Medium | 消息区 `min-height: 0` 独立滚动，composer 控件允许换行 |
+| 大窗口视觉回归 | High | 固定 `1440×900`、`1000×800` 截图作为回归基线 |
+
+## Screenshot Acceptance Matrix
+
+| Viewport | Expected mode | Required checks |
+| --- | --- | --- |
+| `1440×900` | 完整侧栏 | 现有大布局、截图无明显回归 |
+| `1000×800` | 完整侧栏 | 最小桌面布局、无横向溢出 |
+| `599×600` | 图标侧栏 | 侧栏强制收起、核心图标可见 |
+| `499×600` | 顶栏 | 无收起按钮、入口横向排列、会话可滚动 |
+| `400×400` | 顶栏 | 主页/对话/设置无裁切、核心操作可用 |

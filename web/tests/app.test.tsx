@@ -186,10 +186,9 @@ describe("Kiss Worker app shell", () => {
       ).toBeTruthy(),
     );
     await fireEvent.contextMenu(
-      within(screen.getByRole("region", { name: "Sessions 会话" })).getByRole(
-        "button",
-        { name: inactiveSession.title },
-      ),
+      within(screen.getByRole("region", { name: "会话" })).getByRole("button", {
+        name: inactiveSession.title,
+      }),
     );
 
     expect(window.location.pathname).toBe(`/conversation/${currentSession.id}`);
@@ -223,7 +222,7 @@ describe("Kiss Worker app shell", () => {
       ).toBeTruthy(),
     );
     const sessionsRegion = screen.getByRole("region", {
-      name: "Sessions 会话",
+      name: "会话",
     });
     await fireEvent.contextMenu(
       within(sessionsRegion).getByRole("button", {
@@ -271,7 +270,7 @@ describe("Kiss Worker app shell", () => {
     );
     await fireEvent.contextMenu(
       screen
-        .getByRole("region", { name: "Sessions 会话" })
+        .getByRole("region", { name: "会话" })
         .querySelector(
           `[data-session-id="${onlySession.id}"]`,
         ) as HTMLButtonElement,
@@ -329,7 +328,7 @@ describe("Kiss Worker app shell", () => {
       ).toBeTruthy(),
     );
     const sessionsRegion = screen.getByRole("region", {
-      name: "Sessions 会话",
+      name: "会话",
     });
     const sessionOrder = () =>
       Array.from(

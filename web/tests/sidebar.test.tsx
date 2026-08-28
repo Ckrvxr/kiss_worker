@@ -51,7 +51,7 @@ describe("Sidebar", () => {
     expect(screen.queryByText("组合技")).toBeNull();
     expect(screen.getByText("Settings")).toBeTruthy();
     expect(screen.queryByText("Pinned")).toBeNull();
-    expect(screen.getByText("Sessions 会话")).toBeTruthy();
+    expect(screen.getByText("会话")).toBeTruthy();
     expect(screen.queryByText("Projects")).toBeNull();
     expect(screen.queryByText("Recents")).toBeNull();
     expect(screen.getAllByText("Polish the home experience")).toHaveLength(1);
@@ -72,10 +72,8 @@ describe("Sidebar", () => {
     expect(
       fixedControls?.contains(screen.getByRole("button", { name: "Search" })),
     ).toBe(true);
-    expect(scrollContent?.contains(screen.getByText("Navigate"))).toBe(true);
-    expect(scrollContent?.contains(screen.getByText("Sessions 会话"))).toBe(
-      true,
-    );
+    expect(scrollContent?.contains(screen.getByText("导航"))).toBe(true);
+    expect(scrollContent?.contains(screen.getByText("会话"))).toBe(true);
   });
 
   it("keeps icons fixed when task labels are long", () => {
@@ -275,7 +273,7 @@ describe("Sidebar", () => {
     expect(screen.queryByText("Fix API retry loop")).toBeNull();
     expect(screen.queryByText("Study Sprint")).toBeNull();
     expect(
-      within(screen.getByRole("region", { name: "Sessions 会话" })).getByText(
+      within(screen.getByRole("region", { name: "会话" })).getByText(
         "Sketch a research plan",
       ),
     ).toBeTruthy();
@@ -341,9 +339,9 @@ describe("Sidebar", () => {
   it("can collapse and expand the task section", async () => {
     renderSidebar();
 
-    const tasks = screen.getByRole("region", { name: "Sessions 会话" });
+    const tasks = screen.getByRole("region", { name: "会话" });
     const toggle = within(tasks).getByRole("button", {
-      name: "Collapse Sessions 会话",
+      name: "Collapse 会话",
     });
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
 
@@ -353,7 +351,7 @@ describe("Sidebar", () => {
     expect(within(tasks).queryByText("Add project folder flow")).toBeNull();
 
     await fireEvent.click(
-      within(tasks).getByRole("button", { name: "Expand Sessions 会话" }),
+      within(tasks).getByRole("button", { name: "Expand 会话" }),
     );
 
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
@@ -363,27 +361,25 @@ describe("Sidebar", () => {
   it("collapses each dynamic sidebar section from its heading control", async () => {
     renderSidebar();
 
-    for (const label of ["Navigate", "Sessions 会话"]) {
+    for (const label of ["导航", "会话"]) {
       expect(
         screen.getByRole("button", { name: `Collapse ${label}` }),
       ).toBeTruthy();
     }
 
     const navigateToggle = screen.getByRole("button", {
-      name: "Collapse Navigate",
+      name: "Collapse 导航",
     });
     await fireEvent.click(navigateToggle);
 
     expect(navigateToggle.getAttribute("aria-expanded")).toBe("false");
     expect(
       screen
-        .getByRole("region", { name: "Navigate" })
+        .getByRole("region", { name: "导航" })
         .classList.contains("sidebar-section--collapsed"),
     ).toBe(true);
     expect(screen.queryByRole("button", { name: "Scheduled" })).toBeNull();
-    expect(
-      screen.getByRole("button", { name: "Expand Navigate" }),
-    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Expand 导航" })).toBeTruthy();
   });
 
   it("resizes with the edge handle and keyboard arrows", async () => {

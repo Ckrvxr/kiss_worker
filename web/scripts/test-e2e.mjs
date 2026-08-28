@@ -35,6 +35,11 @@ function runBrowser(args) {
   );
 }
 
+function readBrowserJson(script) {
+  const raw = JSON.parse(runBrowser(["eval", script]).trim());
+  return typeof raw === "string" ? JSON.parse(raw) : raw;
+}
+
 async function waitForServer() {
   for (let attempt = 0; attempt < 50; attempt += 1) {
     try {
@@ -65,6 +70,216 @@ const server = spawn(
 try {
   await waitForServer();
   runBrowser(["open", e2eUrl]);
+  runBrowser(["wait", "--text", "New chat"]);
+
+  runBrowser(["set", "viewport", "599", "600"]);
+  runBrowser(["wait", "300"]);
+  const collapsedResponsiveState = readBrowserJson(
+    `JSON.stringify({
+      mode: document.querySelector('.sidebar')?.dataset.layoutMode,
+      sidebarWidth: document.querySelector('.sidebar')?.getBoundingClientRect().width,
+      labels: document.querySelectorAll('.sidebar .sidebar-link__label').length,
+      collapseControls: document.querySelectorAll('.sidebar__toggle').length,
+      overflow: document.documentElement.scrollWidth > window.innerWidth,
+    })`,
+  );
+  if (collapsedResponsiveState.mode !== "collapsed") {
+    throw new Error(
+      `Expected collapsed sidebar at 599px, received ${collapsedResponsiveState.mode}`,
+    );
+  }
+  if (collapsedResponsiveState.sidebarWidth > 80) {
+    throw new Error(
+      `Responsive collapsed sidebar is too wide at 599px: ${collapsedResponsiveState.sidebarWidth}`,
+    );
+  }
+  if (collapsedResponsiveState.labels !== 0) {
+    throw new Error(
+      "Responsive collapsed sidebar should hide navigation labels",
+    );
+  }
+  if (collapsedResponsiveState.collapseControls !== 0) {
+    throw new Error(
+      "Responsive collapsed sidebar should hide the expand control",
+    );
+  }
+  if (collapsedResponsiveState.overflow) {
+    throw new Error(
+      "Responsive collapsed layout has horizontal overflow at 599px",
+    );
+  }
+
+  runBrowser(["set", "viewport", "499", "600"]);
+  runBrowser(["wait", "300"]);
+  const topbarResponsiveState = readBrowserJson(
+    `JSON.stringify({
+      mode: document.querySelector('.sidebar')?.dataset.layoutMode,
+      sidebarWidth: document.querySelector('.sidebar')?.getBoundingClientRect().width,
+      sidebarHeight: document.querySelector('.sidebar')?.getBoundingClientRect().height,
+      collapseControls: document.querySelectorAll('.sidebar__toggle').length,
+      scrollContentOverflow: getComputedStyle(document.querySelector('.sidebar__scroll-content')).overflowX,
+      overflow: document.documentElement.scrollWidth > window.innerWidth,
+    })`,
+  );
+  if (topbarResponsiveState.mode !== "topbar") {
+    throw new Error(
+      `Expected topbar at 499px, received ${topbarResponsiveState.mode}`,
+    );
+  }
+  if (topbarResponsiveState.sidebarWidth > 499) {
+    throw new Error(
+      `Topbar exceeds viewport width at 499px: ${topbarResponsiveState.sidebarWidth}`,
+    );
+  }
+  if (topbarResponsiveState.sidebarHeight > 72) {
+    throw new Error(
+      `Topbar is too tall at 499px: ${topbarResponsiveState.sidebarHeight}`,
+    );
+  }
+  if (topbarResponsiveState.collapseControls !== 0) {
+    throw new Error("Topbar should not render a collapse control");
+  }
+  if (topbarResponsiveState.scrollContentOverflow !== "auto") {
+    throw new Error(
+      "Topbar sessions/navigation should use horizontal scrolling",
+    );
+  }
+  if (topbarResponsiveState.overflow) {
+    throw new Error("Topbar layout has horizontal overflow at 499px");
+  }
+
+  runBrowser(["set", "viewport", "400", "400"]);
+  runBrowser(["wait", "300"]);
+  const minimumResponsiveState = readBrowserJson(
+    `JSON.stringify({
+      rootWidth: document.documentElement.getBoundingClientRect().width,
+      bodyWidth: document.body.getBoundingClientRect().width,
+      overflow: document.documentElement.scrollWidth > window.innerWidth,
+    })`,
+  );
+  if (
+    minimumResponsiveState.rootWidth > 400 ||
+    minimumResponsiveState.bodyWidth > 400
+  ) {
+    throw new Error(
+      `400px viewport rendered a root wider than the viewport: ${JSON.stringify(minimumResponsiveState)}`,
+    );
+  }
+  if (minimumResponsiveState.overflow) {
+    throw new Error("Minimum 400px layout has horizontal overflow");
+  }
+
+  runBrowser(["click", 'button[aria-label="Settings"]']);
+  runBrowser(["wait", "300"]);
+  const settingsResponsiveState = readBrowserJson(
+    `JSON.stringify({
+      layoutDisplay: getComputedStyle(document.querySelector('.settings-view__layout')).display,
+      navGroupsOverflowX: getComputedStyle(document.querySelector('.settings-view__nav-groups')).overflowX,
+      navWidth: document.querySelector('.settings-view__nav')?.getBoundingClientRect().width,
+      detailScrollHeight: document.querySelector('.settings-view__detail')?.scrollHeight,
+      detailClientHeight: document.querySelector('.settings-view__detail')?.clientHeight,
+      overflow: document.documentElement.scrollWidth > window.innerWidth,
+    })`,
+  );
+  if (settingsResponsiveState.layoutDisplay !== "flex") {
+    throw new Error("Settings should use a vertical flex layout below 600px");
+  }
+  if (settingsResponsiveState.navGroupsOverflowX !== "auto") {
+    throw new Error(
+      "Settings navigation should scroll horizontally below 600px",
+    );
+  }
+  if (settingsResponsiveState.navWidth > 400) {
+    throw new Error(
+      `Settings navigation exceeds the 400px viewport: ${settingsResponsiveState.navWidth}`,
+    );
+  }
+  if (
+    settingsResponsiveState.detailScrollHeight <=
+    settingsResponsiveState.detailClientHeight
+  ) {
+    throw new Error(
+      "Settings detail should retain its own vertical scroll area",
+    );
+  }
+  if (settingsResponsiveState.overflow) {
+    throw new Error("Settings layout has horizontal overflow at 400px");
+  }
+
+  runBrowser(["open", e2eUrl]);
+  runBrowser(["set", "viewport", "1000", "800"]);
+  runBrowser(["wait", "300"]);
+  runBrowser(["click", 'button[aria-label="Expand sidebar"]']);
+  runBrowser(["wait", "300"]);
+  runBrowser(["click", 'button[aria-label="Collapse sidebar"]']);
+  runBrowser(["wait", "300"]);
+  const collapsedSidebarWidth = runBrowser([
+    "eval",
+    "document.querySelector('.sidebar').getBoundingClientRect().width",
+  ]).trim();
+  if (Number(collapsedSidebarWidth) > 80) {
+    throw new Error(
+      `Collapsed sidebar is too wide at 1000px: ${collapsedSidebarWidth}`,
+    );
+  }
+  runBrowser(["click", 'button[aria-label="Expand sidebar"]']);
+  runBrowser(["wait", "300"]);
+  runBrowser(["click", 'button[aria-label="Settings"]']);
+  runBrowser(["wait", "300"]);
+  const settingsDesktopState = readBrowserJson(
+    `JSON.stringify({
+      detailWidth: document.querySelector('.settings-view__detail')?.getBoundingClientRect().width,
+      rows: [...document.querySelectorAll('.settings-control-row')].slice(0, 3).map((row) => {
+        const rowRect = row.getBoundingClientRect();
+        const controlRect = row.querySelector('.settings-control-row__control')?.getBoundingClientRect();
+        return {
+          grid: getComputedStyle(row).gridTemplateColumns,
+          controlRight: controlRect?.right,
+          rowRight: rowRect.right,
+        };
+      }),
+      overflow: document.documentElement.scrollWidth > window.innerWidth,
+    })`,
+  );
+  if (settingsDesktopState.detailWidth < 500) {
+    throw new Error(
+      `Settings detail should be at least 500px wide at 1000px: ${settingsDesktopState.detailWidth}`,
+    );
+  }
+  if (
+    settingsDesktopState.rows.some(
+      ({ grid, controlRight, rowRight }) =>
+        !grid.includes(" ") ||
+        controlRight == null ||
+        rowRight == null ||
+        Math.abs(controlRight - rowRight) > 22,
+    )
+  ) {
+    throw new Error(
+      `Settings controls should stay in a right-side column: ${JSON.stringify(settingsDesktopState.rows)}`,
+    );
+  }
+  if (settingsDesktopState.overflow) {
+    throw new Error("Settings layout has horizontal overflow at 1000px");
+  }
+  runBrowser(["set", "viewport", "1812", "1000"]);
+  runBrowser(["wait", "300"]);
+  const settingsWideState = readBrowserJson(
+    `JSON.stringify({
+      detailWidth: document.querySelector('.settings-view__detail')?.getBoundingClientRect().width,
+      overflow: document.documentElement.scrollWidth > window.innerWidth,
+    })`,
+  );
+  if (settingsWideState.detailWidth > 800) {
+    throw new Error(
+      `Settings detail should be at most 800px wide at 1812px: ${settingsWideState.detailWidth}`,
+    );
+  }
+  if (settingsWideState.overflow) {
+    throw new Error("Settings layout has horizontal overflow at 1812px");
+  }
+  runBrowser(["open", e2eUrl]);
+  runBrowser(["wait", "300"]);
   runBrowser(["set", "viewport", "1280", "800"]);
   runBrowser(["click", 'button[aria-label="Open project folder"]']);
   runBrowser(["wait", "100"]);
@@ -95,6 +310,38 @@ try {
       );
     }
   }
+
+  runBrowser(["set", "viewport", "499", "600"]);
+  runBrowser(["wait", "300"]);
+  const conversationResponsiveState = readBrowserJson(
+    `JSON.stringify({
+      mode: document.querySelector('.sidebar')?.dataset.layoutMode,
+      composer: (() => {
+        const rect = document.querySelector('.conversation-view__composer')?.getBoundingClientRect();
+        return rect ? { left: rect.left, right: rect.right, bottom: rect.bottom } : null;
+      })(),
+      overflow: document.documentElement.scrollWidth > window.innerWidth,
+    })`,
+  );
+  if (conversationResponsiveState.mode !== "topbar") {
+    throw new Error("Conversation should use topbar navigation below 500px");
+  }
+  if (
+    !conversationResponsiveState.composer ||
+    conversationResponsiveState.composer.left < 0 ||
+    conversationResponsiveState.composer.right > 499 ||
+    conversationResponsiveState.composer.bottom > 600
+  ) {
+    throw new Error(
+      `Conversation composer is clipped at 499px: ${JSON.stringify(conversationResponsiveState.composer)}`,
+    );
+  }
+  if (conversationResponsiveState.overflow) {
+    throw new Error("Conversation has horizontal overflow at 499px");
+  }
+  runBrowser(["set", "viewport", "1280", "800"]);
+  runBrowser(["wait", "300"]);
+
   if (!snapshot.includes("Send message")) {
     throw new Error("Expected follow-up composer in browser snapshot");
   }

@@ -115,6 +115,7 @@ int main(int argc, char *argv[]) {
   channel.registerObject(QStringLiteral("agentBridge"), &agentBridge);
   view.page()->setWebChannel(&channel);
   view.setWindowTitle(QStringLiteral("Kiss Worker"));
+  view.setMinimumSize(400, 400);
   view.resize(1280, 860);
   const QUrl applicationUrl(uiUrl());
   const bool localDevelopmentUrl =
