@@ -49,7 +49,7 @@ int main(int argc, char *argv[]) {
 
   const QString piProgram = qEnvironmentVariable("KISS_WORKER_PI_PROGRAM");
   if (piProgram.isEmpty()) {
-    qCritical("KISS_WORKER_PI_PROGRAM must point to the bundled Pi executable");
+    qCritical("KISS_WORKER_PI_PROGRAM must point to an executable Pi program");
     return 2;
   }
 
@@ -73,7 +73,7 @@ int main(int argc, char *argv[]) {
   piLaunchOptions.baseUrl = configuredOrDefault(
       "KISS_WORKER_PI_BASE_URL", QStringLiteral("http://127.0.0.1:8317/v1"));
   piLaunchOptions.thinkingLevel = configuredOrDefault(
-      "KISS_WORKER_PI_THINKING_LEVEL", QStringLiteral("minimal"));
+      "KISS_WORKER_PI_THINKING_LEVEL", QStringLiteral("low"));
   piLaunchOptions.apiKey = qEnvironmentVariable("KISS_WORKER_PI_API_KEY");
   if (piLaunchOptions.apiKey.isEmpty()) {
     piLaunchOptions.apiKey = qEnvironmentVariable("OPENAI_API_KEY");

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type {
-  AgentTask,
+  AgentSessionRecord,
   AgentEvent,
   AgentSessionHistory,
 } from "../src/bridge/agent-contract";
@@ -49,10 +49,10 @@ function createNativeBridge(): TestNativeBridge {
     agentEvent: new FakeSignal(),
     agentError: new FakeSignal(),
     sessionClosed: new FakeSignal(),
-    listTasks: vi.fn((callback: (response: unknown) => void) =>
-      callback({ ok: true, tasks: [] }),
+    listSessions: vi.fn((callback: (response: unknown) => void) =>
+      callback({ ok: true, sessions: [] }),
     ),
-    saveTask: vi.fn(
+    saveSession: vi.fn(
       (
         _id: string,
         _title: string,
@@ -61,10 +61,8 @@ function createNativeBridge(): TestNativeBridge {
         callback: (accepted: boolean) => void,
       ) => callback(true),
     ),
-    openProjectSession: vi.fn((projectPath: string) => {
-      queueMicrotask(() =>
-        native.sessionReady.emit("kiss-session", projectPath),
-      );
+    openSession: vi.fn((projectPath: string, sessionId: string) => {
+      queueMicrotask(() => native.sessionReady.emit(sessionId, projectPath));
     }),
     prompt: vi.fn(
       (_sessionId: string, _message: string, callback: (ok: boolean) => void) =>
@@ -85,7 +83,8 @@ describe("QWebChannel AgentBridge adapter", () => {
     const events: unknown[] = [];
     bridge.subscribe((event) => events.push(event));
 
-    const session = await bridge.openProjectSession({
+    const session = await bridge.openSession({
+      sessionId: "kiss-session",
       projectPath: "/tmp/project",
     });
     expect(session).toEqual({
@@ -125,9 +124,9 @@ describe("QWebChannel AgentBridge adapter", () => {
 
   it("returns persisted session history from the native session-ready signal", async () => {
     const native = createNativeBridge();
-    native.openProjectSession = vi.fn((projectPath: string) => {
+    native.openSession = vi.fn((projectPath: string, sessionId: string) => {
       queueMicrotask(() =>
-        native.sessionReady.emit(projectPath, projectPath, {
+        native.sessionReady.emit(sessionId, projectPath, {
           messages: [
             {
               id: "history-1",
@@ -143,7 +142,10 @@ describe("QWebChannel AgentBridge adapter", () => {
     const bridge = await createQWebChannelAgentBridge({ native });
 
     await expect(
-      bridge.openProjectSession({ projectPath: "/tmp/project" }),
+      bridge.openSession({
+        sessionId: "kiss-session",
+        projectPath: "/tmp/project",
+      }),
     ).resolves.toMatchObject({
       history: {
         messages: [
@@ -153,13 +155,35 @@ describe("QWebChannel AgentBridge adapter", () => {
     });
   });
 
-  it("loads and saves persisted tasks through the native bridge", async () => {
+  it("supersedes a pending session open when the user switches quickly", async () => {
+    const native = createNativeBridge();
+    native.openSession = vi.fn(() => undefined);
+    const bridge = await createQWebChannelAgentBridge({ native });
+
+    const firstOpen = bridge.openSession({
+      sessionId: "session-first",
+      projectPath: "/tmp/project",
+    });
+    const secondOpen = bridge.openSession({
+      sessionId: "session-second",
+      projectPath: "/tmp/project",
+    });
+
+    await expect(firstOpen).rejects.toThrow("Session open superseded");
+    native.sessionReady.emit("session-first", "/tmp/project");
+    native.sessionReady.emit("session-second", "/tmp/project");
+    await expect(secondOpen).resolves.toMatchObject({
+      sessionId: "session-second",
+    });
+  });
+
+  it("loads and saves persisted sessions through the native bridge", async () => {
     const native = {
       ...createNativeBridge(),
-      listTasks: vi.fn((callback: (response: unknown) => void) =>
+      listSessions: vi.fn((callback: (response: unknown) => void) =>
         callback({
           ok: true,
-          tasks: [
+          sessions: [
             {
               id: "task-1",
               title: "持久化任务",
@@ -170,7 +194,7 @@ describe("QWebChannel AgentBridge adapter", () => {
           ],
         }),
       ),
-      saveTask: vi.fn(
+      saveSession: vi.fn(
         (
           _id: string,
           _title: string,
@@ -182,7 +206,7 @@ describe("QWebChannel AgentBridge adapter", () => {
     };
     const bridge = await createQWebChannelAgentBridge({ native });
 
-    await expect(bridge.listTasks()).resolves.toEqual([
+    await expect(bridge.listSessions()).resolves.toEqual([
       {
         id: "task-1",
         title: "持久化任务",
@@ -191,34 +215,34 @@ describe("QWebChannel AgentBridge adapter", () => {
         status: "recent",
       },
     ]);
-    const task: AgentTask = {
-      id: "task-2",
-      title: "新任务",
+    const session: AgentSessionRecord = {
+      id: "session-2",
+      title: "新会话",
       prompt: "保存我",
       folderPath: "/tmp/project",
       status: "recent",
     };
-    await bridge.saveTask(task);
-    expect(native.saveTask).toHaveBeenCalledWith(
-      task.id,
-      task.title,
-      task.prompt,
-      task.folderPath,
+    await bridge.saveSession(session);
+    expect(native.saveSession).toHaveBeenCalledWith(
+      session.id,
+      session.title,
+      session.prompt,
+      session.folderPath,
       expect.any(Function),
     );
   });
 
-  it("rejects malformed persisted task data", async () => {
+  it("rejects malformed persisted session data", async () => {
     const native = {
       ...createNativeBridge(),
-      listTasks: vi.fn((callback: (response: unknown) => void) =>
-        callback({ ok: true, tasks: [{ id: "missing-required-fields" }] }),
+      listSessions: vi.fn((callback: (response: unknown) => void) =>
+        callback({ ok: true, sessions: [{ id: "missing-required-fields" }] }),
       ),
     };
     const bridge = await createQWebChannelAgentBridge({ native });
 
-    await expect(bridge.listTasks()).rejects.toThrow(
-      "Invalid persisted task data",
+    await expect(bridge.listSessions()).rejects.toThrow(
+      "Invalid persisted session data",
     );
   });
 
@@ -268,7 +292,10 @@ describe("QWebChannel AgentBridge adapter", () => {
       QWebChannel: FakeQWebChannel,
     });
     await expect(
-      bridge.openProjectSession({ projectPath: "/tmp/project" }),
+      bridge.openSession({
+        sessionId: "kiss-session",
+        projectPath: "/tmp/project",
+      }),
     ).resolves.toMatchObject({ sessionId: "kiss-session" });
   });
 

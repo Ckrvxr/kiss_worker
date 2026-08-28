@@ -70,7 +70,9 @@ bool isValidBaseUrl(const QString &value) {
 }
 
 bool writeCustomModelConfig(const QString &agentDir,
-                            const PiLaunchOptions &options, QString *error) {
+                            const PiLaunchOptions &options,
+                            QString *resolvedApiKey, QString *error) {
+  if (resolvedApiKey) resolvedApiKey->clear();
   if (options.baseUrl.isEmpty()) return true;
   if (options.provider.isEmpty() || options.model.isEmpty()) {
     if (error)
@@ -101,8 +103,20 @@ bool writeCustomModelConfig(const QString &agentDir,
   QJsonObject provider = providers.value(options.provider).toObject();
   provider.insert(QStringLiteral("baseUrl"), options.baseUrl);
   provider.insert(QStringLiteral("api"), QStringLiteral("openai-responses"));
-  provider.insert(QStringLiteral("apiKey"),
-                 QStringLiteral("$KISS_WORKER_PI_API_KEY"));
+  if (!options.apiKey.isEmpty()) {
+    provider.insert(QStringLiteral("apiKey"),
+                   QStringLiteral("$KISS_WORKER_PI_API_KEY"));
+    if (resolvedApiKey) *resolvedApiKey = options.apiKey;
+  } else {
+    const QString persistedApiKey =
+        provider.value(QStringLiteral("apiKey")).toString();
+    if (persistedApiKey.isEmpty() ||
+        persistedApiKey.startsWith(QLatin1Char('$'))) {
+      provider.remove(QStringLiteral("apiKey"));
+    } else if (resolvedApiKey) {
+      *resolvedApiKey = persistedApiKey;
+    }
+  }
 
   QJsonArray models = provider.value(QStringLiteral("models")).toArray();
   QJsonObject model;
@@ -227,10 +241,18 @@ bool PiProcess::start(const QString &program, const QString &projectPath,
   }
   process_.setArguments(arguments);
   process_.setWorkingDirectory(absoluteProjectPath);
-  process_.setProcessEnvironment(
-      createPrivateEnvironment(absoluteAgentDir, absoluteSessionDir, options));
   process_.setProcessChannelMode(QProcess::SeparateChannels);
-  if (!writeCustomModelConfig(absoluteAgentDir, options, error)) return false;
+  QString configuredApiKey;
+  if (!writeCustomModelConfig(absoluteAgentDir, options, &configuredApiKey,
+                              error)) {
+    return false;
+  }
+  PiLaunchOptions effectiveOptions = options;
+  if (effectiveOptions.apiKey.isEmpty()) {
+    effectiveOptions.apiKey = configuredApiKey;
+  }
+  process_.setProcessEnvironment(createPrivateEnvironment(
+      absoluteAgentDir, absoluteSessionDir, effectiveOptions));
   process_.start();
   return true;
 }

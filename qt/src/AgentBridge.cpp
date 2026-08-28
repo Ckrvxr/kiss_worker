@@ -1,6 +1,5 @@
 #include "AgentBridge.h"
 
-#include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
 #include <QFileDialog>
@@ -18,9 +17,9 @@
 namespace {
 
 constexpr qsizetype kMaxPromptCharacters = 1024 * 1024;
-constexpr qsizetype kMaxTaskIdCharacters = 128;
-constexpr qsizetype kMaxTaskTitleCharacters = 256;
-constexpr qsizetype kMaxTaskPathCharacters = 4096;
+constexpr qsizetype kMaxSessionIdCharacters = 128;
+constexpr qsizetype kMaxSessionTitleCharacters = 256;
+constexpr qsizetype kMaxSessionPathCharacters = 4096;
 
 bool validTaskText(const QString &value, qsizetype maxCharacters) {
   if (value.isEmpty() || value.size() > maxCharacters || value.contains(QChar(0))) {
@@ -29,17 +28,18 @@ bool validTaskText(const QString &value, qsizetype maxCharacters) {
   return !value.trimmed().isEmpty();
 }
 
-bool validTaskObject(const QJsonObject &task) {
-  const QString id = task.value(QStringLiteral("id")).toString();
-  const QString title = task.value(QStringLiteral("title")).toString();
-  const QString prompt = task.value(QStringLiteral("prompt")).toString();
-  const QString folderPath = task.value(QStringLiteral("folderPath")).toString();
-  return validTaskText(id, kMaxTaskIdCharacters) &&
-         validTaskText(title, kMaxTaskTitleCharacters) &&
+bool validSessionObject(const QJsonObject &session) {
+  const QString id = session.value(QStringLiteral("id")).toString();
+  const QString title = session.value(QStringLiteral("title")).toString();
+  const QString prompt = session.value(QStringLiteral("prompt")).toString();
+  const QString folderPath =
+      session.value(QStringLiteral("folderPath")).toString();
+  return validTaskText(id, kMaxSessionIdCharacters) &&
+         validTaskText(title, kMaxSessionTitleCharacters) &&
          validTaskText(prompt, kMaxPromptCharacters) &&
-         validTaskText(folderPath, kMaxTaskPathCharacters) &&
+         validTaskText(folderPath, kMaxSessionPathCharacters) &&
          QFileInfo(folderPath).isAbsolute() &&
-         task.value(QStringLiteral("status")).toString() ==
+         session.value(QStringLiteral("status")).toString() ==
              QStringLiteral("recent");
 }
 
@@ -258,58 +258,69 @@ AgentBridge::AgentBridge(const QString &piProgram,
 
 AgentBridge::~AgentBridge() { clearSession(); }
 
-QJsonObject AgentBridge::listTasks() const {
-  QJsonArray tasks;
+QJsonObject AgentBridge::listSessions() const {
+  QJsonArray sessions;
   QString error;
-  if (!readTaskIndex(&tasks, &error)) {
+  if (!readSessionIndex(&sessions, &error)) {
     return {{QStringLiteral("ok"), false}, {QStringLiteral("error"), error}};
   }
-  return {{QStringLiteral("ok"), true}, {QStringLiteral("tasks"), tasks}};
+  return {{QStringLiteral("ok"), true},
+          {QStringLiteral("sessions"), sessions}};
 }
 
-bool AgentBridge::saveTask(const QString &taskId, const QString &title,
-                           const QString &prompt, const QString &folderPath) {
-  QJsonArray tasks;
+bool AgentBridge::saveSession(const QString &sessionId, const QString &title,
+                              const QString &prompt,
+                              const QString &folderPath) {
+  QJsonArray sessions;
   QString error;
-  if (!readTaskIndex(&tasks, &error)) {
-    emitError({}, QStringLiteral("TASK_STORAGE_ERROR"), error);
+  if (!readSessionIndex(&sessions, &error)) {
+    emitError({}, QStringLiteral("SESSION_STORAGE_ERROR"), error);
     return false;
   }
 
   const QFileInfo folderInfo(folderPath);
   const QString canonicalFolderPath = folderInfo.canonicalFilePath();
-  if (!validTaskText(taskId, kMaxTaskIdCharacters) ||
-      !validTaskText(title, kMaxTaskTitleCharacters) ||
+  if (!validTaskText(sessionId, kMaxSessionIdCharacters) ||
+      !validTaskText(title, kMaxSessionTitleCharacters) ||
       !validTaskText(prompt, kMaxPromptCharacters) ||
       !folderInfo.isAbsolute() || !folderInfo.isDir() ||
       canonicalFolderPath.isEmpty() ||
-      !validTaskText(canonicalFolderPath, kMaxTaskPathCharacters)) {
-    emitError({}, QStringLiteral("INVALID_TASK"),
-              QStringLiteral("Task data is invalid."));
+      !validTaskText(canonicalFolderPath, kMaxSessionPathCharacters)) {
+    emitError({}, QStringLiteral("INVALID_SESSION"),
+              QStringLiteral("Session data is invalid."));
     return false;
   }
 
-  QJsonArray updatedTasks;
-  for (const QJsonValue &value : tasks) {
-    if (value.toObject().value(QStringLiteral("id")).toString() != taskId) {
-      updatedTasks.append(value);
+  QJsonArray updatedSessions;
+  for (const QJsonValue &value : sessions) {
+    if (value.toObject().value(QStringLiteral("id")).toString() != sessionId) {
+      updatedSessions.append(value);
     }
   }
-  updatedTasks.prepend(
-      QJsonObject{{QStringLiteral("id"), taskId},
+  updatedSessions.prepend(
+      QJsonObject{{QStringLiteral("id"), sessionId},
                   {QStringLiteral("title"), title.trimmed()},
                   {QStringLiteral("prompt"), prompt},
                   {QStringLiteral("folderPath"), canonicalFolderPath},
                   {QStringLiteral("status"), QStringLiteral("recent")}});
 
-  if (!writeTaskIndex(updatedTasks, &error)) {
-    emitError({}, QStringLiteral("TASK_STORAGE_ERROR"), error);
+  if (!writeSessionIndex(updatedSessions, &error)) {
+    emitError({}, QStringLiteral("SESSION_STORAGE_ERROR"), error);
     return false;
   }
   return true;
 }
 
-void AgentBridge::openProjectSession(const QString &projectPath) {
+void AgentBridge::openSession(const QString &projectPath,
+                              const QString &requestedSessionId) {
+  if (!validTaskText(requestedSessionId, kMaxSessionIdCharacters) ||
+      requestedSessionId.contains(QLatin1Char('/')) ||
+      requestedSessionId.contains(QLatin1Char('\\'))) {
+    emitError({}, QStringLiteral("INVALID_SESSION"),
+              QStringLiteral("Session ID is invalid."));
+    return;
+  }
+
   const QFileInfo projectInfo(projectPath);
   const QString canonicalProjectPath = projectInfo.canonicalFilePath();
   if (!projectInfo.isAbsolute() || !projectInfo.isDir() ||
@@ -320,14 +331,17 @@ void AgentBridge::openProjectSession(const QString &projectPath) {
   }
 
   if (process_ && process_->isRunning()) {
-    if (activeProjectPath_ == canonicalProjectPath) {
+    if (activeProjectPath_ == canonicalProjectPath &&
+        activeSessionId_ == requestedSessionId) {
       if (sessionReady_)
         emit sessionReady(activeSessionId_, activeProjectPath_, sessionHistory_);
-    } else {
-      emitError({}, QStringLiteral("SESSION_BUSY"),
-                QStringLiteral("Another project session is already open."));
+      return;
     }
-    return;
+
+    const QString closedSessionId = activeSessionId_;
+    stoppingIntentionally_ = true;
+    clearSession();
+    if (!closedSessionId.isEmpty()) emit sessionClosed(closedSessionId);
   }
 
   QString agentDir;
@@ -340,7 +354,7 @@ void AgentBridge::openProjectSession(const QString &projectPath) {
   }
 
   activeProjectPath_ = canonicalProjectPath;
-  activeSessionId_ = projectSessionId(canonicalProjectPath);
+  activeSessionId_ = requestedSessionId;
   sessionHistory_ = {};
   sessionReady_ = false;
   historyResponseReceived_ = false;
@@ -436,11 +450,9 @@ bool AgentBridge::abort(const QString &sessionId) {
 }
 
 void AgentBridge::close(const QString &sessionId) {
-  if (!hasSession(sessionId)) {
-    emitError(sessionId, QStringLiteral("UNKNOWN_SESSION"),
-              QStringLiteral("Session is not open."));
-    return;
-  }
+  // A view can unmount while its replacement is already opening. Ignore a
+  // stale close so it cannot tear down the replacement session.
+  if (sessionId.isEmpty() || sessionId != activeSessionId_) return;
 
   const QString closedSessionId = activeSessionId_;
   stoppingIntentionally_ = true;
@@ -655,13 +667,6 @@ bool AgentBridge::ensurePrivateDirectories(QString *agentDir,
   return true;
 }
 
-QString AgentBridge::projectSessionId(const QString &projectPath) const {
-  const QByteArray digest =
-      QCryptographicHash::hash(projectPath.toUtf8(), QCryptographicHash::Sha256)
-          .toHex();
-  return QStringLiteral("kiss-") + QString::fromLatin1(digest.left(32));
-}
-
 void AgentBridge::emitError(const QString &sessionId, const QString &code,
                             const QString &message) {
   emit agentError(sessionId, code, message);
@@ -693,24 +698,24 @@ void AgentBridge::clearSession() {
   currentTurnErrorReported_ = false;
 }
 
-QString AgentBridge::taskIndexPath() const {
+QString AgentBridge::sessionIndexPath() const {
   return QDir(dataRoot_).filePath(QStringLiteral("tasks.json"));
 }
 
-bool AgentBridge::readTaskIndex(QJsonArray *tasks, QString *error) const {
-  if (!tasks || dataRoot_.isEmpty() || !QFileInfo(dataRoot_).isAbsolute() ||
+bool AgentBridge::readSessionIndex(QJsonArray *sessions, QString *error) const {
+  if (!sessions || dataRoot_.isEmpty() || !QFileInfo(dataRoot_).isAbsolute() ||
       !QDir().mkpath(dataRoot_) || !QFileInfo(dataRoot_).isDir()) {
-    if (error) *error = QStringLiteral("Task data root is unavailable.");
+    if (error) *error = QStringLiteral("Session data root is unavailable.");
     return false;
   }
 
-  QFile file(taskIndexPath());
+  QFile file(sessionIndexPath());
   if (!file.exists()) {
-    *tasks = {};
+    *sessions = {};
     return true;
   }
   if (!file.open(QIODevice::ReadOnly)) {
-    if (error) *error = QStringLiteral("Cannot read task index.");
+    if (error) *error = QStringLiteral("Cannot read session index.");
     return false;
   }
 
@@ -718,53 +723,57 @@ bool AgentBridge::readTaskIndex(QJsonArray *tasks, QString *error) const {
   const QJsonDocument document =
       QJsonDocument::fromJson(file.readAll(), &parseError);
   if (parseError.error != QJsonParseError::NoError || !document.isObject()) {
-    if (error) *error = QStringLiteral("Task index is invalid.");
+    if (error) *error = QStringLiteral("Session index is invalid.");
     return false;
   }
 
   const QJsonObject root = document.object();
-  const QJsonValue taskValue = root.value(QStringLiteral("tasks"));
+  const QJsonValue sessionValue = root.contains(QStringLiteral("sessions"))
+                                      ? root.value(QStringLiteral("sessions"))
+                                      : root.value(QStringLiteral("tasks"));
   if (root.value(QStringLiteral("version")).toInt() != 1 ||
-      !taskValue.isArray()) {
-    if (error) *error = QStringLiteral("Task index is invalid.");
+      !sessionValue.isArray()) {
+    if (error) *error = QStringLiteral("Session index is invalid.");
     return false;
   }
 
-  QSet<QString> taskIds;
-  const QJsonArray storedTasks = taskValue.toArray();
-  for (const QJsonValue &value : storedTasks) {
-    if (!value.isObject() || !validTaskObject(value.toObject())) {
-      if (error) *error = QStringLiteral("Task index is invalid.");
+  QSet<QString> sessionIds;
+  const QJsonArray storedSessions = sessionValue.toArray();
+  for (const QJsonValue &value : storedSessions) {
+    if (!value.isObject() || !validSessionObject(value.toObject())) {
+      if (error) *error = QStringLiteral("Session index is invalid.");
       return false;
     }
     const QString id = value.toObject().value(QStringLiteral("id")).toString();
-    if (taskIds.contains(id)) {
-      if (error) *error = QStringLiteral("Task index is invalid.");
+    if (sessionIds.contains(id)) {
+      if (error) *error = QStringLiteral("Session index is invalid.");
       return false;
     }
-    taskIds.insert(id);
+    sessionIds.insert(id);
   }
 
-  *tasks = storedTasks;
+  *sessions = storedSessions;
   return true;
 }
 
-bool AgentBridge::writeTaskIndex(const QJsonArray &tasks, QString *error) const {
+bool AgentBridge::writeSessionIndex(const QJsonArray &sessions,
+                                    QString *error) const {
   if (!QDir().mkpath(dataRoot_)) {
-    if (error) *error = QStringLiteral("Task data root is unavailable.");
+    if (error) *error = QStringLiteral("Session data root is unavailable.");
     return false;
   }
 
   const QJsonObject root{{QStringLiteral("version"), 1},
-                         {QStringLiteral("tasks"), tasks}};
+                         {QStringLiteral("sessions"), sessions}};
   const QByteArray contents =
       QJsonDocument(root).toJson(QJsonDocument::Indented);
-  QSaveFile file(taskIndexPath());
+  QSaveFile file(sessionIndexPath());
   if (!file.open(QIODevice::WriteOnly) || file.write(contents) != contents.size() ||
       !file.commit()) {
-    if (error) *error = QStringLiteral("Cannot write task index.");
+    if (error) *error = QStringLiteral("Cannot write session index.");
     return false;
   }
-  QFile::setPermissions(taskIndexPath(), QFile::ReadOwner | QFile::WriteOwner);
+  QFile::setPermissions(sessionIndexPath(),
+                        QFile::ReadOwner | QFile::WriteOwner);
   return true;
 }

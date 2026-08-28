@@ -1,22 +1,28 @@
-import type { AgentBridge, AgentEvent, AgentTask } from "./agent-contract";
+import type {
+  AgentBridge,
+  AgentEvent,
+  AgentSessionRecord,
+} from "./agent-contract";
 import type { RuntimeAgentBridge } from "./agent-bridge";
 
 export function createE2EAgentBridge(): RuntimeAgentBridge {
   const listeners = new Set<(event: AgentEvent) => void>();
-  const tasks: AgentTask[] = [];
+  const sessions: AgentSessionRecord[] = [];
   const emit = (event: AgentEvent) => {
     for (const listener of listeners) listener(event);
   };
 
   return {
-    listTasks: async () => [...tasks],
-    saveTask: async (task) => {
-      const existingIndex = tasks.findIndex((item) => item.id === task.id);
-      if (existingIndex >= 0) tasks.splice(existingIndex, 1);
-      tasks.unshift(task);
+    listSessions: async () => [...sessions],
+    saveSession: async (session) => {
+      const existingIndex = sessions.findIndex(
+        (item) => item.id === session.id,
+      );
+      if (existingIndex >= 0) sessions.splice(existingIndex, 1);
+      sessions.unshift(session);
     },
-    openProjectSession: async ({ projectPath }) => ({
-      sessionId: "e2e-session",
+    openSession: async ({ projectPath, sessionId }) => ({
+      sessionId,
       projectPath,
       state: "ready" as const,
       history: { messages: [] },

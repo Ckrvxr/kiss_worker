@@ -1,8 +1,8 @@
 import { Icon } from "../../components/Icon";
-import type { TaskRecord } from "../home/task-state";
+import type { SessionRecord } from "../home/task-state";
 
 export function WorkspacePreview(props: {
-  task: TaskRecord;
+  session: SessionRecord;
   onBack: () => void;
 }) {
   return (
@@ -18,12 +18,12 @@ export function WorkspacePreview(props: {
       <div class="workspace-preview__context">
         <div>
           <span>Task</span>
-          <strong>{props.task.title}</strong>
+          <strong>{props.session.title}</strong>
         </div>
         <div>
           <span>Project</span>
           <strong>
-            {props.task.folderPath.split(/[\\/]/).filter(Boolean).at(-1)}
+            {props.session.folderPath.split(/[\\/]/).filter(Boolean).at(-1)}
           </strong>
         </div>
       </div>

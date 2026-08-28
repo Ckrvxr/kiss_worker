@@ -1,6 +1,6 @@
 import { createSignal, onCleanup, onMount, Show } from "solid-js";
 import { HomeView, type FolderPicker } from "../features/home/HomeView";
-import type { TaskRecord } from "../features/home/task-state";
+import type { SessionRecord } from "../features/home/task-state";
 import { ConversationView } from "../features/conversation/ConversationView";
 import { Sidebar } from "../features/shell/Sidebar";
 import { createAppRouter } from "./app-router";
@@ -13,65 +13,72 @@ type AppProps = {
 
 export function App(props: AppProps) {
   const router = createAppRouter();
-  const [tasks, setTasks] = createSignal<TaskRecord[]>([]);
-  const [tasksLoaded, setTasksLoaded] = createSignal(false);
+  const [sessions, setSessions] = createSignal<SessionRecord[]>([]);
+  const [sessionsLoaded, setSessionsLoaded] = createSignal(false);
   const [storageError, setStorageError] = createSignal<string>();
 
   onCleanup(router.dispose);
 
-  const rememberTask = (task: TaskRecord) => {
-    setTasks((currentTasks) => [
-      task,
-      ...currentTasks.filter((currentTask) => currentTask.id !== task.id),
+  const rememberSession = (session: SessionRecord) => {
+    setSessions((currentSessions) => [
+      session,
+      ...currentSessions.filter(
+        (currentSession) => currentSession.id !== session.id,
+      ),
     ]);
   };
 
-  const openTask = async (task: TaskRecord) => {
+  const openSession = async (session: SessionRecord) => {
     try {
-      await props.agentBridge.saveTask(task);
+      await props.agentBridge.saveSession(session);
       setStorageError(undefined);
-      rememberTask(task);
-      router.navigate({ name: "conversation", taskId: task.id });
+      rememberSession(session);
+      router.navigate({ name: "conversation", sessionId: session.id });
     } catch (error: unknown) {
       setStorageError(
-        `任务保存失败：${error instanceof Error ? error.message : String(error)}`,
+        `会话保存失败：${error instanceof Error ? error.message : String(error)}`,
       );
     }
   };
 
-  const openPersistedTask = (task: TaskRecord) => {
-    rememberTask(task);
-    router.navigate({ name: "conversation", taskId: task.id });
+  const openPersistedSession = (session: SessionRecord) => {
+    router.navigate({ name: "conversation", sessionId: session.id });
   };
 
   onMount(() => {
     void props.agentBridge
-      .listTasks()
-      .then((loadedTasks) => {
-        setTasks(loadedTasks);
+      .listSessions()
+      .then((loadedSessions) => {
+        setSessions(loadedSessions);
         setStorageError(undefined);
       })
       .catch((error: unknown) => {
         setStorageError(
-          `任务加载失败：${error instanceof Error ? error.message : String(error)}`,
+          `会话加载失败：${error instanceof Error ? error.message : String(error)}`,
         );
       })
-      .finally(() => setTasksLoaded(true));
+      .finally(() => setSessionsLoaded(true));
   });
 
   const goHome = () => router.navigate({ name: "home" }, "replace");
 
-  const activeTask = () => {
+  const activeSession = () => {
     const route = router.route();
     if (route.name !== "conversation") return null;
-    return tasks().find((task) => task.id === route.taskId) ?? null;
+    return sessions().find((session) => session.id === route.sessionId) ?? null;
+  };
+
+  const activeSessionId = () => {
+    const route = router.route();
+    return route.name === "conversation" ? route.sessionId : undefined;
   };
 
   return (
     <div class="app-shell">
       <Sidebar
-        tasks={tasks()}
-        onConversationSelect={openPersistedTask}
+        sessions={sessions()}
+        activeSessionId={activeSessionId()}
+        onSessionSelect={openPersistedSession}
         onNewChat={goHome}
       />
       <div class="app-shell__main">
@@ -83,23 +90,32 @@ export function App(props: AppProps) {
           )}
         </Show>
         <Show when={router.route().name === "home"}>
-          <HomeView picker={props.folderPicker} onTaskCreated={openTask} />
+          <HomeView
+            picker={props.folderPicker}
+            onSessionCreated={openSession}
+          />
         </Show>
-        <Show when={router.route().name === "conversation" && activeTask()}>
-          {(task) => (
-            <ConversationView task={task()} agentBridge={props.agentBridge} />
+        <Show
+          when={router.route().name === "conversation" && activeSession()}
+          keyed
+        >
+          {(session) => (
+            <ConversationView
+              session={session}
+              agentBridge={props.agentBridge}
+            />
           )}
         </Show>
         <Show
           when={
             router.route().name === "conversation" &&
-            tasksLoaded() &&
-            !activeTask()
+            sessionsLoaded() &&
+            !activeSession()
           }
         >
           <main class="conversation-view conversation-view--unavailable">
             <h1>Conversation unavailable</h1>
-            <p>This conversation is not present in the local task index.</p>
+            <p>This session is not present in the local session index.</p>
             <button type="button" onClick={goHome}>
               Back to Home
             </button>

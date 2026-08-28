@@ -15,6 +15,7 @@ class PiProcessTest : public QObject {
   void startsWithPrivateDirectoriesAndProjectCwd();
   void startsWithConfiguredOpenRouterModelAndKeepsKeyOutOfArgs();
   void writesOpenAiCompatibleModelConfigAndThinkingLevel();
+  void preservesConfiguredApiKeyWhenLaunchKeyIsAbsent();
   void sendsPromptAsJsonlAndReceivesEvents();
   void rejectsInvalidStartupDirectories();
 };
@@ -137,6 +138,58 @@ void PiProcessTest::writesOpenAiCompatibleModelConfigAndThinkingLevel() {
   const QJsonObject session = waitForEvent(events, "session");
   QCOMPARE(session.value("thinking").toString(), options.thinkingLevel);
   QVERIFY(!session.value("arguments").toArray().contains(options.apiKey));
+  process.stop();
+}
+
+void PiProcessTest::preservesConfiguredApiKeyWhenLaunchKeyIsAbsent() {
+  QTemporaryDir project;
+  QTemporaryDir agentDir;
+  QTemporaryDir sessionDir;
+  QVERIFY(project.isValid());
+  QVERIFY(agentDir.isValid());
+  QVERIFY(sessionDir.isValid());
+
+  const QString configPath =
+      QDir(agentDir.path()).filePath(QStringLiteral("models.json"));
+  const QJsonObject existingConfig{
+      {"providers",
+       QJsonObject{
+           {"openai-compatible",
+            QJsonObject{{"apiKey", "persisted-local-key"},
+                        {"baseUrl", "http://127.0.0.1:8317/v1"},
+                        {"api", "openai-responses"},
+                        {"models", QJsonArray{}}}}}}};
+  QFile configFile(configPath);
+  QVERIFY(configFile.open(QIODevice::WriteOnly));
+  const QByteArray existingContents =
+      QJsonDocument(existingConfig).toJson(QJsonDocument::Compact);
+  QCOMPARE(configFile.write(existingContents), existingContents.size());
+  configFile.close();
+
+  PiLaunchOptions options;
+  options.provider = "openai-compatible";
+  options.model = "gpt-5.6-luna";
+  options.baseUrl = "http://127.0.0.1:8317/v1";
+
+  PiProcess process;
+  QSignalSpy events(&process, &PiProcess::jsonObjectReceived);
+  QVERIFY(process.start(fakePiProgram(), project.path(), agentDir.path(),
+                        sessionDir.path(), nullptr,
+                        "project-session-persisted-key", options));
+
+  QVERIFY(configFile.open(QIODevice::ReadOnly));
+  const QJsonObject config =
+      QJsonDocument::fromJson(configFile.readAll()).object();
+  const QJsonObject provider =
+      config.value("providers")
+          .toObject()
+          .value("openai-compatible")
+          .toObject();
+  QCOMPARE(provider.value("apiKey").toString(),
+           QString("persisted-local-key"));
+  const QJsonObject session = waitForEvent(events, "session");
+  QVERIFY(session.value("kissWorkerApiKeyPresent").toBool());
+
   process.stop();
 }
 

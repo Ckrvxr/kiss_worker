@@ -27,7 +27,7 @@ export type AgentSession = {
   history?: AgentSessionHistory;
 };
 
-export type AgentTask = {
+export type AgentSessionRecord = {
   id: string;
   title: string;
   prompt: string;
@@ -70,9 +70,12 @@ export type AgentEvent =
     };
 
 export interface AgentBridge {
-  listTasks(): Promise<AgentTask[]>;
-  saveTask(task: AgentTask): Promise<void>;
-  openProjectSession(input: { projectPath: string }): Promise<AgentSession>;
+  listSessions(): Promise<AgentSessionRecord[]>;
+  saveSession(session: AgentSessionRecord): Promise<void>;
+  openSession(input: {
+    sessionId: string;
+    projectPath: string;
+  }): Promise<AgentSession>;
   prompt(input: { sessionId: string; message: string }): Promise<void>;
   abort(input: { sessionId: string }): Promise<void>;
   close(input: { sessionId: string }): Promise<void>;

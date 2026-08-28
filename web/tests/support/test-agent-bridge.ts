@@ -3,11 +3,11 @@ import type {
   AgentBridge,
   AgentEvent,
   AgentSessionHistory,
-  AgentTask,
+  AgentSessionRecord,
 } from "../../src/bridge/agent-contract";
 
 type TestBridgeOptions = {
-  tasks?: AgentTask[];
+  sessions?: AgentSessionRecord[];
   history?: AgentSessionHistory;
   response?: string;
   completePrompt?: boolean;
@@ -17,22 +17,22 @@ export function createExplicitTestBridge(
   options: TestBridgeOptions = {},
 ): AgentBridge {
   const listeners = new Set<(event: AgentEvent) => void>();
-  const tasks = [...(options.tasks ?? [])];
+  const sessions = [...(options.sessions ?? [])];
   const emit = (event: AgentEvent) => {
     for (const listener of listeners) listener(event);
   };
 
   return {
-    listTasks: vi.fn(async () => [...tasks]),
-    saveTask: vi.fn(async (task: AgentTask) => {
-      const existingIndex = tasks.findIndex(
-        (currentTask) => currentTask.id === task.id,
+    listSessions: vi.fn(async () => [...sessions]),
+    saveSession: vi.fn(async (session: AgentSessionRecord) => {
+      const existingIndex = sessions.findIndex(
+        (currentSession) => currentSession.id === session.id,
       );
-      if (existingIndex >= 0) tasks.splice(existingIndex, 1);
-      tasks.unshift(task);
+      if (existingIndex >= 0) sessions.splice(existingIndex, 1);
+      sessions.unshift(session);
     }),
-    openProjectSession: vi.fn(async ({ projectPath }) => ({
-      sessionId: "test-session",
+    openSession: vi.fn(async ({ projectPath, sessionId }) => ({
+      sessionId,
       projectPath,
       state: "ready" as const,
       history: options.history ?? { messages: [] },

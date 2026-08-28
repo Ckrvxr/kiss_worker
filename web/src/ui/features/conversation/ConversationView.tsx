@@ -19,7 +19,7 @@ import {
   toggleExecutionProcess,
   type ConversationMessage,
 } from "./conversation-state";
-import type { TaskRecord } from "../home/task-state";
+import type { SessionRecord } from "../home/task-state";
 import type { AgentBridge, AgentEvent } from "../../../bridge/agent-contract";
 
 type ConversationRunStatus = "running" | "completed" | "error";
@@ -57,15 +57,15 @@ function ConversationStatusLight(props: { status: ConversationRunStatus }) {
 }
 
 export type ConversationViewProps = {
-  task: TaskRecord;
+  session: SessionRecord;
   agentBridge: AgentBridge;
 };
 
 export function ConversationView(props: ConversationViewProps) {
-  const initialPrompt = () => props.task.prompt;
+  const initialPrompt = () => props.session.prompt;
   const initialMessages = createLiveConversation(
     initialPrompt(),
-    props.task.id,
+    props.session.id,
   );
   const initialAssistantId = initialMessages.find(
     (message) => message.role === "assistant",
@@ -109,12 +109,7 @@ export function ConversationView(props: ConversationViewProps) {
       : undefined;
 
   const handleLiveEvent = (event: AgentEvent) => {
-    const currentSessionId = liveSessionId();
-    if (
-      currentSessionId &&
-      event.sessionId &&
-      event.sessionId !== currentSessionId
-    ) {
+    if (event.sessionId && event.sessionId !== props.session.id) {
       return;
     }
     const assistant = activeAssistant();
@@ -265,7 +260,7 @@ export function ConversationView(props: ConversationViewProps) {
   const appendLiveConversation = (prompt: string) => {
     const nextConversation = createLiveConversation(
       prompt,
-      `${props.task.id}-follow-up-${turn()}`,
+      `${props.session.id}-follow-up-${turn()}`,
     );
     setTurn((value) => value + 1);
     setMessages((currentMessages) => [...currentMessages, ...nextConversation]);
@@ -312,7 +307,10 @@ export function ConversationView(props: ConversationViewProps) {
     unsubscribe = props.agentBridge.subscribe(handleLiveEvent);
 
     void props.agentBridge
-      .openProjectSession({ projectPath: props.task.folderPath })
+      .openSession({
+        projectPath: props.session.folderPath,
+        sessionId: props.session.id,
+      })
       .then(async (session) => {
         if (disposed) {
           await props.agentBridge.close({ sessionId: session.sessionId });
@@ -326,7 +324,7 @@ export function ConversationView(props: ConversationViewProps) {
         }
         const liveConversation = createLiveConversation(
           initialPrompt(),
-          props.task.id,
+          props.session.id,
         );
         activeAssistantId = liveConversation[1].id;
         setMessages(liveConversation);
@@ -373,7 +371,7 @@ export function ConversationView(props: ConversationViewProps) {
       <header class="conversation-view__header">
         <div class="conversation-view__heading">
           <ConversationStatusLight status={conversationStatus()} />
-          <h1>{props.task.title}</h1>
+          <h1>{props.session.title}</h1>
         </div>
       </header>
 
@@ -409,7 +407,7 @@ export function ConversationView(props: ConversationViewProps) {
           <TaskComposer
             disabled={!liveSessionId() || conversationStatus() === "running"}
             formLabel="Send a follow-up message"
-            initialFolder={props.task.folderPath}
+            initialFolder={props.session.folderPath}
             placeholder="继续告诉我下一步，我会接着处理"
             showFolderPicker={false}
             submitLabel="Send message"

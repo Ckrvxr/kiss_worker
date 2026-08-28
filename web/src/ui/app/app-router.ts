@@ -1,24 +1,24 @@
 import { createSignal, type Accessor } from "solid-js";
 
 export type AppRoute =
-  { name: "home" } | { name: "conversation"; taskId: string };
+  { name: "home" } | { name: "conversation"; sessionId: string };
 
 type NavigationMode = "push" | "replace";
 
-export function conversationRoute(taskId: string): string {
-  return `/conversation/${encodeURIComponent(taskId)}`;
+export function conversationRoute(sessionId: string): string {
+  return `/conversation/${encodeURIComponent(sessionId)}`;
 }
 
 export function routePath(route: AppRoute): string {
-  return route.name === "home" ? "/" : conversationRoute(route.taskId);
+  return route.name === "home" ? "/" : conversationRoute(route.sessionId);
 }
 
 export function parseAppRoute(pathname: string): AppRoute {
   const prefix = "/conversation/";
   if (!pathname.startsWith(prefix)) return { name: "home" };
 
-  const taskId = decodeRouteSegment(pathname.slice(prefix.length));
-  return taskId ? { name: "conversation", taskId } : { name: "home" };
+  const sessionId = decodeRouteSegment(pathname.slice(prefix.length));
+  return sessionId ? { name: "conversation", sessionId } : { name: "home" };
 }
 
 function decodeRouteSegment(segment: string): string | null {

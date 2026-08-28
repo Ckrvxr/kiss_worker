@@ -15,7 +15,7 @@ const task = {
 describe("ConversationView", () => {
   it("keeps the real conversation header compact", () => {
     const bridge = createExplicitTestBridge({ completePrompt: false });
-    render(() => <ConversationView task={task} agentBridge={bridge} />);
+    render(() => <ConversationView session={task} agentBridge={bridge} />);
 
     const header = screen.getByRole("banner");
 
@@ -40,7 +40,7 @@ describe("ConversationView", () => {
 
   it("folds the execution process after a real bridge completion event", async () => {
     const bridge = createExplicitTestBridge({ response: "真实响应" });
-    render(() => <ConversationView task={task} agentBridge={bridge} />);
+    render(() => <ConversationView session={task} agentBridge={bridge} />);
 
     await waitFor(() => {
       expect(
@@ -57,7 +57,7 @@ describe("ConversationView", () => {
 
   it("lets a user reopen a completed execution process", async () => {
     const bridge = createExplicitTestBridge();
-    render(() => <ConversationView task={task} agentBridge={bridge} />);
+    render(() => <ConversationView session={task} agentBridge={bridge} />);
     await waitFor(() =>
       expect(
         screen.getByRole("button", { name: "Expand execution process" }),

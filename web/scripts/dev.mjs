@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
+import { unlink, writeFile } from "node:fs/promises";
 import { createConnection } from "node:net";
 import { dirname, join } from "node:path";
 import process from "node:process";
@@ -21,6 +22,7 @@ const npmCommand = process.platform === "win32" ? "npm.cmd" : "npm";
 const webRoot = dirname(dirname(fileURLToPath(import.meta.url)));
 const projectRoot = dirname(webRoot);
 const qtProgram = join(projectRoot, "qt", "build", "kiss_worker_qt");
+const devPidFile = join(projectRoot, "qt", "build", ".kiss-worker-dev.pid");
 const children = new Set();
 
 function start(command, args, env = process.env, cwd = process.cwd()) {
@@ -55,6 +57,14 @@ async function stopChildren() {
   for (const child of running) signalChild(child, "SIGKILL");
 }
 
+async function removeDevPidFile() {
+  try {
+    await unlink(devPidFile);
+  } catch (error) {
+    if (error?.code !== "ENOENT") throw error;
+  }
+}
+
 async function waitForServer(server) {
   for (let attempt = 0; attempt < 50; attempt += 1) {
     if (server.exitCode !== null) {
@@ -85,15 +95,57 @@ function assertPortAvailable() {
 }
 
 let stopping = false;
+let qt;
+let qtRestarting = false;
+let refreshPromise = Promise.resolve();
+
+function startQt() {
+  return start(
+    qtProgram,
+    [],
+    {
+      ...process.env,
+      KISS_WORKER_UI_URL: uiUrl.toString(),
+    },
+    projectRoot,
+  );
+}
+
+async function restartQt() {
+  if (stopping || !qt || qt.exitCode !== null) return;
+
+  const currentQt = qt;
+  qtRestarting = true;
+  signalChild(currentQt, "SIGTERM");
+  await once(currentQt, "close");
+  if (stopping) return;
+
+  qt = startQt();
+  qtRestarting = false;
+}
+
+function requestRefresh() {
+  refreshPromise = refreshPromise
+    .then(() => restartQt())
+    .catch((error) => {
+      console.error(
+        `Qt refresh failed: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return shutdown(1);
+    });
+}
+
 async function shutdown(exitCode) {
   if (stopping) return;
   stopping = true;
   await stopChildren();
+  await removeDevPidFile();
   process.exitCode = exitCode;
 }
 
 process.on("SIGINT", () => void shutdown(0));
 process.on("SIGTERM", () => void shutdown(0));
+process.on("SIGUSR2", requestRefresh);
 
 try {
   await assertPortAvailable();
@@ -104,17 +156,13 @@ try {
     webRoot,
   );
   await waitForServer(vite);
-  const qt = start(
-    qtProgram,
-    [],
-    {
-      ...process.env,
-      KISS_WORKER_UI_URL: uiUrl.toString(),
-    },
-    projectRoot,
-  );
-  const [code, signal] = await once(qt, "close");
-  if (!stopping) {
+  await writeFile(devPidFile, `${process.pid}\n`, "utf8");
+  qt = startQt();
+  while (!stopping) {
+    const exitedQt = qt;
+    const [code, signal] = await once(exitedQt, "close");
+    if (stopping || qtRestarting || qt !== exitedQt) continue;
+
     const reason = signal ? `signal ${signal}` : `code ${code}`;
     console.error(`Qt host exited unexpectedly (${reason})`);
     await shutdown(code === 0 ? 1 : (code ?? 1));

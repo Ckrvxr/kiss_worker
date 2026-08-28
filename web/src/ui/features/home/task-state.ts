@@ -1,31 +1,31 @@
-import type { AgentTask } from "../../../bridge/agent-contract";
+import type { AgentSessionRecord } from "../../../bridge/agent-contract";
 
-export type TaskRecord = AgentTask;
+export type SessionRecord = AgentSessionRecord;
 
-export function canSubmitTask(
+export function canSubmitSession(
   folderPath: string | null,
   prompt: string,
 ): boolean {
   return Boolean(folderPath && prompt.trim());
 }
 
-export function createTaskTitle(prompt: string): string {
+export function createSessionTitle(prompt: string): string {
   const firstLine = prompt
     .split("\n")
     .map((line) => line.trim())
     .find(Boolean);
 
-  return firstLine ?? "New task";
+  return firstLine ?? "New session";
 }
 
-export function createTaskRecord(
+export function createSessionRecord(
   folderPath: string,
   prompt: string,
   createId: () => string = () => crypto.randomUUID(),
-): TaskRecord {
+): SessionRecord {
   return {
     id: createId(),
-    title: createTaskTitle(prompt),
+    title: createSessionTitle(prompt),
     prompt,
     folderPath,
     status: "recent",

@@ -3,7 +3,7 @@ import type {
   AgentBridge,
   AgentEvent,
   AgentSession,
-  AgentTask,
+  AgentSessionRecord,
 } from "../src/bridge/agent-contract";
 
 describe("AgentBridge contract", () => {
@@ -18,17 +18,17 @@ describe("AgentBridge contract", () => {
       sessionId: session.sessionId,
       delta: "hello",
     };
-    const task: AgentTask = {
-      id: "task-1",
+    const sessionRecord: AgentSessionRecord = {
+      id: "session-1",
       title: "Inspect project",
       prompt: "Inspect project",
       folderPath: "/Users/me/project",
       status: "recent",
     };
     const bridge: AgentBridge = {
-      listTasks: async () => [task],
-      saveTask: async () => undefined,
-      openProjectSession: async () => session,
+      listSessions: async () => [sessionRecord],
+      saveSession: async () => undefined,
+      openSession: async () => session,
       prompt: async () => undefined,
       abort: async () => undefined,
       close: async () => undefined,

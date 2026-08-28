@@ -1,11 +1,11 @@
-import { fireEvent, screen, waitFor } from "@testing-library/dom";
+import { fireEvent, screen, waitFor, within } from "@testing-library/dom";
 import { render } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it } from "vitest";
 import { App } from "../src/ui/app/App";
 import { createExplicitTestBridge } from "./support/test-agent-bridge";
 
-const persistedTask = {
-  id: "persisted-task",
+const persistedSession = {
+  id: "persisted-session",
   title: "恢复的真实任务",
   prompt: "继续恢复这个任务",
   folderPath: "/Users/me/kiss-worker",
@@ -17,7 +17,7 @@ describe("Kiss Worker app shell", () => {
     window.history.replaceState({}, "", "/");
   });
 
-  it("persists a submitted task before opening its real conversation", async () => {
+  it("persists a submitted session before opening its real conversation", async () => {
     const bridge = createExplicitTestBridge({
       response: "来自真实桥接层的响应",
     });
@@ -50,7 +50,7 @@ describe("Kiss Worker app shell", () => {
     );
     expect(screen.getByRole("log", { name: "Conversation" })).toBeTruthy();
     expect(window.location.pathname).toMatch(/^\/conversation\//);
-    expect(bridge.saveTask).toHaveBeenCalledWith({
+    expect(bridge.saveSession).toHaveBeenCalledWith({
       id: expect.any(String),
       title: "Make the welcome screen friendlier",
       prompt: "Make the welcome screen friendlier",
@@ -70,23 +70,73 @@ describe("Kiss Worker app shell", () => {
     expect(screen.getByText("Add a friendly progress note")).toBeTruthy();
   });
 
-  it("opens a persisted conversation from the real sidebar task list", async () => {
-    const bridge = createExplicitTestBridge({ tasks: [persistedTask] });
+  it("opens a persisted conversation from the real sidebar session list", async () => {
+    const bridge = createExplicitTestBridge({ sessions: [persistedSession] });
     render(() => <App agentBridge={bridge} />);
 
     await waitFor(() =>
       expect(
-        screen.getAllByRole("button", { name: persistedTask.title }).length,
+        screen.getAllByRole("button", { name: persistedSession.title }).length,
       ).toBeGreaterThan(0),
     );
     await fireEvent.click(
-      screen.getAllByRole("button", { name: persistedTask.title })[0],
+      screen.getAllByRole("button", { name: persistedSession.title })[0],
     );
 
-    expect(window.location.pathname).toBe("/conversation/persisted-task");
+    expect(window.location.pathname).toBe("/conversation/persisted-session");
     expect(
-      screen.getByRole("heading", { name: persistedTask.title }),
+      screen.getByRole("heading", { name: persistedSession.title }),
     ).toBeTruthy();
+  });
+
+  it("keeps persisted session order stable when switching sessions", async () => {
+    const firstSession = {
+      id: "session-first",
+      title: "第一个会话",
+      prompt: "第一个会话的问题",
+      folderPath: "/Users/me/kiss-worker",
+      status: "recent" as const,
+    };
+    const secondSession = {
+      id: "session-second",
+      title: "第二个会话",
+      prompt: "第二个会话的问题",
+      folderPath: "/Users/me/kiss-worker",
+      status: "recent" as const,
+    };
+    const bridge = createExplicitTestBridge({
+      sessions: [firstSession, secondSession],
+    });
+    render(() => <App agentBridge={bridge} />);
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: secondSession.title }),
+      ).toBeTruthy(),
+    );
+    const sessionsRegion = screen.getByRole("region", {
+      name: "Sessions 会话",
+    });
+    const sessionOrder = () =>
+      Array.from(
+        sessionsRegion.querySelectorAll<HTMLButtonElement>(
+          ".sidebar-link--subtle",
+        ),
+      ).map((button) => button.getAttribute("aria-label"));
+
+    expect(sessionOrder()).toEqual([firstSession.title, secondSession.title]);
+    await fireEvent.click(
+      within(sessionsRegion).getByRole("button", {
+        name: secondSession.title,
+      }),
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByRole("heading", { name: secondSession.title }),
+      ).toBeTruthy(),
+    );
+
+    expect(sessionOrder()).toEqual([firstSession.title, secondSession.title]);
   });
 
   it("does not fabricate a conversation for an unknown route", async () => {

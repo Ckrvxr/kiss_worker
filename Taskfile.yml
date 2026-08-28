@@ -16,13 +16,19 @@ tasks:
       - task: qt:build
       - node web/scripts/dev.mjs
 
+  refresh:
+    desc: Incrementally rebuild and refresh the running Qt desktop host
+    cmds:
+      - task: qt:build
+      - node web/scripts/refresh.mjs
+
   dev:check:
     internal: true
     preconditions:
       - sh: command -v node >/dev/null 2>&1
         msg: "Node.js is required to run the development server."
       - sh: test -n "${KISS_WORKER_PI_PROGRAM:-}" && test -x "$KISS_WORKER_PI_PROGRAM"
-        msg: "KISS_WORKER_PI_PROGRAM must point to an executable absolute Pi path."
+        msg: "KISS_WORKER_PI_PROGRAM must point to an executable absolute path for Pi."
 
   test:
     desc: Run frontend unit and Qt tests

@@ -4,24 +4,29 @@ import {
   type ComposerSubmission,
   type FolderPicker,
 } from "../../components/TaskComposer";
-import { canSubmitTask, createTaskRecord, type TaskRecord } from "./task-state";
+import {
+  canSubmitSession,
+  createSessionRecord,
+  type SessionRecord,
+} from "./task-state";
 
 export type { FolderPicker } from "../../components/TaskComposer";
 
 export type HomeViewProps = {
   picker?: FolderPicker;
-  onTaskCreated: (task: TaskRecord) => void;
+  onSessionCreated: (session: SessionRecord) => void;
 };
 
 export function HomeView(props: HomeViewProps) {
-  const [createdTask, setCreatedTask] = createSignal<TaskRecord | null>(null);
+  const [createdSession, setCreatedSession] =
+    createSignal<SessionRecord | null>(null);
 
-  const submitTask = ({ folderPath, prompt }: ComposerSubmission) => {
-    if (!folderPath || !canSubmitTask(folderPath, prompt)) return;
+  const submitSession = ({ folderPath, prompt }: ComposerSubmission) => {
+    if (!folderPath || !canSubmitSession(folderPath, prompt)) return;
 
-    const task = createTaskRecord(folderPath, prompt);
-    setCreatedTask(task);
-    props.onTaskCreated(task);
+    const session = createSessionRecord(folderPath, prompt);
+    setCreatedSession(session);
+    props.onSessionCreated(session);
   };
 
   return (
@@ -43,17 +48,15 @@ export function HomeView(props: HomeViewProps) {
         </div>
         <p class="eyebrow">YOUR LOCAL AI WORKSPACE</p>
         <h1>下午好，准备开始吗？</h1>
-        <p class="home-view__subtitle">
-          挑一个项目，让我们一起把下一件事做好。
-        </p>
+        <p class="home-view__subtitle">挑一个项目，让我们一起开始新的会话。</p>
 
-        <TaskComposer picker={props.picker} onSubmit={submitTask} />
+        <TaskComposer picker={props.picker} onSubmit={submitSession} />
 
-        <Show when={createdTask()}>
+        <Show when={createdSession()}>
           {(task) => (
             <div aria-live="polite" class="task-created" role="status">
               <span class="task-created__check">✓</span>
-              <span>任务已准备好：{task().title}</span>
+              <span>会话已准备好：{task().title}</span>
             </div>
           )}
         </Show>

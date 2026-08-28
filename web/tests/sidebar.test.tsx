@@ -1,10 +1,13 @@
 import { fireEvent, screen, within } from "@testing-library/dom";
 import { render } from "@solidjs/testing-library";
 import { describe, expect, it, vi } from "vitest";
-import type { TaskRecord } from "../src/ui/features/home/task-state";
+import type { SessionRecord } from "../src/ui/features/home/task-state";
 import { Sidebar } from "../src/ui/features/shell/Sidebar";
 
-function task(title: string, folderPath = "/Users/me/kiss-worker"): TaskRecord {
+function session(
+  title: string,
+  folderPath = "/Users/me/kiss-worker",
+): SessionRecord {
   return {
     id: title.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
     title,
@@ -15,23 +18,23 @@ function task(title: string, folderPath = "/Users/me/kiss-worker"): TaskRecord {
 }
 
 const sidebarTasks = [
-  task("Polish the home experience"),
-  task("Review the local-first architecture"),
-  task("Add project folder flow"),
-  task("Design a friendly local-first workspace for everyday agent work"),
-  task("Connect local providers safely"),
-  task("Prepare the first public release"),
-  task("Fix API retry loop"),
-  task("Sketch a research plan", "/Users/me/study-sprint"),
-  task("Organize this week's notes", "/Users/me/study-sprint"),
-  task("Summarize the paper collection", "/Users/me/study-sprint"),
-  task("Build a spaced repetition routine", "/Users/me/study-sprint"),
-  task("Prepare a focused reading list", "/Users/me/study-sprint"),
-  task("Review the learning goals", "/Users/me/study-sprint"),
+  session("Polish the home experience"),
+  session("Review the local-first architecture"),
+  session("Add project folder flow"),
+  session("Design a friendly local-first workspace for everyday agent work"),
+  session("Connect local providers safely"),
+  session("Prepare the first public release"),
+  session("Fix API retry loop"),
+  session("Sketch a research plan", "/Users/me/study-sprint"),
+  session("Organize this week's notes", "/Users/me/study-sprint"),
+  session("Summarize the paper collection", "/Users/me/study-sprint"),
+  session("Build a spaced repetition routine", "/Users/me/study-sprint"),
+  session("Prepare a focused reading list", "/Users/me/study-sprint"),
+  session("Review the learning goals", "/Users/me/study-sprint"),
 ];
 
 function renderSidebar() {
-  return render(() => <Sidebar tasks={sidebarTasks} />);
+  return render(() => <Sidebar sessions={sidebarTasks} />);
 }
 
 describe("Sidebar", () => {
@@ -46,7 +49,7 @@ describe("Sidebar", () => {
     expect(screen.getByText("Plugins")).toBeTruthy();
     expect(screen.getByText("Settings")).toBeTruthy();
     expect(screen.queryByText("Pinned")).toBeNull();
-    expect(screen.getByText("Tasks")).toBeTruthy();
+    expect(screen.getByText("Sessions 会话")).toBeTruthy();
     expect(screen.queryByText("Projects")).toBeNull();
     expect(screen.queryByText("Recents")).toBeNull();
     expect(screen.getAllByText("Polish the home experience")).toHaveLength(1);
@@ -68,13 +71,15 @@ describe("Sidebar", () => {
       fixedControls?.contains(screen.getByRole("button", { name: "Search" })),
     ).toBe(true);
     expect(scrollContent?.contains(screen.getByText("Navigate"))).toBe(true);
-    expect(scrollContent?.contains(screen.getByText("Tasks"))).toBe(true);
+    expect(scrollContent?.contains(screen.getByText("Sessions 会话"))).toBe(
+      true,
+    );
   });
 
   it("keeps icons fixed when task labels are long", () => {
     const longTitle =
       "这是一条非常长的任务名称，用来验证侧栏省略不会挤压左侧图标";
-    render(() => <Sidebar tasks={[task(longTitle)]} />);
+    render(() => <Sidebar sessions={[session(longTitle)]} />);
 
     const taskButton = screen.getByRole("button", { name: longTitle });
     const icon = taskButton.querySelector("svg");
@@ -118,14 +123,11 @@ describe("Sidebar", () => {
     expect(onNewChat).toHaveBeenCalledOnce();
   });
 
-  it("calls the conversation action with the persisted task", async () => {
-    const onConversationSelect = vi.fn();
+  it("calls the session action with the persisted session", async () => {
+    const onSessionSelect = vi.fn();
 
     render(() => (
-      <Sidebar
-        tasks={sidebarTasks}
-        onConversationSelect={onConversationSelect}
-      />
+      <Sidebar sessions={sidebarTasks} onSessionSelect={onSessionSelect} />
     ));
 
     await fireEvent.click(
@@ -134,7 +136,7 @@ describe("Sidebar", () => {
       })[0],
     );
 
-    expect(onConversationSelect).toHaveBeenCalledWith(sidebarTasks[0]);
+    expect(onSessionSelect).toHaveBeenCalledWith(sidebarTasks[0]);
   });
 
   it("filters persisted tasks from the sidebar search", async () => {
@@ -154,7 +156,7 @@ describe("Sidebar", () => {
     expect(screen.queryByText("Fix API retry loop")).toBeNull();
     expect(screen.queryByText("Study Sprint")).toBeNull();
     expect(
-      within(screen.getByRole("region", { name: "Tasks" })).getByText(
+      within(screen.getByRole("region", { name: "Sessions 会话" })).getByText(
         "Sketch a research plan",
       ),
     ).toBeTruthy();
@@ -184,12 +186,12 @@ describe("Sidebar", () => {
     expect(screen.queryByText("Connect local providers safely")).toBeNull();
     expect(screen.queryByText("Prepare a focused reading list")).toBeNull();
     expect(
-      screen.getByRole("button", { name: "Load more tasks" }),
+      screen.getByRole("button", { name: "Load more sessions" }),
     ).toBeTruthy();
 
     await fireEvent.click(
       screen.getByRole("button", {
-        name: "Load more tasks",
+        name: "Load more sessions",
       }),
     );
 
@@ -199,30 +201,30 @@ describe("Sidebar", () => {
     expect(screen.queryByText("Prepare a focused reading list")).toBeNull();
 
     await fireEvent.click(
-      screen.getByRole("button", { name: "Load more tasks" }),
+      screen.getByRole("button", { name: "Load more sessions" }),
     );
 
     expect(screen.getByText("Prepare a focused reading list")).toBeTruthy();
     expect(
-      screen.getByRole("button", { name: "Load more tasks" }),
+      screen.getByRole("button", { name: "Load more sessions" }),
     ).toBeTruthy();
 
     await fireEvent.click(
-      screen.getByRole("button", { name: "Load more tasks" }),
+      screen.getByRole("button", { name: "Load more sessions" }),
     );
 
     expect(screen.getByText("Review the learning goals")).toBeTruthy();
     expect(
-      screen.queryByRole("button", { name: "Load more tasks" }),
+      screen.queryByRole("button", { name: "Load more sessions" }),
     ).toBeNull();
   });
 
   it("can collapse and expand the task section", async () => {
     renderSidebar();
 
-    const tasks = screen.getByRole("region", { name: "Tasks" });
+    const tasks = screen.getByRole("region", { name: "Sessions 会话" });
     const toggle = within(tasks).getByRole("button", {
-      name: "Collapse Tasks",
+      name: "Collapse Sessions 会话",
     });
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
 
@@ -232,7 +234,7 @@ describe("Sidebar", () => {
     expect(within(tasks).queryByText("Add project folder flow")).toBeNull();
 
     await fireEvent.click(
-      within(tasks).getByRole("button", { name: "Expand Tasks" }),
+      within(tasks).getByRole("button", { name: "Expand Sessions 会话" }),
     );
 
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
@@ -242,7 +244,7 @@ describe("Sidebar", () => {
   it("collapses each dynamic sidebar section from its heading control", async () => {
     renderSidebar();
 
-    for (const label of ["Navigate", "Tasks"]) {
+    for (const label of ["Navigate", "Sessions 会话"]) {
       expect(
         screen.getByRole("button", { name: `Collapse ${label}` }),
       ).toBeTruthy();

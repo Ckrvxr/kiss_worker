@@ -50,6 +50,9 @@ int main(int argc, char **argv) {
                                             : QString()},
                            {"openrouterApiKeyPresent",
                             !qEnvironmentVariable("OPENROUTER_API_KEY").isEmpty()},
+                           {"kissWorkerApiKeyPresent",
+                            !qEnvironmentVariable("KISS_WORKER_PI_API_KEY")
+                                 .isEmpty()},
                            {"arguments", QJsonArray::fromStringList(arguments)},
                          });
   }

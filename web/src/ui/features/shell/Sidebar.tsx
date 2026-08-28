@@ -7,7 +7,7 @@ import {
   type JSX,
 } from "solid-js";
 import { Icon, type IconName } from "../../components/Icon";
-import type { TaskRecord } from "../home/task-state";
+import type { SessionRecord } from "../home/task-state";
 
 type SidebarItem = {
   label: string;
@@ -85,9 +85,10 @@ function SidebarSection(props: {
 }
 
 export type SidebarProps = {
-  tasks?: TaskRecord[];
+  sessions?: SessionRecord[];
+  activeSessionId?: string;
   onNewChat?: () => void;
-  onConversationSelect?: (task: TaskRecord) => void;
+  onSessionSelect?: (session: SessionRecord) => void;
 };
 
 export function Sidebar(props: SidebarProps = {}) {
@@ -96,7 +97,7 @@ export function Sidebar(props: SidebarProps = {}) {
   const [isResizing, setIsResizing] = createSignal(false);
   const [isSearchOpen, setIsSearchOpen] = createSignal(false);
   const [searchQuery, setSearchQuery] = createSignal("");
-  const [taskVisibleCount, setTaskVisibleCount] =
+  const [sessionVisibleCount, setSessionVisibleCount] =
     createSignal(SIDEBAR_PAGE_SIZE);
   const [expandedSections, setExpandedSections] = createSignal<
     Record<string, boolean>
@@ -104,19 +105,20 @@ export function Sidebar(props: SidebarProps = {}) {
   let resizePointerId: number | null = null;
   let resizeHandle: HTMLElement | null = null;
   let sidebarElement: HTMLElement | null = null;
-  const tasks = () => props.tasks ?? [];
+  const sessions = () => props.sessions ?? [];
 
   const normalizedSearchQuery = () => searchQuery().trim().toLowerCase();
   const matchesSearch = (label: string) => {
     const query = normalizedSearchQuery();
     return !query || label.toLowerCase().includes(query);
   };
-  const filteredTasks = () =>
-    tasks().filter((task) => matchesSearch(task.title));
-  const visibleTasks = () => filteredTasks().slice(0, taskVisibleCount());
+  const filteredSessions = () =>
+    sessions().filter((session) => matchesSearch(session.title));
+  const visibleSessions = () =>
+    filteredSessions().slice(0, sessionVisibleCount());
   const isSectionExpanded = (label: string) =>
     expandedSections()[label] ?? true;
-  const hasSearchResults = () => filteredTasks().length > 0;
+  const hasSearchResults = () => filteredSessions().length > 0;
 
   const closeSearch = () => {
     setIsSearchOpen(false);
@@ -134,8 +136,8 @@ export function Sidebar(props: SidebarProps = {}) {
     }));
   };
 
-  const loadMoreTasks = () => {
-    setTaskVisibleCount((count) => count + SIDEBAR_PAGE_SIZE);
+  const loadMoreSessions = () => {
+    setSessionVisibleCount((count) => count + SIDEBAR_PAGE_SIZE);
   };
 
   const updateSidebarWidth = (width: number) => {
@@ -305,21 +307,28 @@ export function Sidebar(props: SidebarProps = {}) {
             </For>
           </SidebarSection>
 
-          <Show when={visibleTasks().length > 0}>
+          <Show when={visibleSessions().length > 0}>
             <SidebarSection
               collapsed={collapsed()}
-              expanded={isSectionExpanded("Tasks")}
-              label="Tasks"
-              onToggle={() => toggleSection("Tasks")}
+              expanded={isSectionExpanded("Sessions 会话")}
+              label="Sessions 会话"
+              onToggle={() => toggleSection("Sessions 会话")}
             >
-              <For each={visibleTasks()}>
+              <For each={visibleSessions()}>
                 {(item) => (
                   <button
                     aria-label={item.title}
-                    class="sidebar-link sidebar-link--subtle"
+                    aria-current={
+                      props.activeSessionId === item.id ? "page" : undefined
+                    }
+                    class={`sidebar-link sidebar-link--subtle ${
+                      props.activeSessionId === item.id
+                        ? "sidebar-link--active"
+                        : ""
+                    }`}
                     title={collapsed() ? item.title : undefined}
                     type="button"
-                    onClick={() => props.onConversationSelect?.(item)}
+                    onClick={() => props.onSessionSelect?.(item)}
                   >
                     <Icon name="message" size={18} />
                     <Show when={!collapsed()}>
@@ -328,12 +337,12 @@ export function Sidebar(props: SidebarProps = {}) {
                   </button>
                 )}
               </For>
-              <Show when={filteredTasks().length > taskVisibleCount()}>
+              <Show when={filteredSessions().length > sessionVisibleCount()}>
                 <button
-                  aria-label="Load more tasks"
+                  aria-label="Load more sessions"
                   class="sidebar-load-more"
                   type="button"
-                  onClick={loadMoreTasks}
+                  onClick={loadMoreSessions}
                 >
                   Load more
                 </button>

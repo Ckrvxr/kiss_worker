@@ -5,12 +5,14 @@ import { HomeView } from "../src/ui/features/home/HomeView";
 
 describe("HomeView", () => {
   it("guides a user from choosing a folder to creating a task", async () => {
-    const onTaskCreated = vi.fn();
+    const onSessionCreated = vi.fn();
     const picker = {
       pick: vi.fn().mockResolvedValue("/Users/me/kiss-worker"),
     };
 
-    render(() => <HomeView picker={picker} onTaskCreated={onTaskCreated} />);
+    render(() => (
+      <HomeView picker={picker} onSessionCreated={onSessionCreated} />
+    ));
 
     expect(
       screen.getByRole("heading", { name: "下午好，准备开始吗？" }),
@@ -37,7 +39,7 @@ describe("HomeView", () => {
 
     await fireEvent.click(sendButton);
 
-    expect(onTaskCreated).toHaveBeenCalledWith({
+    expect(onSessionCreated).toHaveBeenCalledWith({
       id: expect.any(String),
       title: "Polish the home experience",
       prompt: "Polish the home experience",
@@ -57,7 +59,7 @@ describe("HomeView", () => {
     const inputClick = vi.spyOn(HTMLInputElement.prototype, "click");
 
     try {
-      render(() => <HomeView onTaskCreated={vi.fn()} />);
+      render(() => <HomeView onSessionCreated={vi.fn()} />);
 
       await fireEvent.click(
         screen.getByRole("button", { name: "Open project folder" }),
@@ -88,7 +90,7 @@ describe("HomeView", () => {
 
     try {
       render(() => (
-        <HomeView picker={{ pick: vi.fn() }} onTaskCreated={vi.fn()} />
+        <HomeView picker={{ pick: vi.fn() }} onSessionCreated={vi.fn()} />
       ));
 
       const prompt = screen.getByRole("textbox", { name: "Task prompt" });
@@ -116,7 +118,7 @@ describe("HomeView", () => {
 
   it("keeps secondary shortcut buttons out of the Home focus path", () => {
     render(() => (
-      <HomeView picker={{ pick: vi.fn() }} onTaskCreated={vi.fn()} />
+      <HomeView picker={{ pick: vi.fn() }} onSessionCreated={vi.fn()} />
     ));
 
     expect(
@@ -131,7 +133,7 @@ describe("HomeView", () => {
 
   it("opens a searchable tools menu and keeps the chosen capability visible", async () => {
     render(() => (
-      <HomeView picker={{ pick: vi.fn() }} onTaskCreated={vi.fn()} />
+      <HomeView picker={{ pick: vi.fn() }} onSessionCreated={vi.fn()} />
     ));
 
     const sendButton = screen.getByRole("button", { name: "Send task" });
@@ -177,7 +179,7 @@ describe("HomeView", () => {
 
   it("closes the tools menu when clicking outside it", async () => {
     render(() => (
-      <HomeView picker={{ pick: vi.fn() }} onTaskCreated={vi.fn()} />
+      <HomeView picker={{ pick: vi.fn() }} onSessionCreated={vi.fn()} />
     ));
 
     await fireEvent.click(
@@ -196,7 +198,7 @@ describe("HomeView", () => {
 
   it("removes a selected capability from its capsule", async () => {
     render(() => (
-      <HomeView picker={{ pick: vi.fn() }} onTaskCreated={vi.fn()} />
+      <HomeView picker={{ pick: vi.fn() }} onSessionCreated={vi.fn()} />
     ));
 
     await fireEvent.click(
@@ -221,7 +223,7 @@ describe("HomeView", () => {
 
   it("shows the number of local context files added from the tools menu", async () => {
     render(() => (
-      <HomeView picker={{ pick: vi.fn() }} onTaskCreated={vi.fn()} />
+      <HomeView picker={{ pick: vi.fn() }} onSessionCreated={vi.fn()} />
     ));
 
     await fireEvent.click(

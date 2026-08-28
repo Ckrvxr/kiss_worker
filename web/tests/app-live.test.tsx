@@ -7,10 +7,10 @@ import { App } from "../src/ui/app/App";
 function createBridge(): AgentBridge {
   const listeners = new Set<(event: AgentEvent) => void>();
   return {
-    listTasks: vi.fn(async () => []),
-    saveTask: vi.fn(async () => undefined),
-    openProjectSession: vi.fn(async ({ projectPath }) => ({
-      sessionId: "session-app",
+    listSessions: vi.fn(async () => []),
+    saveSession: vi.fn(async () => undefined),
+    openSession: vi.fn(async ({ projectPath, sessionId }) => ({
+      sessionId,
       projectPath,
       state: "ready" as const,
     })),
@@ -56,14 +56,15 @@ describe("App with AgentBridge", () => {
     await waitFor(() =>
       expect(screen.getByText("App received Pi output")).toBeTruthy(),
     );
-    expect(bridge.openProjectSession).toHaveBeenCalledWith({
+    expect(bridge.openSession).toHaveBeenCalledWith({
       projectPath: "/Users/me/kiss-worker",
+      sessionId: expect.any(String),
     });
     expect(bridge.prompt).toHaveBeenCalledWith({
-      sessionId: "session-app",
+      sessionId: expect.any(String),
       message: "Connect this project",
     });
-    expect(bridge.saveTask).toHaveBeenCalledWith({
+    expect(bridge.saveSession).toHaveBeenCalledWith({
       id: expect.any(String),
       title: "Connect this project",
       prompt: "Connect this project",
@@ -72,9 +73,9 @@ describe("App with AgentBridge", () => {
     });
   });
 
-  it("loads persisted tasks into the real sidebar", async () => {
+  it("loads persisted sessions into the real sidebar", async () => {
     const bridge = createBridge();
-    vi.mocked(bridge.listTasks).mockResolvedValue([
+    vi.mocked(bridge.listSessions).mockResolvedValue([
       {
         id: "persisted-task",
         title: "恢复的真实任务",
@@ -91,6 +92,72 @@ describe("App with AgentBridge", () => {
         screen.getAllByRole("button", { name: "恢复的真实任务" }).length,
       ).toBeGreaterThan(0),
     );
-    expect(bridge.listTasks).toHaveBeenCalledOnce();
+    expect(bridge.listSessions).toHaveBeenCalledOnce();
+  });
+
+  it("switches between sessions without reusing the active project session", async () => {
+    const firstSession = {
+      id: "session-first",
+      title: "第一个会话",
+      prompt: "第一个会话的问题",
+      folderPath: "/Users/me/kiss-worker",
+      status: "recent" as const,
+    };
+    const secondSession = {
+      id: "session-second",
+      title: "第二个会话",
+      prompt: "第二个会话的问题",
+      folderPath: "/Users/me/kiss-worker",
+      status: "recent" as const,
+    };
+    const bridge = createBridge();
+    vi.mocked(bridge.listSessions).mockResolvedValue([
+      firstSession,
+      secondSession,
+    ]);
+    vi.mocked(bridge.openSession).mockImplementation(
+      async ({ projectPath, sessionId }) => ({
+        sessionId,
+        projectPath,
+        state: "ready" as const,
+        history: {
+          messages: [
+            {
+              id: `${sessionId}-message`,
+              role: "assistant",
+              content: `${sessionId} 的历史回答`,
+              tools: [],
+              status: "completed",
+            },
+          ],
+        },
+      }),
+    );
+
+    render(() => <App agentBridge={bridge} />);
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: firstSession.title }),
+      ).toBeTruthy(),
+    );
+
+    await fireEvent.click(
+      screen.getByRole("button", { name: firstSession.title }),
+    );
+    await waitFor(() =>
+      expect(screen.getByText("session-first 的历史回答")).toBeTruthy(),
+    );
+
+    await fireEvent.click(
+      screen.getByRole("button", { name: secondSession.title }),
+    );
+    await waitFor(() =>
+      expect(screen.getByText("session-second 的历史回答")).toBeTruthy(),
+    );
+    expect(screen.queryByText("session-first 的历史回答")).toBeNull();
+    expect(bridge.openSession).toHaveBeenNthCalledWith(2, {
+      projectPath: secondSession.folderPath,
+      sessionId: secondSession.id,
+    });
   });
 });

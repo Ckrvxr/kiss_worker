@@ -3,7 +3,7 @@ import type {
   AgentEvent,
   AgentSession,
   AgentSessionHistory,
-  AgentTask,
+  AgentSessionRecord,
 } from "./agent-contract";
 
 export type RuntimeAgentBridge = AgentBridge & {
@@ -27,15 +27,15 @@ export interface QWebChannelNativeBridge {
     (sessionId: string, code: string, message: string) => void
   >;
   sessionClosed: QWebChannelSignal<(sessionId: string) => void>;
-  listTasks(callback: (response: unknown) => void): void;
-  saveTask(
+  listSessions(callback: (response: unknown) => void): void;
+  saveSession(
     id: string,
     title: string,
     prompt: string,
     folderPath: string,
     callback: (accepted: boolean) => void,
   ): void;
-  openProjectSession(projectPath: string): void;
+  openSession(projectPath: string, sessionId: string): void;
   prompt(
     sessionId: string,
     message: string,
@@ -64,6 +64,7 @@ class QWebChannelAgentBridge implements RuntimeAgentBridge {
   private readonly listeners = new Set<AgentEventListener>();
   private pendingOpen:
     | {
+        expectedSessionId: string;
         resolve: (session: AgentSession) => void;
         reject: (error: Error) => void;
       }
@@ -72,7 +73,7 @@ class QWebChannelAgentBridge implements RuntimeAgentBridge {
   constructor(private readonly native: QWebChannelNativeBridge) {
     native.sessionReady.connect((sessionId, projectPath, history) => {
       const pendingOpen = this.pendingOpen;
-      if (!pendingOpen) return;
+      if (!pendingOpen || pendingOpen.expectedSessionId !== sessionId) return;
       this.pendingOpen = undefined;
       pendingOpen.resolve({
         sessionId,
@@ -83,21 +84,36 @@ class QWebChannelAgentBridge implements RuntimeAgentBridge {
     });
     native.agentEvent.connect((event) => this.emit(event));
     native.agentError.connect((sessionId, code, message) => {
+      if (
+        this.pendingOpen &&
+        sessionId &&
+        sessionId !== this.pendingOpen.expectedSessionId
+      ) {
+        return;
+      }
       this.pendingOpen?.reject(new Error(`${code}: ${message}`));
       this.pendingOpen = undefined;
       this.emit({ type: "agent_error", sessionId, code, message });
     });
   }
 
-  openProjectSession(input: { projectPath: string }): Promise<AgentSession> {
+  openSession(input: {
+    sessionId: string;
+    projectPath: string;
+  }): Promise<AgentSession> {
     if (this.pendingOpen) {
-      return Promise.reject(new Error("A project session is already opening"));
+      this.pendingOpen.reject(new Error("Session open superseded"));
+      this.pendingOpen = undefined;
     }
 
     const promise = new Promise<AgentSession>((resolve, reject) => {
-      this.pendingOpen = { resolve, reject };
+      this.pendingOpen = {
+        expectedSessionId: input.sessionId,
+        resolve,
+        reject,
+      };
       try {
-        this.native.openProjectSession(input.projectPath);
+        this.native.openSession(input.projectPath, input.sessionId);
       } catch (error) {
         this.pendingOpen = undefined;
         reject(asError(error));
@@ -106,12 +122,12 @@ class QWebChannelAgentBridge implements RuntimeAgentBridge {
     return promise;
   }
 
-  listTasks(): Promise<AgentTask[]> {
+  listSessions(): Promise<AgentSessionRecord[]> {
     return new Promise((resolve, reject) => {
       try {
-        this.native.listTasks((response) => {
+        this.native.listSessions((response) => {
           try {
-            resolve(parseTaskListResponse(response));
+            resolve(parseSessionListResponse(response));
           } catch (error) {
             reject(asError(error));
           }
@@ -122,13 +138,13 @@ class QWebChannelAgentBridge implements RuntimeAgentBridge {
     });
   }
 
-  saveTask(task: AgentTask): Promise<void> {
-    return this.callBoolean("saveTask", (callback) =>
-      this.native.saveTask(
-        task.id,
-        task.title,
-        task.prompt,
-        task.folderPath,
+  saveSession(session: AgentSessionRecord): Promise<void> {
+    return this.callBoolean("saveSession", (callback) =>
+      this.native.saveSession(
+        session.id,
+        session.title,
+        session.prompt,
+        session.folderPath,
         callback,
       ),
     );
@@ -244,27 +260,27 @@ export async function createRuntimeAgentBridge(): Promise<RuntimeAgentBridge> {
   );
 }
 
-function parseTaskListResponse(value: unknown): AgentTask[] {
+function parseSessionListResponse(value: unknown): AgentSessionRecord[] {
   if (!value || typeof value !== "object") {
-    throw new Error("Invalid persisted task data");
+    throw new Error("Invalid persisted session data");
   }
   const response = value as Record<string, unknown>;
   if (response.ok !== true) {
     const message =
       typeof response.error === "string" && response.error.trim()
         ? response.error
-        : "Unable to load persisted tasks";
+        : "Unable to load persisted sessions";
     throw new Error(message);
   }
-  if (!Array.isArray(response.tasks)) {
-    throw new Error("Invalid persisted task data");
+  if (!Array.isArray(response.sessions)) {
+    throw new Error("Invalid persisted session data");
   }
 
-  return response.tasks.map((task) => {
-    if (!task || typeof task !== "object") {
-      throw new Error("Invalid persisted task data");
+  return response.sessions.map((session) => {
+    if (!session || typeof session !== "object") {
+      throw new Error("Invalid persisted session data");
     }
-    const candidate = task as Record<string, unknown>;
+    const candidate = session as Record<string, unknown>;
     if (
       typeof candidate.id !== "string" ||
       !candidate.id.trim() ||
@@ -276,7 +292,7 @@ function parseTaskListResponse(value: unknown): AgentTask[] {
       !candidate.folderPath.startsWith("/") ||
       candidate.status !== "recent"
     ) {
-      throw new Error("Invalid persisted task data");
+      throw new Error("Invalid persisted session data");
     }
     return {
       id: candidate.id,

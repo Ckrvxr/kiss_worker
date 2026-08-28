@@ -30,10 +30,10 @@ function createLiveBridge(
   };
 
   return {
-    listTasks: vi.fn(async () => []),
-    saveTask: vi.fn(async () => undefined),
-    openProjectSession: vi.fn(async () => ({
-      sessionId: "session-live",
+    listSessions: vi.fn(async () => []),
+    saveSession: vi.fn(async () => undefined),
+    openSession: vi.fn(async ({ sessionId }) => ({
+      sessionId,
       projectPath: task.folderPath,
       state: "ready" as const,
       history,
@@ -98,16 +98,17 @@ function createLiveBridge(
 describe("ConversationView with AgentBridge", () => {
   it("opens the project session and renders Pi response events", async () => {
     const bridge = createLiveBridge();
-    render(() => <ConversationView task={task} agentBridge={bridge} />);
+    render(() => <ConversationView session={task} agentBridge={bridge} />);
 
     await waitFor(() => {
       expect(screen.getByText("来自 Pi 的真实响应")).toBeTruthy();
     });
-    expect(bridge.openProjectSession).toHaveBeenCalledWith({
+    expect(bridge.openSession).toHaveBeenCalledWith({
       projectPath: task.folderPath,
+      sessionId: task.id,
     });
     expect(bridge.prompt).toHaveBeenCalledWith({
-      sessionId: "session-live",
+      sessionId: task.id,
       message: task.prompt,
     });
     expect(
@@ -117,7 +118,7 @@ describe("ConversationView with AgentBridge", () => {
 
   it("sends follow-up prompts through the same project session", async () => {
     const bridge = createLiveBridge();
-    render(() => <ConversationView task={task} agentBridge={bridge} />);
+    render(() => <ConversationView session={task} agentBridge={bridge} />);
     await waitFor(() => expect(bridge.prompt).toHaveBeenCalledTimes(1));
 
     await fireEvent.input(
@@ -128,14 +129,14 @@ describe("ConversationView with AgentBridge", () => {
 
     await waitFor(() => expect(bridge.prompt).toHaveBeenCalledTimes(2));
     expect(bridge.prompt).toHaveBeenLastCalledWith({
-      sessionId: "session-live",
+      sessionId: task.id,
       message: "继续检查一下",
     });
   });
 
   it("lets the user abort a running Pi turn", async () => {
     const bridge = createLiveBridge(false);
-    render(() => <ConversationView task={task} agentBridge={bridge} />);
+    render(() => <ConversationView session={task} agentBridge={bridge} />);
 
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "停止执行" })).toBeTruthy(),
@@ -145,12 +146,12 @@ describe("ConversationView with AgentBridge", () => {
       true,
     );
     await fireEvent.click(screen.getByRole("button", { name: "停止执行" }));
-    expect(bridge.abort).toHaveBeenCalledWith({ sessionId: "session-live" });
+    expect(bridge.abort).toHaveBeenCalledWith({ sessionId: task.id });
   });
 
   it("shows streamed assistant text before the Pi turn finishes", async () => {
     const bridge = createLiveBridge(false, { messages: [] }, "流式片段");
-    render(() => <ConversationView task={task} agentBridge={bridge} />);
+    render(() => <ConversationView session={task} agentBridge={bridge} />);
 
     await waitFor(() => {
       expect(screen.getByText("流式片段")).toBeTruthy();
@@ -164,7 +165,7 @@ describe("ConversationView with AgentBridge", () => {
       "已经输出的内容",
       "模型请求失败",
     );
-    render(() => <ConversationView task={task} agentBridge={bridge} />);
+    render(() => <ConversationView session={task} agentBridge={bridge} />);
 
     await waitFor(() => {
       expect(
@@ -178,10 +179,10 @@ describe("ConversationView with AgentBridge", () => {
 
   it("shows a session startup error instead of waiting forever", async () => {
     const bridge = createLiveBridge();
-    bridge.openProjectSession = vi.fn(async () => {
+    bridge.openSession = vi.fn(async () => {
       throw new Error("QWebChannel unavailable");
     });
-    render(() => <ConversationView task={task} agentBridge={bridge} />);
+    render(() => <ConversationView session={task} agentBridge={bridge} />);
 
     await waitFor(() => {
       expect(
@@ -205,7 +206,7 @@ describe("ConversationView with AgentBridge", () => {
         isError: false,
       },
     );
-    render(() => <ConversationView task={task} agentBridge={bridge} />);
+    render(() => <ConversationView session={task} agentBridge={bridge} />);
 
     await waitFor(() => {
       expect(
@@ -228,7 +229,7 @@ describe("ConversationView with AgentBridge", () => {
       undefined,
       "先检查项目结构",
     );
-    render(() => <ConversationView task={task} agentBridge={bridge} />);
+    render(() => <ConversationView session={task} agentBridge={bridge} />);
 
     await waitFor(() => {
       expect(
@@ -267,7 +268,7 @@ describe("ConversationView with AgentBridge", () => {
         },
       ],
     });
-    render(() => <ConversationView task={task} agentBridge={bridge} />);
+    render(() => <ConversationView session={task} agentBridge={bridge} />);
 
     await waitFor(() => {
       expect(screen.getByText("之前的问题")).toBeTruthy();

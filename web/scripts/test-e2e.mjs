@@ -76,8 +76,9 @@ try {
   ]);
   runBrowser(["wait", "500"]);
   runBrowser(["click", 'button[aria-label="Send task"]']);
-  runBrowser(["wait", "700"]);
+  runBrowser(["wait", "--text", "Pi 已处理：验证本地目录和首条任务流程"]);
   const snapshot = runBrowser(["snapshot", "-i", "--compact"]);
+  const pageText = runBrowser(["eval", "document.body.innerText"]);
   const conversationUrl = runBrowser(["get", "url"]).trim();
 
   if (!conversationUrl.startsWith(`${url}conversation/`)) {
@@ -87,13 +88,15 @@ try {
   for (const expected of [
     "验证本地目录和首条任务流程",
     "Pi 已处理：验证本地目录和首条任务流程",
-    "Send message",
   ]) {
-    if (!snapshot.includes(expected)) {
+    if (!pageText.includes(expected)) {
       throw new Error(
-        `Expected ${JSON.stringify(expected)} in browser snapshot`,
+        `Expected ${JSON.stringify(expected)} in browser page text`,
       );
     }
+  }
+  if (!snapshot.includes("Send message")) {
+    throw new Error("Expected follow-up composer in browser snapshot");
   }
   if (
     !snapshot.includes("Collapse execution process") &&
@@ -108,23 +111,24 @@ try {
     "继续验证第二轮对话",
   ]);
   runBrowser(["click", 'button[aria-label="Send message"]']);
-  runBrowser(["wait", "700"]);
-  const followUpSnapshot = runBrowser(["snapshot", "-i", "--compact"]);
+  runBrowser(["wait", "--text", "Pi 已处理：继续验证第二轮对话"]);
+  const followUpPageText = runBrowser(["eval", "document.body.innerText"]);
   for (const expected of [
     "继续验证第二轮对话",
     "Pi 已处理：继续验证第二轮对话",
   ]) {
-    if (!followUpSnapshot.includes(expected)) {
+    if (!followUpPageText.includes(expected)) {
       throw new Error(
-        `Expected ${JSON.stringify(expected)} in follow-up snapshot`,
+        `Expected ${JSON.stringify(expected)} in follow-up page text`,
       );
     }
   }
 
   runBrowser(["click", 'button[aria-label="Expand execution process"]']);
-  const expandedSnapshot = runBrowser(["snapshot", "-i", "--compact"]);
-  if (!expandedSnapshot.includes("先确认当前项目状态")) {
-    throw new Error("Expected streamed thinking in expanded process");
+  runBrowser(["wait", "--text", "先确认当前项目状态"]);
+  const expandedPageText = runBrowser(["eval", "document.body.innerText"]);
+  if (!expandedPageText.includes("先确认当前项目状态")) {
+    throw new Error("Expected streamed thinking in expanded process page text");
   }
 
   const hasNoHorizontalOverflow = runBrowser([
