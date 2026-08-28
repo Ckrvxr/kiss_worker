@@ -25,6 +25,10 @@ Pi SDK 使用 Kiss Worker 的四个私有目录，系统 Pi 的配置、数据�
 
 模型接入的本地偏好保存在 Pi 配置根目录下的 `kiss-model-access.json`，实际 provider/model 定义同步到同一目录的 `models.json`。自定义供应商由 sidecar 使用 Pi SDK 的 native provider 注册，模型列表请求仍经过受限的 HTTP(S) fetch，模型调用继续经过 Pi SDK 的标准 API stream。
 
+## Streaming contract
+
+Pi 的 message_update 只转发文本/思考 delta，assistant 的 message_end 转换为带完整文本的 assistant_message_end。Qt 再将其映射为 Web 的 assistant_final；Web 逐帧追加 delta，并以非空最终快照校正内容，空快照不会覆盖已经显示的部分文本。这样既保留实时输出，也兼容上游只提供最终消息的情况。
+
 ## Consequences
 
 - 生产路径只有一条 Node.js/Pi SDK 运行时链路，模型与对话行为一致。

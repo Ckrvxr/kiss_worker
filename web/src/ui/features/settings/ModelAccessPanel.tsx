@@ -54,7 +54,6 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
   const [selectedProviderId, setSelectedProviderId] = createSignal<string>();
   const [providerQuery, setProviderQuery] = createSignal("");
   const [modelQuery, setModelQuery] = createSignal("");
-  const [showDisabled, setShowDisabled] = createSignal(false);
   const [apiKey, setApiKey] = createSignal("");
   const [busy, setBusy] = createSignal(false);
   const [feedback, setFeedback] = createSignal<string>();
@@ -82,7 +81,7 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
     const normalized = modelQuery().trim().toLowerCase();
     return catalog()
       .models.filter((model) => model.provider === selectedProviderId())
-      .filter((model) => showDisabled() || model.enabled)
+      .filter((model) => model.enabled)
       .filter(
         (model) =>
           !normalized ||
@@ -92,10 +91,6 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
       )
       .sort((left, right) => Number(right.enabled) - Number(left.enabled));
   });
-  const selectedProviderModels = createMemo(() =>
-    catalog().models.filter((model) => model.provider === selectedProviderId()),
-  );
-
   const applyCatalog = (next: AgentModelCatalog) => {
     setCatalog(next);
     props.onCatalogChange?.(next);
@@ -327,22 +322,9 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
     <section aria-label={t("modelAccess.aria")} class="model-access">
       <div class="model-access__intro">
         <div>
-          <p class="settings-detail__eyebrow">{t("modelAccess.eyebrow")}</p>
           <h2>{t("modelAccess.title")}</h2>
           <p>{t("settings.modelSubtitle")}</p>
         </div>
-        <button
-          class="settings-action"
-          disabled={busy()}
-          type="button"
-          onClick={() =>
-            void reload(undefined, t("modelAccess.catalogRefreshed"))
-          }
-        >
-          {busy()
-            ? t("modelAccess.catalogRefreshing")
-            : t("modelAccess.refreshAll")}
-        </button>
       </div>
 
       <div class="model-access__toolbar">
@@ -397,16 +379,6 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
                   >
                     <span>
                       <strong>{provider.alias || provider.name}</strong>
-                      <small>
-                        {provider.name !== provider.alias
-                          ? provider.id
-                          : `${provider.id} · ${t(
-                              "modelAccess.modelCountShort",
-                              {
-                                count: provider.modelCount,
-                              },
-                            )}`}
-                      </small>
                     </span>
                     <em
                       class={`model-access__status model-access__status--${provider.status}`}
@@ -454,7 +426,6 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
                   >
                     <span>
                       <strong>{provider.alias || provider.name}</strong>
-                      <small>{provider.id}</small>
                     </span>
                     <em
                       class={`model-access__status model-access__status--${provider.status}`}
@@ -497,14 +468,8 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
             <div class="model-access__detail">
               <div class="model-access__detail-heading">
                 <div>
-                  <p class="settings-detail__eyebrow">
-                    {provider().isBuiltin
-                      ? t("modelAccess.builtInProvider")
-                      : t("modelAccess.customProvider")}
-                  </p>
                   <h3>{provider().alias || provider().name}</h3>
                   <p>
-                    {provider().name} · {provider().id} ·{" "}
                     {t("modelAccess.providerModelCount", {
                       enabled: provider().enabledModelCount,
                       total: provider().modelCount,
@@ -539,6 +504,29 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
                       {t("common.delete")}
                     </button>
                   </Show>
+                  <button
+                    class="settings-action settings-action--muted"
+                    disabled={busy() || !provider().credentialType}
+                    type="button"
+                    onClick={() => void logout()}
+                  >
+                    {t("modelAccess.logout")}
+                  </button>
+                  <button
+                    class="settings-action settings-action--muted"
+                    disabled={busy()}
+                    type="button"
+                    onClick={() =>
+                      void reload(
+                        provider().id,
+                        t("modelAccess.providerRefreshed", {
+                          name: provider().name,
+                        }),
+                      )
+                    }
+                  >
+                    {t("modelAccess.refreshProvider")}
+                  </button>
                 </div>
               </div>
 
@@ -566,10 +554,6 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
 
               <Show when={provider().auth.apiKey}>
                 <div class="model-access__auth-row">
-                  <div>
-                    <strong>{t("modelAccess.apiKey")}</strong>
-                    <span>{t("modelAccess.apiKeyDescription")}</span>
-                  </div>
                   <div class="model-access__auth-control">
                     <input
                       aria-label={`${provider().name} ${t("modelAccess.apiKey")}`}
@@ -591,8 +575,8 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
                 </div>
               </Show>
 
-              <div class="model-access__actions">
-                <Show when={provider().auth.oauth}>
+              <Show when={provider().auth.oauth}>
+                <div class="model-access__actions">
                   <button
                     class="settings-action"
                     disabled={busy()}
@@ -601,42 +585,12 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
                   >
                     {t("modelAccess.loginOAuth")}
                   </button>
-                </Show>
-                <button
-                  class="settings-action settings-action--muted"
-                  disabled={busy() || !provider().credentialType}
-                  type="button"
-                  onClick={() => void logout()}
-                >
-                  {t("modelAccess.logout")}
-                </button>
-                <button
-                  class="settings-action settings-action--muted"
-                  disabled={busy()}
-                  type="button"
-                  onClick={() =>
-                    void reload(
-                      provider().id,
-                      t("modelAccess.providerRefreshed", {
-                        name: provider().name,
-                      }),
-                    )
-                  }
-                >
-                  {t("modelAccess.refreshProvider")}
-                </button>
-              </div>
+                </div>
+              </Show>
 
               <div class="model-access__models">
                 <div class="model-access__models-heading">
-                  <div>
-                    <h4>{t("modelAccess.modelList")}</h4>
-                    <p>
-                      {t("modelAccess.knownModels", {
-                        count: selectedProviderModels().length,
-                      })}
-                    </p>
-                  </div>
+                  <h4>{t("modelAccess.modelList")}</h4>
                   <div class="model-access__model-tools">
                     <label class="model-access__search model-access__search--model">
                       <span class="sr-only">
@@ -651,16 +605,6 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
                           setModelQuery(event.currentTarget.value)
                         }
                       />
-                    </label>
-                    <label class="settings-check-label">
-                      <input
-                        checked={showDisabled()}
-                        type="checkbox"
-                        onChange={(event) =>
-                          setShowDisabled(event.currentTarget.checked)
-                        }
-                      />
-                      {t("modelAccess.showDisabled")}
                     </label>
                   </div>
                 </div>

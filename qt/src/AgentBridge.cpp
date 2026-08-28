@@ -874,6 +874,36 @@ void AgentBridge::handleNodeObject(const QJsonObject &object) {
     return;
   }
 
+  if (type == QStringLiteral("assistant_message_end")) {
+    const QString stopReason =
+        object.value(QStringLiteral("stopReason")).toString();
+    const QString errorMessage =
+        object.value(QStringLiteral("errorMessage")).toString();
+    if (stopReason == QStringLiteral("error") ||
+        stopReason == QStringLiteral("aborted")) {
+      if (!currentTurnErrorReported_) {
+        currentTurnErrorReported_ = true;
+        QJsonObject error =
+            eventWithSession(QStringLiteral("agent_error"), activeSessionId_);
+        error.insert(QStringLiteral("code"), QStringLiteral("PI_AGENT_ERROR"));
+        error.insert(
+            QStringLiteral("message"),
+            errorMessage.isEmpty()
+                ? QStringLiteral("Pi agent stopped with an error.")
+                : errorMessage);
+        emit agentEvent(error);
+      }
+      return;
+    }
+
+    QJsonObject finalEvent =
+        eventWithSession(QStringLiteral("assistant_final"), activeSessionId_);
+    finalEvent.insert(QStringLiteral("content"),
+                     object.value(QStringLiteral("content")).toString());
+    emit agentEvent(finalEvent);
+    return;
+  }
+
   if (type == QStringLiteral("message_end") ||
       type == QStringLiteral("turn_end")) {
     const QString errorMessage =

@@ -68,19 +68,24 @@ input.on("line", (line) => {
       write({ type: "response", scope: "session", id, command: "prompt", success: true });
       write({ type: "agent_start", sessionId: activeSessionId });
       if (command.message === "emit error") {
-        const message = {
-          role: "assistant",
-          content: [],
+        write({
+          type: "assistant_message_end",
+          sessionId: activeSessionId,
+          content: "",
           stopReason: "error",
           errorMessage: "fake model error",
-        };
-        write({ type: "message_end", sessionId: activeSessionId, message });
-        write({ type: "turn_end", sessionId: activeSessionId, message });
+        });
       } else {
         write({
           type: "message_update",
           sessionId: activeSessionId,
           assistantMessageEvent: { type: "text_delta", delta: "fake response" },
+        });
+        write({
+          type: "assistant_message_end",
+          sessionId: activeSessionId,
+          content: "fake response",
+          stopReason: "stop",
         });
       }
       write({ type: "agent_end", sessionId: activeSessionId });

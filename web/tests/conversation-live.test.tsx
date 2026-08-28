@@ -23,6 +23,7 @@ function createLiveBridge(
   errorMessage?: string,
   tool?: { name: string; output: string; isError: boolean },
   thinkingText?: string,
+  finalText?: string,
 ): AgentBridge {
   const listeners = new Set<(event: AgentEvent) => void>();
   const emit = (event: AgentEvent) => {
@@ -80,6 +81,9 @@ function createLiveBridge(
           message: errorMessage,
         });
       }
+      if (finalText) {
+        emit({ type: "assistant_final", sessionId, content: finalText });
+      }
       if (!completePrompt) return;
       emit({
         type: "text_delta",
@@ -96,6 +100,52 @@ function createLiveBridge(
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
+  };
+}
+
+function createFrameBridge() {
+  const listeners = new Set<(event: AgentEvent) => void>();
+  let releasePrompt: () => void = () => {};
+  let promptStarted: () => void = () => {};
+  const promptReady = new Promise<void>((resolve) => {
+    promptStarted = resolve;
+  });
+  const emit = (event: AgentEvent) => {
+    for (const listener of listeners) listener(event);
+  };
+  const bridge: AgentBridge = {
+    listSessions: vi.fn(async () => []),
+    suggestNewSessionFolder: vi.fn(async () => task.folderPath),
+    saveSession: vi.fn(async () => undefined),
+    deleteSession: vi.fn(async () => undefined),
+    openSession: vi.fn(async ({ sessionId }) => ({
+      sessionId,
+      projectPath: task.folderPath,
+      state: "ready" as const,
+      history: { messages: [] },
+    })),
+    prompt: vi.fn(async ({ sessionId }) => {
+      emit({ type: "agent_start", sessionId });
+      promptStarted();
+      await new Promise<void>((resolve) => {
+        releasePrompt = resolve;
+      });
+    }),
+    abort: vi.fn(async () => undefined),
+    close: vi.fn(async () => undefined),
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+  return {
+    bridge,
+    emit,
+    finish: (sessionId: string) => {
+      emit({ type: "agent_end", sessionId });
+      releasePrompt();
+    },
+    promptReady,
   };
 }
 
@@ -158,6 +208,44 @@ describe("ConversationView with AgentBridge", () => {
 
     await waitFor(() => {
       expect(screen.getByText("流式片段")).toBeTruthy();
+    });
+  });
+
+  it("renders each streamed frame before the turn finishes", async () => {
+    const { bridge, emit, finish, promptReady } = createFrameBridge();
+    render(() => <ConversationView session={task} agentBridge={bridge} />);
+
+    await promptReady;
+    emit({ type: "text_delta", sessionId: task.id, delta: "第一帧" });
+    await waitFor(() => expect(screen.getByText("第一帧")).toBeTruthy());
+    expect(screen.getByRole("button", { name: "停止执行" })).toBeTruthy();
+
+    emit({ type: "text_delta", sessionId: task.id, delta: "第二帧" });
+    await waitFor(() => expect(screen.getByText("第一帧第二帧")).toBeTruthy());
+    expect(screen.getByRole("button", { name: "停止执行" })).toBeTruthy();
+
+    finish(task.id);
+    await waitFor(() =>
+      expect(
+        screen.getByRole("status", { name: "运行状态：已完成" }),
+      ).toBeTruthy(),
+    );
+  });
+
+  it("renders a final assistant snapshot when no text delta arrived", async () => {
+    const bridge = createLiveBridge(
+      false,
+      { messages: [] },
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      "只有最终快照",
+    );
+    render(() => <ConversationView session={task} agentBridge={bridge} />);
+
+    await waitFor(() => {
+      expect(screen.getByText("只有最终快照")).toBeTruthy();
     });
   });
 

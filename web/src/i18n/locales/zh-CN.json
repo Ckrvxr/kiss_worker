@@ -285,7 +285,7 @@
   "modelAccess.showDisabled": "显示已关闭",
   "modelAccess.enableModel": "启用 {{label}}",
   "modelAccess.editModel": "编辑 {{label}}",
-  "modelAccess.noModels": "没有符合条件的模型。可以手动添加，或打开“显示已关闭”。",
+  "modelAccess.noModels": "没有符合条件的模型。可以手动添加。",
   "modelAccess.addModel": "添加模型",
   "modelAccess.refreshProvider": "刷新此供应商",
   "modelAccess.refreshAll": "刷新目录",

@@ -2712,8 +2712,7 @@ kbd {
 }
 
 .model-access__provider > span,
-.model-access__detail-heading > div,
-.model-access__auth-row > div:first-child {
+.model-access__detail-heading > div {
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -2970,8 +2969,16 @@ kbd {
 }
 
 .model-access__detail-actions {
+  flex: 0 1 auto;
+  max-width: 100%;
   flex-wrap: wrap;
   justify-content: flex-end;
+  align-items: flex-end;
+}
+
+.model-access__detail-actions .settings-action {
+  width: auto;
+  max-width: 100%;
 }
 
 .settings-icon-button {
@@ -3025,7 +3032,7 @@ kbd {
 }
 
 .model-access__models-heading {
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
   gap: 14px;
   padding: 14px 0 9px;
@@ -3607,6 +3614,25 @@ kbd {
   .model-access__auth-row {
     align-items: stretch;
     flex-direction: column;
+  }
+
+  .model-access__detail-heading {
+    flex-direction: column;
+  }
+
+  .model-access__detail-actions {
+    width: 100%;
+    align-items: stretch;
+    justify-content: flex-start;
+  }
+
+  .model-access__detail-actions .model-access__status {
+    align-self: flex-start;
+  }
+
+  .model-access__detail-actions .settings-action {
+    width: auto;
+    align-self: flex-start;
   }
 
   .model-access__auth-control input {

@@ -109,6 +109,15 @@ describe("QWebChannel AgentBridge adapter", () => {
     expect(events).toEqual([
       { type: "text_delta", sessionId: "kiss-session", delta: "hello" },
     ]);
+    native.agentEvent.emit({
+      type: "assistant_final",
+      sessionId: "kiss-session",
+      content: "hello",
+    });
+    expect(events).toEqual([
+      { type: "text_delta", sessionId: "kiss-session", delta: "hello" },
+      { type: "assistant_final", sessionId: "kiss-session", content: "hello" },
+    ]);
 
     await bridge.prompt({ sessionId: "kiss-session", message: "hi" });
     await bridge.abort({ sessionId: "kiss-session" });

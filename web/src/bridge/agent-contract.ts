@@ -123,6 +123,7 @@ export type AgentEvent =
   | { type: "agent_start"; sessionId: string }
   | { type: "text_delta"; sessionId: string; delta: string }
   | { type: "thinking_delta"; sessionId: string; delta: string }
+  | { type: "assistant_final"; sessionId: string; content: string }
   | {
       type: "tool_start";
       sessionId: string;

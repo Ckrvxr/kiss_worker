@@ -28,6 +28,69 @@ const catalog: AgentModelCatalog = {
 };
 
 describe("ModelAccessPanel", () => {
+  it("removes the circled provider metadata while keeping the credential control", async () => {
+    const bridge = createExplicitTestBridge();
+    bridge.getModelCatalog = vi.fn(async () => catalog);
+
+    render(() => (
+      <SettingsView
+        agentBridge={bridge}
+        entryId="oauth-api"
+        onEntrySelect={vi.fn()}
+      />
+    ));
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /Anthropic/ })).toBeTruthy(),
+    );
+
+    expect(screen.queryByText("PI 模型接入")).toBeNull();
+    expect(screen.queryByRole("button", { name: "刷新目录" })).toBeNull();
+    expect(screen.queryByText(/^anthropic$/)).toBeNull();
+    expect(screen.queryByText("PI PROVIDER")).toBeNull();
+    expect(
+      screen.queryByText("Anthropic · anthropic · 1/1 个模型已启用"),
+    ).toBeNull();
+    expect(screen.queryByText(/由 Pi 写入私有 auth\.json/)).toBeNull();
+
+    expect(screen.getByText("1/1 个模型已启用")).toBeTruthy();
+    expect(screen.getByLabelText("Anthropic API Key")).toBeTruthy();
+  });
+
+  it("moves credential actions to the provider header and removes disabled-model controls", async () => {
+    const bridge = createExplicitTestBridge();
+    bridge.getModelCatalog = vi.fn(async () => catalog);
+
+    render(() => (
+      <SettingsView
+        agentBridge={bridge}
+        entryId="oauth-api"
+        onEntrySelect={vi.fn()}
+      />
+    ));
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /Anthropic/ })).toBeTruthy(),
+    );
+
+    const logoutButton = screen.getByRole("button", { name: "移除凭据" });
+    const refreshButton = screen.getByRole("button", {
+      name: "刷新此供应商",
+    });
+
+    expect(logoutButton.closest(".model-access__detail-actions")).toBeTruthy();
+    expect(refreshButton.closest(".model-access__detail-actions")).toBeTruthy();
+    expect(
+      document.querySelector(".model-access__actions")?.textContent,
+    ).not.toContain("移除凭据");
+    expect(
+      document.querySelector(".model-access__actions")?.textContent,
+    ).not.toContain("刷新此供应商");
+    expect(screen.queryByText(/个已知模型/)).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: "显示已关闭" })).toBeNull();
+    expect(screen.queryByText(/显示已关闭/)).toBeNull();
+  });
+
   it("loads Pi providers and sends an API key only to the native bridge", async () => {
     const bridge = createExplicitTestBridge();
     bridge.getModelCatalog = vi.fn(async () => catalog);

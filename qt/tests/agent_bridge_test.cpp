@@ -109,6 +109,10 @@ void AgentBridgeTest::opensPrivateProjectSessionAndMapsEvents() {
   const QJsonObject textEvent = waitForEvent(events, "text_delta");
   QCOMPARE(textEvent.value("sessionId").toString(), sessionId);
   QCOMPARE(textEvent.value("delta").toString(), QString("fake response"));
+  const QJsonObject finalEvent = waitForEvent(events, "assistant_final");
+  QVERIFY(!finalEvent.isEmpty());
+  QCOMPARE(finalEvent.value("sessionId").toString(), sessionId);
+  QCOMPARE(finalEvent.value("content").toString(), QString("fake response"));
   QVERIFY(!waitForEvent(events, "agent_end").isEmpty());
 
   const int errorCountBeforeClose = errors.size();

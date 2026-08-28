@@ -131,6 +131,16 @@ export function ConversationView(props: ConversationViewProps) {
       return;
     }
 
+    if (event.type === "assistant_final") {
+      updateMessage(assistant.id, (message) => {
+        // A final snapshot is authoritative when present. An empty snapshot
+        // must not erase text that already arrived as deltas.
+        if (!event.content && message.content) return message;
+        return { ...message, content: event.content };
+      });
+      return;
+    }
+
     if (event.type === "thinking_delta") {
       if (!event.delta) return;
       updateMessage(assistant.id, (message) =>

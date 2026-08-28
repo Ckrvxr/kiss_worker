@@ -192,14 +192,26 @@ function serializeAgentEvent(event, sessionId) {
         },
       };
     }
-    case "message_end":
+    case "message_end": {
+      const message = event.message;
+      if (!message || message.role !== "assistant") return null;
+      return {
+        type: "assistant_message_end",
+        sessionId,
+        content: textValue(message.content),
+        stopReason: message.stopReason ?? "",
+        ...(message.errorMessage
+          ? { errorMessage: message.errorMessage }
+          : {}),
+      };
+    }
     case "turn_end": {
       const message = event.message;
       if (
         !message ||
         (message.stopReason !== "error" && message.stopReason !== "aborted")
       ) {
-        return base;
+        return null;
       }
       return {
         ...base,

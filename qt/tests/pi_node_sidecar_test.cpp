@@ -9,6 +9,7 @@
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTemporaryDir>
+#include <QTimer>
 
 #include "PiControlProcess.h"
 
@@ -68,6 +69,24 @@ QJsonObject waitForTextDelta(QSignalSpy &spy, const QString &text) {
     spy.wait(100);
   }
   return {};
+}
+
+bool hasTextDelta(const QSignalSpy &spy, const QString &text) {
+  for (const QList<QVariant> &arguments : spy) {
+    const QJsonObject event = arguments.first().toJsonObject();
+    if (event.value(QStringLiteral("type")).toString() !=
+        QStringLiteral("message_update")) {
+      continue;
+    }
+    const QJsonObject messageEvent =
+        event.value(QStringLiteral("assistantMessageEvent")).toObject();
+    if (messageEvent.value(QStringLiteral("type")).toString() ==
+            QStringLiteral("text_delta") &&
+        messageEvent.value(QStringLiteral("delta")).toString() == text) {
+      return true;
+    }
+  }
+  return false;
 }
 
 }  // namespace
@@ -190,8 +209,14 @@ void PiNodeSidecarTest::refreshesAndPersistsCustomProviderModels() {
       }
       socket->setProperty("kissResponded", true);
       const bool isCompletion = lastRequest.contains("/chat/completions");
+      const QByteArray firstChunk =
+          "data: {\"id\":\"chatcmpl-test\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"remote-model\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"hello \"},\"finish_reason\":null}]}\n\n";
+      const QByteArray remainingChunks =
+          "data: {\"id\":\"chatcmpl-test\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"remote-model\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"from Pi\"},\"finish_reason\":null}]}\n\n"
+          "data: {\"id\":\"chatcmpl-test\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"remote-model\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n"
+          "data: [DONE]\n\n";
       const QByteArray body = isCompletion
-          ? QByteArray("data: {\"id\":\"chatcmpl-test\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"remote-model\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"hello from Pi\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-test\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"remote-model\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
+          ? firstChunk + remainingChunks
           : (hasDisappeared
                  ? QByteArray(R"({"data":[{"id":"new-model","name":"New Model"}]})")
                  : QByteArray(R"({"data":[{"id":"remote-model","name":"Remote Model","reasoning":true,"input":["text"]}]})"));
@@ -202,8 +227,22 @@ void PiNodeSidecarTest::refreshesAndPersistsCustomProviderModels() {
           "HTTP/1.1 200 OK\r\nContent-Type: " + contentType +
           "\r\nContent-Length: " +
           QByteArray::number(body.size()) + "\r\nConnection: close\r\n\r\n" + body;
-      socket->write(response);
-      socket->disconnectFromHost();
+      if (!isCompletion) {
+        socket->write(response);
+        socket->disconnectFromHost();
+        return;
+      }
+
+      const QByteArray headers =
+          "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: " +
+          QByteArray::number(body.size()) +
+          "\r\nConnection: close\r\n\r\n";
+      socket->write(headers + firstChunk);
+      QTimer::singleShot(250, socket, [socket, remainingChunks]() {
+        if (socket->state() == QAbstractSocket::UnconnectedState) return;
+        socket->write(remainingChunks);
+        socket->disconnectFromHost();
+      });
     });
   });
 
@@ -299,8 +338,17 @@ void PiNodeSidecarTest::refreshesAndPersistsCustomProviderModels() {
   QVERIFY2(!promptResponse.isEmpty(),
            "Pi SDK sidecar did not accept the custom-provider prompt.");
   QVERIFY(promptResponse.value(QStringLiteral("success")).toBool());
-  QVERIFY2(!waitForTextDelta(events, QStringLiteral("hello from Pi")).isEmpty(),
-           "Pi SDK sidecar did not stream the custom-provider response.");
+  QVERIFY2(!waitForTextDelta(events, QStringLiteral("hello ")).isEmpty(),
+           "Pi SDK sidecar did not stream the first custom-provider response frame.");
+  QVERIFY(!hasTextDelta(events, QStringLiteral("from Pi")));
+  QVERIFY2(!waitForTextDelta(events, QStringLiteral("from Pi")).isEmpty(),
+           "Pi SDK sidecar did not stream the second custom-provider response frame.");
+  const QJsonObject finalMessage =
+      waitForEvent(events, QStringLiteral("assistant_message_end"));
+  QVERIFY2(!finalMessage.isEmpty(),
+           "Pi SDK sidecar did not publish the final assistant snapshot.");
+  QCOMPARE(finalMessage.value(QStringLiteral("content")).toString(),
+           QStringLiteral("hello from Pi"));
   QVERIFY(!waitForEvent(events, QStringLiteral("agent_end")).isEmpty());
   QVERIFY(lastRequest.contains("X-Kiss-Test-Key: sidecar-test-key"));
   QVERIFY(!lastRequest.toLower().contains("\nauthorization:"));

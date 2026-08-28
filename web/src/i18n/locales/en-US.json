@@ -285,7 +285,7 @@
   "modelAccess.showDisabled": "Show disabled",
   "modelAccess.enableModel": "Enable {{label}}",
   "modelAccess.editModel": "Edit {{label}}",
-  "modelAccess.noModels": "No models match. Add one manually or show disabled models.",
+  "modelAccess.noModels": "No models match. Add one manually.",
   "modelAccess.addModel": "Add model",
   "modelAccess.refreshProvider": "Refresh this provider",
   "modelAccess.refreshAll": "Refresh catalog",
