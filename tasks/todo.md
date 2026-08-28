@@ -1,0 +1,202 @@
+# Settings UI（Mock）任务清单
+
+来源：原始设置页需求已保留在 [tasks/todo.md.bak](/Users/ckrvxr/MyWorkSpace/kiss_worker/tasks/todo.md.bak)，范围与边界见 [SPEC-settings-ui.md](/Users/ckrvxr/MyWorkSpace/kiss_worker/SPEC-settings-ui.md)。
+
+约束：只做前端界面和页面内 mock 反馈；不接入 AgentBridge、Qt/Pi、真实配置、OAuth/API、持久化或新生产依赖。
+
+## Phase 1：契约与页面骨架
+
+### Task 1：固化设置页信息架构与 mock 数据契约
+
+**描述：** 将四个设置分组、条目 ID、显示名称、默认 mock 值和可交互类型整理成纯数据模型，明确空白条目的处理方式；补充搜索过滤和默认选中项的纯函数。
+
+**验收标准：**
+
+- [x] 用户界面 USER INTERFACE、模型 MODEL、能力 Power、环境 ENVIRONMENT 及原始需求中的所有条目都有稳定 ID 和分组。
+- [x] 搜索匹配大小写/空白行为明确；搜索同时支持分组名和条目名。
+- [x] mock 数据不包含真实 secret、路径、配置写入动作或 bridge 依赖。
+
+**验证方式：** 为数据分组、默认选中项、搜索命中/无结果补单元测试；运行 `npm --prefix web test`。
+
+**依赖：** 无。
+
+**可能涉及文件：** `SPEC-settings-ui.md`、`web/src/ui/features/settings/settings-data.ts`、`web/src/ui/features/settings/settings-state.ts`、`web/tests/settings-state.test.ts`。
+
+**预计范围：** Medium（3–4 个文件）。
+
+### Task 2：接入 Settings 路由和侧栏入口
+
+**描述：** 扩展现有 History API 路由，增加 `/settings/:entry`；让 Sidebar 的 Settings 按钮通过回调进入 `/settings/general`，并保留 Home、Conversation、未知路径和浏览器前进/后退行为。
+
+**验收标准：**
+
+- [x] 侧栏 Settings 入口能导航到 `/settings/general`，当前入口具有 active/`aria-current` 状态。
+- [x] 直接打开 `/settings` 或 `/settings/:entry`、浏览器后退/前进和 New chat 返回 Home 均正确。
+- [x] 未知路径仍按现有约定回到 Home，现有会话切换不回归。
+
+**验证方式：** 补充 `app-router`、App 和 Sidebar 测试；运行 `npm --prefix web test` 与 `npm --prefix web run build`。
+
+**依赖：** Task 1。
+
+**可能涉及文件：** `web/src/ui/app/app-router.ts`、`web/src/ui/app/App.tsx`、`web/src/ui/features/shell/Sidebar.tsx`、`web/tests/app-router.test.ts`、`web/tests/app.test.tsx`、`web/tests/sidebar.test.tsx`。
+
+**预计范围：** Medium（5–6 个文件）。
+
+### Task 3：实现设置页共享 shell、导航和搜索
+
+**描述：** 创建 `SettingsView` 及必要的共享子组件，完成页面标题、左侧分组/条目导航、右侧内容占位、当前条目切换、搜索框和无结果状态；让设置页在路由下真实渲染。
+
+**验收标准：**
+
+- [x] 四个分组及其条目可导航，当前条目有明确视觉和语义选中状态。
+- [x] 搜索框支持键盘输入、清空和 Escape；无结果显示可访问的空状态。
+- [x] 页面没有依赖 bridge/持久化，未实现内容明确显示为 mock/未配置。
+
+**验证方式：** 补充 SettingsView 组件测试，覆盖分组切换、搜索、空状态和键盘焦点；运行前端测试与构建。
+
+**依赖：** Task 1、Task 2。
+
+**可能涉及文件：** `web/src/ui/features/settings/SettingsView.tsx`、`web/src/ui/features/settings/settings-state.ts`、`web/src/ui/styles/global.css`、`web/tests/settings-view.test.tsx`、`web/src/ui/app/App.tsx`。
+
+**预计范围：** Medium（约 5 个文件；导航先保持在 SettingsView 内，只有复用需求明确时再拆组件）。
+
+## Checkpoint：Shell 完成
+
+- [x] `/settings`、侧栏入口、前进/后退和 New chat 路径均通过测试。
+- [x] 搜索/键盘交互测试通过，前端可构建。
+- [x] 评审页面骨架和信息架构后再实现四个内容分组。
+
+## Phase 2：四个设置内容切片
+
+### Task 4：实现用户界面 USER INTERFACE 分组 mock 内容
+
+**描述：** 在共享 shell 中实现常规/语言、行为、外观（页面内含主页、侧栏、对话页内容分区）、托盘的 mock 设置行和状态反馈，保持数据驱动结构。
+
+**验收标准：**
+
+- [x] 七个条目均可从导航进入，语言和其他条目有明确的未配置/演示状态。
+- [x] 主页、侧栏、对话页作为外观详情页的内容分区展示，不生成导航子项或独立路由。
+- [x] 开关、选择或按钮等 mock 控件有可见反馈，但刷新页面或离开页面不要求保留。
+- [x] 每个控件有可访问名称、键盘操作和可见焦点。
+
+**验证方式：** 补 UI 分组组件测试；运行 `npm --prefix web test`、`npm --prefix web run lint`。
+
+**依赖：** Task 3。
+
+**可能涉及文件：** `web/src/ui/features/settings/SettingsView.tsx`、`web/src/ui/features/settings/settings-data.ts`、`web/src/ui/styles/global.css`、`web/tests/settings-view.test.tsx`。
+
+**预计范围：** Medium（3–4 个文件）。
+
+### Task 5：实现模型 MODEL 分组 mock 内容
+
+**描述：** 实现模型接入、反向代理两个模型设置条目，以 provider 状态卡或设置行展示 mock 状态，并明确不会校验或保存凭证。
+
+**验收标准：**
+
+- [x] 模型接入、反向代理都能进入并展示独立内容。
+- [x] 凭证相关区域只显示占位/未配置状态，不读取输入内容、不写入 Web 存储、不调用真实接口。
+- [x] 连接/检查等按钮若存在，只显示页面内演示反馈并标注 mock。
+
+**验证方式：** 补模型分组组件测试，断言 AgentBridge 未被调用；运行 `npm --prefix web test`、`npm --prefix web run build`。
+
+**依赖：** Task 3。
+
+**可能涉及文件：** `web/src/ui/features/settings/SettingsView.tsx`、`web/src/ui/features/settings/settings-data.ts`、`web/tests/settings-view.test.tsx`。
+
+**预计范围：** Small–Medium（2–4 个文件）。
+
+### Task 6：实现能力 Power 分组 mock 内容
+
+**描述：** 实现上下文管理、组合技、工具、技能、命令、分析的 mock 展示；组合技作为单一设置页面，在页面内列出 Browser Use、Computer Use、Web search、Paper search、AST-Grep 五个内置预设，并显示独立启用状态。
+
+**验收标准：**
+
+- [x] Power 下的六类入口全部可见且可定位；组合技页面内展示五个内置预设。
+- [x] 五个组合技预设不生成子导航或独立路由，各自提供可同时启用的 mock 开关。
+- [x] 组合技/工具/技能等状态仅为 mock 反馈，不触发插件加载、命令执行或外部网络请求。
+- [x] 长名称、空状态和状态徽标在窄宽度下可换行且不造成横向滚动。
+
+**验证方式：** 补能力分组组件测试，并执行 `npm --prefix web test`、`npm --prefix web run format:check`。
+
+**依赖：** Task 3。
+
+**可能涉及文件：** `web/src/ui/features/settings/SettingsView.tsx`、`web/src/ui/features/settings/settings-data.ts`、`web/src/ui/styles/global.css`、`web/tests/settings-view.test.tsx`。
+
+**预计范围：** Medium（3–4 个文件）。
+
+### Task 7：实现环境 ENVIRONMENT 分组、反馈入口和 AI 引导
+
+**描述：** 实现存储、环境完整性、迁移与修复、调试、反馈五个环境条目，并加入“有任何问题？试试直接问 AI？”引导入口；所有动作只产生 mock 反馈。
+
+**验收标准：**
+
+- [x] 四个环境条目都有明确状态、说明和可操作的 mock 控件/入口。
+- [x] 不显示真实 home 路径、Pi 配置、密钥或环境探测结果。
+- [x] AI 引导入口可键盘操作，有明确的 mock 反馈，不伪装成已打开真实会话。
+
+**验证方式：** 补环境分组和引导入口组件测试；运行 `npm --prefix web test`、`npm --prefix web run lint`。
+
+**依赖：** Task 3。
+
+**可能涉及文件：** `web/src/ui/features/settings/SettingsView.tsx`、`web/src/ui/features/settings/settings-data.ts`、`web/src/ui/styles/global.css`、`web/tests/settings-view.test.tsx`。
+
+**预计范围：** Medium（3–4 个文件）。
+
+## Checkpoint：内容完成
+
+- [x] 四个分组覆盖原始 `todo.md` 的全部条目，没有遗漏空白条目的处理说明。
+- [x] Settings 页面测试与既有 Home、Conversation、Sidebar、bridge 测试全部通过。
+- [x] 页面未新增 bridge 方法、配置写入或生产依赖。
+
+## Phase 3：质量门禁
+
+### Task 8：完成响应式、可访问性和动效收尾
+
+**描述：** 根据现有 design tokens 完成设置页视觉层级、窄屏布局、滚动策略、键盘焦点、语义标签和 `prefers-reduced-motion` 处理。
+
+**验收标准：**
+
+- [x] 320/768/1024/1440px 下无横向滚动、内容遮挡或焦点不可见。
+- [x] 分组导航、搜索、控件和帮助入口可仅用键盘完成，状态不只依赖颜色。
+- [x] 动效遵守现有 token 和减少动效偏好，不引入新的颜色体系。
+
+**验证方式：** 运行组件测试、格式检查，并用浏览器检查上述尺寸和键盘路径。
+
+**依赖：** Task 4、Task 5、Task 6、Task 7。
+
+**可能涉及文件：** `web/src/ui/features/settings/SettingsView.tsx`、`web/src/ui/styles/global.css`、`web/tests/settings-view.test.tsx`。
+
+**预计范围：** Medium（3–4 个文件）。
+
+### Task 9：完整验证和回归修复
+
+**描述：** 执行前端全量测试、构建、lint、格式检查和现有 E2E；根据结果只修复本设置页范围内的问题，并记录仍受环境限制的验证项。
+
+**验收标准：**
+
+- [x] `npm --prefix web test` 通过。
+- [x] `npm --prefix web run build`、`lint`、`format:check` 通过。
+- [x] `npm --prefix web run test:e2e` 可运行；若受本机 `agent-browser`/Qt 环境限制，记录具体原因和替代验证。
+- [x] 不改变 Qt/C++、AgentBridge 契约和数据/配置管理行为。
+
+**验证方式：** 执行上述完整命令并做一次浏览器运行检查；结束前查看 `git diff` 和 `git status`，确认仅有计划/spec/前端设置相关文件。
+
+**依赖：** Task 8。
+
+**可能涉及文件：** 设置页涉及的全部前端源文件、测试文件、`SPEC-settings-ui.md`、`tasks/plan.md`、`tasks/todo.md`。
+
+**预计范围：** Medium（验证/修复范围按失败项控制）。
+
+## 并行建议
+
+Task 4、Task 5、Task 6、Task 7 在 Task 3 完成并冻结共享设置行/状态模型后可以并行；Task 2 与 Task 3 需要顺序完成，Task 8/9 必须最后执行。
+
+## 已确认决策
+
+- [x] 设置页采用外层 Sidebar + 内部左侧导航 + 右侧详情面板。
+- [x] 四组默认全部展开且不可折叠；搜索框固定在内部导航顶部并实时过滤。
+- [x] 用户界面 USER INTERFACE 中的主页、侧栏、对话页合并到外观详情页，作为内容分区展示，不作为子导航。
+- [x] 组合技作为单一设置页面，五个内置预设在页面内容区展示，不作为子导航。
+- [x] 控件修改即时显示 mock 状态，不需要保存；选中项同步到 `/settings/:entry`。
+- [x] 默认条目为用户界面 USER INTERFACE → 常规；软件显示区域最小宽度为 1000px。
+- [x] 本阶段不连接真实会话、配置、bridge 或持久化。

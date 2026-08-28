@@ -3,6 +3,7 @@ import {
   conversationRoute,
   createAppRouter,
   parseAppRoute,
+  settingsRoute,
 } from "../src/ui/app/app-router";
 
 describe("app router", () => {
@@ -10,11 +11,19 @@ describe("app router", () => {
     window.history.replaceState({}, "", "/");
   });
 
-  it("parses the home and conversation routes", () => {
+  it("parses the home, conversation, and settings routes", () => {
     expect(parseAppRoute("/")).toEqual({ name: "home" });
     expect(parseAppRoute("/conversation/session%201")).toEqual({
       name: "conversation",
       sessionId: "session 1",
+    });
+    expect(parseAppRoute("/settings")).toEqual({
+      name: "settings",
+      entryId: "general",
+    });
+    expect(parseAppRoute("/settings/reverse-proxy")).toEqual({
+      name: "settings",
+      entryId: "reverse-proxy",
     });
     expect(parseAppRoute("/unknown")).toEqual({ name: "home" });
   });
@@ -28,6 +37,14 @@ describe("app router", () => {
     expect(router.route()).toEqual({
       name: "conversation",
       sessionId: "session 1",
+    });
+
+    router.navigate({ name: "settings", entryId: "appearance" });
+
+    expect(window.location.pathname).toBe(settingsRoute("appearance"));
+    expect(router.route()).toEqual({
+      name: "settings",
+      entryId: "appearance",
     });
 
     window.history.replaceState({}, "", "/");

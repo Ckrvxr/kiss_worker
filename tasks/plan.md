@@ -210,3 +210,70 @@
 ## Open Questions
 
 - 任务索引首版使用单个 `tasks.json` 文件；任务数量增长后的分页/索引优化留待后续。
+
+---
+
+# Implementation Plan: Settings UI（Mock）
+
+## Overview
+
+将 `tasks/todo.md` 中的设置页大任务拆为可独立验收的前端 UI 切片。首版实现 `/settings/:entry` 页面、分组导航、搜索和 mock 控件反馈，不接入 Qt/Pi bridge、真实配置或持久化。详细范围、信息架构和边界见 `SPEC-settings-ui.md`。
+
+## Architecture Decisions
+
+- 继续使用现有轻量 History API，在 `AppRoute` 中增加 `settings`，不引入路由依赖。
+- `SettingsView` 负责页面展示和局部交互；设置条目使用纯数据模型驱动，避免四个分组复制结构。
+- Settings 入口由 Sidebar 通过回调通知 App；App 负责路由，保持 Sidebar 不直接依赖路由实现。
+- 搜索、当前条目和 mock 控件状态只存在于设置页实例中，不进入 `AgentBridge`、session 索引或 Web 存储。
+- 用户界面 USER INTERFACE、模型 MODEL、Power、环境 ENVIRONMENT 内容在共享 shell 完成后可并行开发；最终统一做响应式和可访问性检查。
+
+## Task List
+
+### Phase 1: Contract and Shell
+
+- [x] Task 1：固化设置页的信息架构、数据类型和 mock 状态边界。
+- [x] Task 2：接入 `/settings/:entry` 路由、Sidebar Settings 入口以及浏览器前进/后退。
+- [x] Task 3：实现设置页共享 shell、分组导航、条目选择、搜索和无结果状态。
+
+### Checkpoint: Shell
+
+- [x] `/settings` 和 `/settings/:entry` 可直接访问，Settings 入口可进入，New chat/浏览器后退行为正常。
+- [x] 搜索、键盘焦点和空状态测试通过；不触碰 AgentBridge。
+
+### Phase 2: Settings Content Slices
+
+- [x] Task 4：实现用户界面 USER INTERFACE 分组 mock 内容，主页、侧栏、对话页归入外观详情内容分区。
+- [x] Task 5：实现模型分组 mock 内容。
+- [x] Task 6：实现能力 Power 分组 mock 内容，组合技作为单一页面承载五个内置预设开关。
+- [x] Task 7：实现环境 ENVIRONMENT 分组、反馈入口和“直接问 AI”引导。
+
+### Checkpoint: Content
+
+- [x] 四个分组均覆盖 `todo.md` 条目，选中状态、mock 状态反馈和空状态一致。
+- [x] Home、Conversation、Sidebar 既有回归测试保持通过。
+
+### Phase 3: Quality Gate
+
+- [x] Task 8：完成响应式、键盘可用性、减少动效和视觉层级收尾。
+- [x] Task 9：执行完整验证并修复测试、类型、格式和浏览器运行问题。
+
+### Checkpoint: Complete
+
+- [x] `npm --prefix web test`、build、lint、format:check 通过。
+- [x] 浏览器检查 1000px 最小宽度，无横向滚动或 console error；本阶段不做窄屏重排。
+- [x] 明确确认本阶段没有真实设置写入、bridge 变更或 secret 存储。
+
+## Risks and Mitigations
+
+| Risk | Impact | Mitigation |
+| --- | --- | --- |
+| mock UI 被误解为真实设置已生效 | High | 页面文案、状态徽标和 spec 明确标注 mock/未配置；不调用任何配置接口 |
+| 设置条目增多导致重复组件和难以维护 | Medium | 先定义数据模型和共享 SettingsRow/Section，再实现四个内容切片 |
+| 新路由破坏未知路由或会话路由 | Medium | 先补路由纯函数和 App/Sidebar 回归测试，保持未知路径回 Home |
+| 1000px 最小宽度下导航和内容互相挤压 | Medium | 固定桌面最小宽度，检查 1000px 视口下无横向滚动 |
+| 真实配置需求提前渗入首版 | High | 明确列入 Out of scope；需要 bridge、持久化或 secret 时另开 spec 并先确认 |
+
+## Open Questions
+
+- 页面标题、分组语言和 mock 默认值仍待产品确认；未确认前使用 `SPEC-settings-ui.md` 中的保守默认。
+- 帮助引导未来的真实目标未确定；本阶段只做可操作的视觉反馈。

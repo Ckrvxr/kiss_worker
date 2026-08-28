@@ -10,14 +10,15 @@ import { Icon, type IconName } from "../../components/Icon";
 import type { SessionRecord } from "../home/task-state";
 
 type SidebarItem = {
+  id: "scheduled" | "plugins" | "settings";
   label: string;
   icon: IconName;
 };
 
 const appNavigation: SidebarItem[] = [
-  { label: "Scheduled", icon: "calendar" },
-  { label: "Plugins", icon: "puzzle" },
-  { label: "Settings", icon: "settings" },
+  { id: "scheduled", label: "Scheduled", icon: "calendar" },
+  { id: "plugins", label: "Combos", icon: "puzzle" },
+  { id: "settings", label: "Settings", icon: "settings" },
 ];
 
 const SIDEBAR_PAGE_SIZE = 4;
@@ -32,14 +33,20 @@ function clampSidebarWidth(width: number): number {
 }
 
 function SidebarLink(
-  props: SidebarItem & { collapsed: boolean; active?: boolean },
+  props: SidebarItem & {
+    collapsed: boolean;
+    active?: boolean;
+    onClick?: () => void;
+  },
 ) {
   return (
     <button
       aria-label={props.label}
+      aria-current={props.active ? "page" : undefined}
       class={`sidebar-link ${props.active ? "sidebar-link--active" : ""}`}
       title={props.collapsed ? props.label : undefined}
       type="button"
+      onClick={props.onClick}
     >
       <Icon name={props.icon} size={19} />
       <Show when={!props.collapsed}>
@@ -87,7 +94,9 @@ function SidebarSection(props: {
 export type SidebarProps = {
   sessions?: SessionRecord[];
   activeSessionId?: string;
+  activePage?: "settings";
   onNewChat?: () => void;
+  onSettings?: () => void;
   onSessionSelect?: (session: SessionRecord) => void;
 };
 
@@ -303,7 +312,16 @@ export function Sidebar(props: SidebarProps = {}) {
             onToggle={() => toggleSection("Navigate")}
           >
             <For each={appNavigation}>
-              {(item) => <SidebarLink {...item} collapsed={collapsed()} />}
+              {(item) => (
+                <SidebarLink
+                  {...item}
+                  active={item.id === props.activePage}
+                  collapsed={collapsed()}
+                  onClick={
+                    item.id === "settings" ? props.onSettings : undefined
+                  }
+                />
+              )}
             </For>
           </SidebarSection>
 

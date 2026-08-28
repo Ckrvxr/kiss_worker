@@ -82,44 +82,43 @@ int main(int argc, char **argv) {
                             {"error", "model setup required"}});
         continue;
       }
+      const QJsonArray messages =
+          sessionId == QStringLiteral("session-history")
+              ? QJsonArray{
+                    QJsonObject{{"role", "user"},
+                                {"content", "历史问题"}},
+                    QJsonObject{
+                        {"role", "assistant"},
+                        {"content",
+                         QJsonArray{
+                             QJsonObject{{"type", "text"},
+                                         {"text", "历史回答"}},
+                             QJsonObject{{"type", "toolCall"},
+                                         {"id", "call-1"},
+                                         {"name", "read"},
+                                         {"arguments", QJsonObject{}}},
+                         }},
+                        {"stopReason", "stop"},
+                    },
+                    QJsonObject{{"role", "toolResult"},
+                                {"toolCallId", "call-1"},
+                                {"toolName", "read"},
+                                {"content", QJsonArray{QJsonObject{
+                                                     {"type", "text"},
+                                                     {"text", "历史内容"}}}},
+                                {"isError", false}},
+                    QJsonObject{{"role", "assistant"},
+                                {"content", QJsonArray{}},
+                                {"stopReason", "error"},
+                                {"errorMessage", "历史错误"},
+                                },
+                }
+              : QJsonArray{};
       writeEvent(output,
                  {{"type", "response"},
                   {"command", "get_messages"},
                   {"success", true},
-                  {"data",
-                   QJsonObject{
-                       {"messages",
-                        QJsonArray{
-                            QJsonObject{{"role", "user"},
-                                        {"content", "历史问题"}},
-                            QJsonObject{
-                                {"role", "assistant"},
-                                {"content",
-                                 QJsonArray{
-                                     QJsonObject{{"type", "text"},
-                                                 {"text", "历史回答"}},
-                                     QJsonObject{{"type", "toolCall"},
-                                                 {"id", "call-1"},
-                                                 {"name", "read"},
-                                                 {"arguments", QJsonObject{}}},
-                                 }},
-                                {"stopReason", "stop"},
-                            },
-                            QJsonObject{{"role", "toolResult"},
-                                        {"toolCallId", "call-1"},
-                                        {"toolName", "read"},
-                                        {"content",
-                                         QJsonArray{QJsonObject{
-                                             {"type", "text"},
-                                             {"text", "历史内容"}}}},
-                                        {"isError", false}},
-                            QJsonObject{{"role", "assistant"},
-                                        {"content", QJsonArray{}},
-                                        {"stopReason", "error"},
-                                        {"errorMessage", "历史错误"},
-                                        },
-                        }},
-                   }}});
+                  {"data", QJsonObject{{"messages", messages}}}});
     } else if (type == "prompt") {
       writeEvent(output, {{"type", "agent_start"}});
       if (command.value("message").toString() == "emit error") {

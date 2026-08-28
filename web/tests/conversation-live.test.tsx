@@ -281,4 +281,40 @@ describe("ConversationView with AgentBridge", () => {
     );
     expect(screen.getByText("历史工具结果")).toBeTruthy();
   });
+
+  it("keeps historical errors visible without blocking a new turn", async () => {
+    const bridge = createLiveBridge(true, {
+      messages: [
+        {
+          id: "old-error",
+          role: "assistant",
+          content: "",
+          tools: [],
+          status: "error",
+          error: "历史错误",
+        },
+      ],
+    });
+    render(() => <ConversationView session={task} agentBridge={bridge} />);
+
+    await waitFor(() => {
+      expect(screen.getByText("执行失败：历史错误")).toBeTruthy();
+    });
+    expect(
+      screen.getByRole("status", { name: "运行状态：已完成" }),
+    ).toBeTruthy();
+
+    await fireEvent.input(
+      screen.getByRole("textbox", { name: "Task prompt" }),
+      { target: { value: "继续处理" } },
+    );
+    await fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+
+    await waitFor(() => {
+      expect(bridge.prompt).toHaveBeenCalledWith({
+        sessionId: task.id,
+        message: "继续处理",
+      });
+    });
+  });
 });

@@ -1,0 +1,453 @@
+export type SettingsGroupId = "ui" | "model" | "power" | "environment";
+
+export type SettingsControl = {
+  id: string;
+  label: string;
+  description: string;
+  kind: "toggle" | "select" | "text" | "action";
+  defaultValue?: string | boolean;
+  options?: readonly string[];
+  actionLabel?: string;
+};
+
+export type SettingsPreset = {
+  id: string;
+  label: string;
+  description: string;
+  defaultEnabled?: boolean;
+};
+
+export type SettingsSection = {
+  id: string;
+  label: string;
+  description: string;
+  controls: readonly SettingsControl[];
+};
+
+export type SettingsEntry = {
+  id: string;
+  label: string;
+  description: string;
+  group: SettingsGroupId;
+  controls: readonly SettingsControl[];
+  children?: readonly SettingsEntry[];
+  presets?: readonly SettingsPreset[];
+  sections?: readonly SettingsSection[];
+};
+
+export type SettingsGroup = {
+  id: SettingsGroupId;
+  label: string;
+  entries: readonly SettingsEntry[];
+};
+
+const mockControls = {
+  action(id: string, label: string, actionLabel = "查看演示") {
+    return {
+      id,
+      label,
+      description: "仅用于展示交互反馈，不会执行真实操作。",
+      kind: "action" as const,
+      actionLabel,
+    };
+  },
+  select(
+    id: string,
+    label: string,
+    options: readonly string[],
+    defaultValue = "演示状态",
+  ) {
+    return {
+      id,
+      label,
+      description: "修改只在当前页面中生效。",
+      kind: "select" as const,
+      defaultValue,
+      options,
+    };
+  },
+  text(id: string, label: string, defaultValue = "") {
+    return {
+      id,
+      label,
+      description: "这是一个 mock 输入，不会被读取或保存。",
+      kind: "text" as const,
+      defaultValue,
+    };
+  },
+  toggle(id: string, label: string, defaultValue = false) {
+    return {
+      id,
+      label,
+      description: "切换后立即显示 mock 状态。",
+      kind: "toggle" as const,
+      defaultValue,
+    };
+  },
+};
+
+export const settingsGroups: readonly SettingsGroup[] = [
+  {
+    id: "ui",
+    label: "用户界面 USER INTERFACE",
+    entries: [
+      {
+        id: "general",
+        label: "常规",
+        description: "管理语言和基础界面行为。",
+        group: "ui",
+        controls: [
+          mockControls.select("language", "语言", [
+            "演示状态",
+            "简体中文",
+            "English",
+          ]),
+          mockControls.toggle("show-tips", "显示操作提示", true),
+        ],
+      },
+      {
+        id: "behavior",
+        label: "行为",
+        description: "调整应用在日常操作中的响应方式。",
+        group: "ui",
+        controls: [
+          mockControls.select("confirmation", "确认方式", [
+            "演示状态",
+            "需要确认",
+            "直接执行",
+          ]),
+          mockControls.toggle("smart-suggestions", "显示智能建议"),
+        ],
+      },
+      {
+        id: "appearance",
+        label: "外观",
+        description: "预览主题、密度和视觉偏好。",
+        group: "ui",
+        controls: [
+          mockControls.select("theme", "主题", [
+            "演示状态",
+            "奶油绿",
+            "跟随系统",
+          ]),
+          mockControls.select("density", "内容密度", ["舒适", "紧凑"]),
+          mockControls.toggle("animations", "启用短动效", true),
+        ],
+        sections: [
+          {
+            id: "home",
+            label: "主页",
+            description: "设置打开应用时的起始页面。",
+            controls: [
+              mockControls.select("start-page", "启动页", ["Home", "上次会话"]),
+              mockControls.toggle("welcome-message", "显示欢迎语", true),
+            ],
+          },
+          {
+            id: "sidebar",
+            label: "侧栏",
+            description: "预览侧栏显示和导航偏好。",
+            controls: [
+              mockControls.select("sidebar-width", "默认宽度", ["标准", "宽"]),
+              mockControls.toggle("sidebar-search", "显示搜索入口", true),
+            ],
+          },
+          {
+            id: "conversation",
+            label: "对话页",
+            description: "调整消息流和执行过程的展示方式。",
+            controls: [
+              mockControls.select("message-density", "消息密度", [
+                "舒适",
+                "紧凑",
+              ]),
+              mockControls.toggle("auto-scroll", "自动滚动", true),
+            ],
+          },
+        ],
+      },
+      {
+        id: "tray",
+        label: "托盘",
+        description: "预览桌面托盘入口的显示方式。",
+        group: "ui",
+        controls: [
+          mockControls.toggle("tray-icon", "显示托盘图标"),
+          mockControls.action("tray-preview", "托盘菜单", "预览托盘菜单"),
+        ],
+      },
+    ],
+  },
+  {
+    id: "model",
+    label: "模型 MODEL",
+    entries: [
+      {
+        id: "oauth-api",
+        label: "模型接入",
+        description: "预览 OAuth 登录和 API provider 的配置入口。",
+        group: "model",
+        controls: [
+          mockControls.select("provider", "Provider", [
+            "未配置",
+            "OpenAI Compatible",
+            "OpenRouter",
+          ]),
+          mockControls.text("base-url", "Base URL"),
+          mockControls.select("oauth-status", "授权状态", [
+            "未配置",
+            "演示已授权",
+          ]),
+          mockControls.action("api-check", "连接检查", "演示连接检查"),
+          mockControls.action("oauth-start", "OAuth 授权", "开始授权演示"),
+        ],
+      },
+      {
+        id: "reverse-proxy",
+        label: "反向代理",
+        description: "预览 OpenAI-compatible 反向代理入口。",
+        group: "model",
+        controls: [
+          mockControls.text("proxy-url", "代理地址"),
+          mockControls.toggle("proxy-enabled", "启用反向代理"),
+          mockControls.action("proxy-check", "代理检查", "演示代理检查"),
+        ],
+      },
+    ],
+  },
+  {
+    id: "power",
+    label: "能力 Power",
+    entries: [
+      {
+        id: "prompts",
+        label: "上下文管理",
+        description: "预览默认提示词和项目上下文偏好。",
+        group: "power",
+        controls: [
+          mockControls.text("default-prompt", "默认提示词", "演示提示词"),
+          mockControls.toggle("project-context", "启用项目上下文", true),
+        ],
+      },
+      {
+        id: "pack",
+        label: "组合技",
+        description: "管理由多个内置能力组成的 mock 组合技。",
+        group: "power",
+        controls: [],
+        presets: [
+          {
+            id: "browser-use",
+            label: "Browser Use",
+            description: "浏览器自动化与页面交互能力。",
+          },
+          {
+            id: "computer-use",
+            label: "Computer Use",
+            description: "桌面应用和系统界面操作能力。",
+          },
+          {
+            id: "web-search",
+            label: "Web search",
+            description: "通过 Web 搜索补充最新信息。",
+          },
+          {
+            id: "paper-search",
+            label: "Paper search",
+            description: "检索学术论文与研究资料。",
+          },
+          {
+            id: "ast-grep",
+            label: "AST-Grep",
+            description: "结构化代码搜索和匹配能力。",
+          },
+        ],
+      },
+      {
+        id: "mcp",
+        label: "工具",
+        description: "预览 MCP server 的连接状态。",
+        group: "power",
+        controls: [
+          mockControls.select("mcp-status", "连接状态", ["未配置", "演示在线"]),
+          mockControls.action("mcp-manage", "MCP 管理", "查看 MCP 演示"),
+        ],
+      },
+      {
+        id: "skills",
+        label: "技能",
+        description: "预览已安装技能和技能状态。",
+        group: "power",
+        controls: [
+          mockControls.select("skills-status", "技能状态", [
+            "未配置",
+            "演示可用",
+          ]),
+          mockControls.action("skills-manage", "技能管理", "查看技能演示"),
+        ],
+      },
+      {
+        id: "commands",
+        label: "命令",
+        description: "预览命令能力的安全开关。",
+        group: "power",
+        controls: [
+          mockControls.toggle("commands-enabled", "启用演示命令"),
+          mockControls.action("commands-review", "命令审查"),
+        ],
+      },
+      {
+        id: "analysis",
+        label: "分析",
+        description: "预览分析和思考强度偏好。",
+        group: "power",
+        controls: [
+          mockControls.select("thinking-level", "思考强度", [
+            "low",
+            "medium",
+            "high",
+          ]),
+          mockControls.toggle("analysis-summary", "显示分析摘要", true),
+        ],
+      },
+    ],
+  },
+  {
+    id: "environment",
+    label: "环境 ENVIRONMENT",
+    entries: [
+      {
+        id: "storage",
+        label: "存储",
+        description: "预览应用私有存储和 session 管理说明。",
+        group: "environment",
+        controls: [
+          mockControls.select("storage-status", "存储状态", [
+            "演示正常",
+            "未配置",
+          ]),
+          mockControls.action("storage-details", "存储说明"),
+        ],
+      },
+      {
+        id: "integrity",
+        label: "环境完整性",
+        description: "预览本地运行环境的检查结果。",
+        group: "environment",
+        controls: [
+          mockControls.select("integrity-status", "检查状态", [
+            "尚未检查",
+            "演示通过",
+          ]),
+          mockControls.action("integrity-check", "完整性检查", "运行检查演示"),
+        ],
+      },
+      {
+        id: "migration-repair",
+        label: "迁移与修复",
+        description: "预览配置迁移和运行环境修复入口。",
+        group: "environment",
+        controls: [
+          mockControls.select("migration-status", "迁移状态", [
+            "尚未检查",
+            "无需迁移",
+            "待处理",
+          ]),
+          mockControls.action(
+            "migration-check",
+            "检查迁移",
+            "运行迁移检查演示",
+          ),
+          mockControls.action(
+            "environment-repair",
+            "环境修复",
+            "运行环境修复演示",
+          ),
+        ],
+      },
+      {
+        id: "debug",
+        label: "调试",
+        description: "预览开发调试选项。",
+        group: "environment",
+        controls: [
+          mockControls.select("log-level", "日志级别", ["标准", "详细"]),
+          mockControls.toggle("debug-mode", "启用调试模式"),
+        ],
+      },
+      {
+        id: "feedback",
+        label: "反馈",
+        description: "预览反馈入口和问题描述。",
+        group: "environment",
+        controls: [
+          mockControls.text("feedback-topic", "反馈主题"),
+          mockControls.action("feedback-submit", "反馈入口", "提交反馈演示"),
+        ],
+      },
+    ],
+  },
+];
+
+export const defaultSettingsEntryId = "general";
+
+export function flattenSettingsEntries(
+  groups: readonly SettingsGroup[],
+): SettingsEntry[] {
+  const entries: SettingsEntry[] = [];
+  const visit = (nestedEntries: readonly SettingsEntry[]) => {
+    for (const entry of nestedEntries) {
+      entries.push(entry);
+      if (entry.children) visit(entry.children);
+    }
+  };
+
+  for (const group of groups) visit(group.entries);
+  return entries;
+}
+
+function filterEntries(
+  entries: readonly SettingsEntry[],
+  query: string,
+  groupMatches: boolean,
+): SettingsEntry[] {
+  return entries.flatMap((entry) => {
+    const entryMatches =
+      groupMatches || entry.label.toLowerCase().includes(query);
+    const children = entry.children
+      ? filterEntries(entry.children, query, entryMatches)
+      : [];
+
+    if (!entryMatches && children.length === 0) return [];
+    return [
+      {
+        ...entry,
+        ...(entry.children
+          ? { children: entryMatches ? entry.children : children }
+          : {}),
+      },
+    ];
+  });
+}
+
+export function filterSettingsGroups(
+  groups: readonly SettingsGroup[],
+  rawQuery: string,
+): SettingsGroup[] {
+  const query = rawQuery.trim().toLowerCase();
+  if (!query) return [...groups];
+
+  return groups.flatMap((group) => {
+    const groupMatches = group.label.toLowerCase().includes(query);
+    const entries = filterEntries(group.entries, query, groupMatches);
+    return entries.length > 0 ? [{ ...group, entries }] : [];
+  });
+}
+
+export function findSettingsEntry(entryId: string): SettingsEntry | undefined {
+  const canonicalEntryId =
+    entryId === "api" || entryId === "oauth" ? "oauth-api" : entryId;
+  return flattenSettingsEntries(settingsGroups).find(
+    (entry) => entry.id === canonicalEntryId,
+  );
+}

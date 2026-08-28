@@ -74,7 +74,10 @@ export function ConversationView(props: ConversationViewProps) {
     createSignal<ConversationMessage[]>(initialMessages);
   const [turn, setTurn] = createSignal(1);
   const [liveSessionId, setLiveSessionId] = createSignal<string>();
+  const [runStatus, setRunStatus] =
+    createSignal<ConversationRunStatus>("running");
   let activeAssistantId = initialAssistantId;
+  let activeTurnHadError = false;
   let messageList: HTMLElement | undefined;
 
   const updateMessage = (
@@ -97,11 +100,6 @@ export function ConversationView(props: ConversationViewProps) {
       ),
     );
   };
-
-  const latestAssistant = () =>
-    messages()
-      .filter((message) => message.role === "assistant")
-      .at(-1);
 
   const activeAssistant = () =>
     activeAssistantId
@@ -165,6 +163,8 @@ export function ConversationView(props: ConversationViewProps) {
     }
 
     if (event.type === "agent_start") {
+      activeTurnHadError = false;
+      setRunStatus("running");
       updateMessage(assistant.id, (message) =>
         message.execution
           ? {
@@ -230,6 +230,7 @@ export function ConversationView(props: ConversationViewProps) {
     }
 
     if (event.type === "agent_end") {
+      setRunStatus(activeTurnHadError ? "error" : "completed");
       updateMessage(assistant.id, (message) =>
         message.execution
           ? message.execution.status === "running"
@@ -242,6 +243,8 @@ export function ConversationView(props: ConversationViewProps) {
     }
 
     if (event.type === "agent_error") {
+      activeTurnHadError = true;
+      setRunStatus("error");
       updateMessage(assistant.id, (message) =>
         message.execution
           ? {
@@ -271,11 +274,15 @@ export function ConversationView(props: ConversationViewProps) {
     const sessionId = liveSessionId();
     if (!sessionId || conversationStatus() === "running") return;
 
+    activeTurnHadError = false;
+    setRunStatus("running");
     const assistantId = appendLiveConversation(prompt);
     activeAssistantId = assistantId;
     void props.agentBridge
       .prompt({ sessionId, message: prompt })
       .catch((error: unknown) => {
+        activeTurnHadError = true;
+        setRunStatus("error");
         updateMessage(assistantId, (message) => ({
           ...message,
           content: `执行失败：${error instanceof Error ? error.message : String(error)}`,
@@ -318,6 +325,8 @@ export function ConversationView(props: ConversationViewProps) {
         }
         setLiveSessionId(session.sessionId);
         if (session.history?.messages.length) {
+          // A persisted error describes an earlier turn, not the current one.
+          setRunStatus("completed");
           setMessages(createConversationFromHistory(session.history));
           activeAssistantId = undefined;
           return;
@@ -326,6 +335,8 @@ export function ConversationView(props: ConversationViewProps) {
           initialPrompt(),
           props.session.id,
         );
+        activeTurnHadError = false;
+        setRunStatus("running");
         activeAssistantId = liveConversation[1].id;
         setMessages(liveConversation);
         await props.agentBridge.prompt({
@@ -335,6 +346,7 @@ export function ConversationView(props: ConversationViewProps) {
       })
       .catch((error: unknown) => {
         if (disposed) return;
+        setRunStatus("error");
         handleLiveEvent({
           type: "agent_error",
           sessionId: "",
@@ -351,12 +363,7 @@ export function ConversationView(props: ConversationViewProps) {
     if (sessionId) void props.agentBridge.close({ sessionId });
   });
 
-  const conversationStatus = (): ConversationRunStatus => {
-    const execution = latestAssistant()?.execution;
-    if (execution?.status === "running") return "running";
-    if (execution?.status === "error") return "error";
-    return "completed";
-  };
+  const conversationStatus = () => runStatus();
 
   createEffect(() => {
     messages();

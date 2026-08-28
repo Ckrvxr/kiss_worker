@@ -23,6 +23,7 @@ class AgentBridgeTest : public QObject {
   void rejectsCorruptSessionIndexWithoutOverwritingIt();
   void opensWithoutStartupSessionEvent();
   void appliesConfiguredModelToExistingPiSession();
+  void opensFreshSessionWithEmptyHistory();
   void restoresPiHistoryInSessionReady();
   void mapsPiAgentErrors();
   void switchesBetweenExplicitSessions();
@@ -195,6 +196,26 @@ void AgentBridgeTest::appliesConfiguredModelToExistingPiSession() {
   QVERIFY(ready.wait(1000));
   QVERIFY(errors.isEmpty());
   bridge.close(sessionIdFromSignal(ready));
+}
+
+void AgentBridgeTest::opensFreshSessionWithEmptyHistory() {
+  QTemporaryDir project;
+  QTemporaryDir configRoot;
+  QTemporaryDir dataRoot;
+  QVERIFY(project.isValid());
+  QVERIFY(configRoot.isValid());
+  QVERIFY(dataRoot.isValid());
+
+  AgentBridge bridge(fakePiProgram(), configRoot.path(), dataRoot.path());
+  QSignalSpy ready(&bridge, &AgentBridge::sessionReady);
+
+  bridge.openSession(project.path(), "session-new");
+  QVERIFY(ready.wait(1000));
+
+  const QJsonObject history = ready.first().at(2).toJsonObject();
+  QCOMPARE(history.value("messages").toArray().size(), 0);
+
+  bridge.close(ready.first().at(0).toString());
 }
 
 void AgentBridgeTest::restoresPiHistoryInSessionReady() {

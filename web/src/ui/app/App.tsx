@@ -3,6 +3,11 @@ import { HomeView, type FolderPicker } from "../features/home/HomeView";
 import type { SessionRecord } from "../features/home/task-state";
 import { ConversationView } from "../features/conversation/ConversationView";
 import { Sidebar } from "../features/shell/Sidebar";
+import {
+  defaultSettingsEntryId,
+  findSettingsEntry,
+} from "../features/settings/settings-data";
+import { SettingsView } from "../features/settings/SettingsView";
 import { createAppRouter } from "./app-router";
 import type { AgentBridge } from "../../bridge/agent-contract";
 
@@ -62,6 +67,12 @@ export function App(props: AppProps) {
 
   const goHome = () => router.navigate({ name: "home" }, "replace");
 
+  const goSettings = () =>
+    router.navigate({ name: "settings", entryId: defaultSettingsEntryId });
+
+  const openSettingsEntry = (entryId: string) =>
+    router.navigate({ name: "settings", entryId });
+
   const activeSession = () => {
     const route = router.route();
     if (route.name !== "conversation") return null;
@@ -73,13 +84,23 @@ export function App(props: AppProps) {
     return route.name === "conversation" ? route.sessionId : undefined;
   };
 
+  const activeSettingsEntryId = () => {
+    const route = router.route();
+    if (route.name !== "settings") return defaultSettingsEntryId;
+    return findSettingsEntry(route.entryId)
+      ? route.entryId
+      : defaultSettingsEntryId;
+  };
+
   return (
     <div class="app-shell">
       <Sidebar
         sessions={sessions()}
         activeSessionId={activeSessionId()}
+        activePage={router.route().name === "settings" ? "settings" : undefined}
         onSessionSelect={openPersistedSession}
         onNewChat={goHome}
+        onSettings={goSettings}
       />
       <div class="app-shell__main">
         <Show when={storageError()}>
@@ -93,6 +114,12 @@ export function App(props: AppProps) {
           <HomeView
             picker={props.folderPicker}
             onSessionCreated={openSession}
+          />
+        </Show>
+        <Show when={router.route().name === "settings"}>
+          <SettingsView
+            entryId={activeSettingsEntryId()}
+            onEntrySelect={openSettingsEntry}
           />
         </Show>
         <Show

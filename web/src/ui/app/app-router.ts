@@ -1,7 +1,9 @@
 import { createSignal, type Accessor } from "solid-js";
 
 export type AppRoute =
-  { name: "home" } | { name: "conversation"; sessionId: string };
+  | { name: "home" }
+  | { name: "conversation"; sessionId: string }
+  | { name: "settings"; entryId: string };
 
 type NavigationMode = "push" | "replace";
 
@@ -9,12 +11,30 @@ export function conversationRoute(sessionId: string): string {
   return `/conversation/${encodeURIComponent(sessionId)}`;
 }
 
+export function settingsRoute(entryId: string): string {
+  return `/settings/${encodeURIComponent(entryId)}`;
+}
+
 export function routePath(route: AppRoute): string {
-  return route.name === "home" ? "/" : conversationRoute(route.sessionId);
+  if (route.name === "home") return "/";
+  if (route.name === "conversation") return conversationRoute(route.sessionId);
+  return settingsRoute(route.entryId);
 }
 
 export function parseAppRoute(pathname: string): AppRoute {
   const prefix = "/conversation/";
+  if (pathname === "/settings" || pathname === "/settings/") {
+    return { name: "settings", entryId: "general" };
+  }
+
+  const settingsPrefix = "/settings/";
+  if (pathname.startsWith(settingsPrefix)) {
+    const entryId = decodeRouteSegment(pathname.slice(settingsPrefix.length));
+    return entryId
+      ? { name: "settings", entryId }
+      : { name: "settings", entryId: "general" };
+  }
+
   if (!pathname.startsWith(prefix)) return { name: "home" };
 
   const sessionId = decodeRouteSegment(pathname.slice(prefix.length));

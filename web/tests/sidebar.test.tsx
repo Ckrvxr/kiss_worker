@@ -46,7 +46,9 @@ describe("Sidebar", () => {
     ).toBeTruthy();
     expect(screen.getByRole("button", { name: "New chat" })).toBeTruthy();
     expect(screen.getByText("Scheduled")).toBeTruthy();
-    expect(screen.getByText("Plugins")).toBeTruthy();
+    expect(screen.getByText("Combos")).toBeTruthy();
+    expect(screen.queryByText("Plugins")).toBeNull();
+    expect(screen.queryByText("组合技")).toBeNull();
     expect(screen.getByText("Settings")).toBeTruthy();
     expect(screen.queryByText("Pinned")).toBeNull();
     expect(screen.getByText("Sessions 会话")).toBeTruthy();
@@ -121,6 +123,21 @@ describe("Sidebar", () => {
     await fireEvent.click(screen.getByRole("button", { name: "New chat" }));
 
     expect(onNewChat).toHaveBeenCalledOnce();
+  });
+
+  it("calls the settings action and marks settings as active", async () => {
+    const onSettings = vi.fn();
+
+    render(() => <Sidebar activePage="settings" onSettings={onSettings} />);
+
+    const settingsButton = screen.getByRole("button", { name: "Settings" });
+    await fireEvent.click(settingsButton);
+
+    expect(onSettings).toHaveBeenCalledOnce();
+    expect(settingsButton.getAttribute("aria-current")).toBe("page");
+    expect(settingsButton.classList.contains("sidebar-link--active")).toBe(
+      true,
+    );
   });
 
   it("calls the session action with the persisted session", async () => {

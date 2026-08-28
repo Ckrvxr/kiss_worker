@@ -17,7 +17,7 @@
 2. 第一版只支持本地文件夹，包括本地 Git 仓库；不支持远程克隆、云同步和团队共享。
 3. Home 前端先通过内存数据和可替换的 bridge adapter 工作；默认使用浏览器本地目录选择控件，Qt 宿主可注入原生 `FolderPicker`；Web UI 不直接访问文件系统。
 4. 首个视觉交付聚焦浅色主题；深色主题不属于本阶段。
-5. 导航文案暂使用产品已确定的英文名称：New chat、Scheduled、Plugins、Settings、Pin、Projects、Recents。
+5. 导航文案暂使用产品已确定的名称：New chat、Scheduled、Combos、Settings、Pin、Projects、Recents。
 
 ## Scope
 
@@ -58,11 +58,11 @@
 - 右侧主内容区占据剩余空间，不因侧栏展开而出现横向滚动。
 - 侧栏收起/展开使用短促的弹性过渡，并保留清晰的键盘焦点。
 - 侧栏内容包含：
-  - 核心入口：New chat、Scheduled、Plugins、Settings。
+  - 核心入口：New chat、Scheduled、Combos、Settings。
   - Pin：置顶内容分组，展示置顶项目或任务。
   - Projects：本地项目列表。
   - Recents：最近创建或访问的任务列表。
-- Scheduled、Plugins、Settings 等入口只需要可点击和可跳转；内部页面先使用占位页。
+- Scheduled、Combos、Settings 等入口只需要可点击和可跳转；内部页面先使用占位页。
 - 列表无数据时显示轻量空状态，不使用大面积插画。
 
 ### Home Main Content
@@ -186,7 +186,7 @@ export function FolderSelector(props: { picker: FolderPicker }) {
 ## Success Criteria
 
 1. Home 在桌面窗口中显示展开的左侧栏和右侧主内容区，侧栏可切换为仅图标模式。
-2. 左侧栏包含 New chat、Scheduled、Plugins、Settings、Pin、Projects、Recents；Pin 显示为置顶内容分组。
+2. 左侧栏包含 New chat、Scheduled、Combos、Settings、Pin、Projects、Recents；Pin 显示为置顶内容分组。
 3. Home 主区域在右侧空间内保持垂直居中和内容限宽，视觉焦点是任务输入框。
 4. 用户可以选择一个本地文件夹；选择结果在 Home 中可见，且 Web UI 不直接访问文件系统。
 5. 未选择文件夹或输入为空时，提交任务不可用；两者满足后可以提交。
