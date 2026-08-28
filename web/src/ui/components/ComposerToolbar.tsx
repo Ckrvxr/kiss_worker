@@ -6,6 +6,7 @@ export type ComposerToolbarProps = {
   showFolderPicker: boolean;
   folderPath: string | null;
   folderName: (path: string | null) => string;
+  folderWasPicked: boolean;
   isPicking: boolean;
   selectedCapabilities: Capability[];
   contextFileCount: number;
@@ -30,26 +31,36 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
         fallback={
           <span
             class="folder-picker folder-picker--static"
-            title={props.folderPath ?? "No project folder selected"}
+            title={
+              props.folderWasPicked
+                ? (props.folderPath ?? "No project folder selected")
+                : "选择文件夹"
+            }
           >
             <span class="folder-picker__icon">
               <Icon name="folder" size={19} />
             </span>
             <span class="folder-picker__name">
-              {props.folderName(props.folderPath)}
+              {props.folderWasPicked
+                ? props.folderName(props.folderPath)
+                : "选择文件夹"}
             </span>
           </span>
         }
       >
         <button
           aria-label={
-            props.folderPath
+            props.folderPath && props.folderWasPicked
               ? `Selected project folder: ${props.folderName(props.folderPath)}`
               : "Open project folder"
           }
           class="folder-picker"
           disabled={props.disabled || props.isPicking}
-          title={props.folderPath ?? "Open project folder"}
+          title={
+            props.folderWasPicked
+              ? (props.folderPath ?? "Open project folder")
+              : "选择文件夹"
+          }
           type="button"
           onClick={props.onChooseFolder}
         >
@@ -57,7 +68,9 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
             <Icon name="folder" size={19} />
           </span>
           <span class="folder-picker__name">
-            {props.folderName(props.folderPath)}
+            {props.folderWasPicked
+              ? props.folderName(props.folderPath)
+              : "选择文件夹"}
           </span>
           <Icon class="folder-picker__chevron" name="chevron-down" size={16} />
         </button>
@@ -117,7 +130,11 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
         />
       </div>
 
-      <Show when={props.showFolderPicker && props.folderPath}>
+      <Show
+        when={
+          props.showFolderPicker && props.folderPath && props.folderWasPicked
+        }
+      >
         <span class="folder-picker__path">{props.folderPath}</span>
       </Show>
     </>

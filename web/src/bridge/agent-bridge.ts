@@ -28,6 +28,7 @@ export interface QWebChannelNativeBridge {
   >;
   sessionClosed: QWebChannelSignal<(sessionId: string) => void>;
   listSessions(callback: (response: unknown) => void): void;
+  suggestNewSessionFolder(callback: (projectPath: string) => void): void;
   saveSession(
     id: string,
     title: string,
@@ -132,6 +133,18 @@ class QWebChannelAgentBridge implements RuntimeAgentBridge {
             reject(asError(error));
           }
         });
+      } catch (error) {
+        reject(asError(error));
+      }
+    });
+  }
+
+  suggestNewSessionFolder(): Promise<string> {
+    return new Promise((resolve, reject) => {
+      try {
+        this.native.suggestNewSessionFolder((projectPath) =>
+          resolve(projectPath),
+        );
       } catch (error) {
         reject(asError(error));
       }

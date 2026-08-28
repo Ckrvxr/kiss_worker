@@ -8,17 +8,17 @@
 #include <QProcess>
 
 #include "PiProcess.h"
+#include "StoragePaths.h"
 
 class AgentBridge : public QObject {
   Q_OBJECT
 
  public:
   explicit AgentBridge(const QString &piProgram,
-                       const QString &configurationRoot,
-                       const QString &dataRoot,
+                       const KissWorkerStorage::StorageRoots &storageRoots,
                        QObject *parent = nullptr);
-  AgentBridge(const QString &piProgram, const QString &configurationRoot,
-              const QString &dataRoot,
+  AgentBridge(const QString &piProgram,
+              const KissWorkerStorage::StorageRoots &storageRoots,
               const PiLaunchOptions &launchOptions,
               QObject *parent = nullptr);
   ~AgentBridge() override;
@@ -32,6 +32,7 @@ class AgentBridge : public QObject {
   bool abort(const QString &sessionId);
   void close(const QString &sessionId);
   QString pickProjectDirectory();
+  QString suggestNewSessionFolder() const;
 
  signals:
   void sessionReady(const QString &sessionId, const QString &projectPath,
@@ -60,8 +61,7 @@ class AgentBridge : public QObject {
   bool writeSessionIndex(const QJsonArray &sessions, QString *error) const;
 
   QString piProgram_;
-  QString configurationRoot_;
-  QString dataRoot_;
+  KissWorkerStorage::StorageRoots storageRoots_;
   PiLaunchOptions launchOptions_;
   QString activeSessionId_;
   QString activeProjectPath_;

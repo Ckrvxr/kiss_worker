@@ -52,6 +52,9 @@ function createNativeBridge(): TestNativeBridge {
     listSessions: vi.fn((callback: (response: unknown) => void) =>
       callback({ ok: true, sessions: [] }),
     ),
+    suggestNewSessionFolder: vi.fn((callback: (path: string) => void) =>
+      callback("/tmp/project"),
+    ),
     saveSession: vi.fn(
       (
         _id: string,
@@ -106,6 +109,10 @@ describe("QWebChannel AgentBridge adapter", () => {
     await bridge.prompt({ sessionId: "kiss-session", message: "hi" });
     await bridge.abort({ sessionId: "kiss-session" });
     await bridge.close({ sessionId: "kiss-session" });
+    await expect(bridge.suggestNewSessionFolder()).resolves.toBe(
+      "/tmp/project",
+    );
+    expect(native.suggestNewSessionFolder).toHaveBeenCalledOnce();
     expect(native.prompt).toHaveBeenCalledWith(
       "kiss-session",
       "hi",

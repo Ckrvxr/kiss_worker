@@ -31,6 +31,9 @@ function createLiveBridge(
 
   return {
     listSessions: vi.fn(async () => []),
+    suggestNewSessionFolder: vi.fn(
+      async () => "/Users/ckrvxr/Documents/KissWorker",
+    ),
     saveSession: vi.fn(async () => undefined),
     openSession: vi.fn(async ({ sessionId }) => ({
       sessionId,

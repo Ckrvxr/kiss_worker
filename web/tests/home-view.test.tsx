@@ -4,6 +4,31 @@ import { vi } from "vitest";
 import { HomeView } from "../src/ui/features/home/HomeView";
 
 describe("HomeView", () => {
+  it("uses the suggested folder without changing the choose-folder label", async () => {
+    const onSessionCreated = vi.fn();
+    render(() => (
+      <HomeView
+        initialFolder="/Users/ckrvxr/Documents/KissWorker"
+        onSessionCreated={onSessionCreated}
+      />
+    ));
+
+    expect(screen.getByText("选择文件夹")).toBeTruthy();
+    expect(screen.queryByText("KissWorker")).toBeNull();
+
+    await fireEvent.input(
+      screen.getByRole("textbox", { name: "Task prompt" }),
+      { target: { value: "使用默认文件夹" } },
+    );
+    await fireEvent.click(screen.getByRole("button", { name: "Send task" }));
+
+    expect(onSessionCreated).toHaveBeenCalledWith(
+      expect.objectContaining({
+        folderPath: "/Users/ckrvxr/Documents/KissWorker",
+      }),
+    );
+  });
+
   it("guides a user from choosing a folder to creating a task", async () => {
     const onSessionCreated = vi.fn();
     const picker = {

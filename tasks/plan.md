@@ -130,21 +130,23 @@
 
 ## Overview
 
-将 Kiss Worker 的配置与数据/session 存储边界固定为两个用户主目录下的根目录，并让 Qt 宿主、Pi RPC bridge、开发文档和验证测试保持一致。
+将 Kiss Worker 的 UI/Pi 配置与数据/session 分离为四个固定目录，并让 Qt 宿主、Pi RPC bridge、JSONC 持久化、迁移、开发文档和验证测试保持一致。
 
 ## Architecture Decisions
 
-- 配置根目录固定为 `~/.config/kiss_worker_beta`。
-- 数据与 session 根目录固定为 `~/.local/share/kiss_worker_beta`。
+- UI 配置根目录固定为 `~/.config/kiss_worker_beta/ui`，UI 数据根目录固定为 `~/.local/share/kiss_worker_beta/ui`。
+- Pi 配置根目录固定为 `~/.config/kiss_worker_beta/pi`，Pi 数据/session 根目录固定为 `~/.local/share/kiss_worker_beta/pi`。
 - Qt 使用 `QDir::homePath()` 拼接路径，不再使用 `QStandardPaths::AppDataLocation` 或 `KISS_WORKER_DATA_DIR` 覆盖默认根目录。
-- 现有 `pi-agent/` 与 `sessions/` 子目录不再作为本次规范的一部分；Pi 的配置根和 session 根直接使用上述两个目录。
-- 不兼容或迁移旧路径；本次不规定更细的子目录、文件名、格式和权限策略。
+- UI 配置和数据统一使用 JSONC；Pi 配置与数据保留 Pi 原生格式。
+- 首次启动复制迁移旧根目录，保留源文件并生成 `tasks.json.bak`，不覆盖已经存在的新目标文件。
+- 不新增 `folder.jsonc`；新建会话默认目录由 Qt 遍历 `ui/tasks.jsonc` 的创建顺序，跳过失效路径，无有效历史时回退到 `~/Documents/KissWorker`。
+- `tasks.jsonc` 的 `version` 是未来迁移入口；未知版本或 schema 失败时保留原文件，新建会话仍可使用默认目录建议。
 
 ## Task List
 
 ### Phase 1: Runtime Boundary
 
-- [x] 添加固定路径解析测试，并修改 Qt 宿主与 `AgentBridge` 使用分离的配置根、数据/session 根。
+- [x] 添加四类固定路径、JSONC 和旧数据迁移测试，并修改 Qt 宿主与 `AgentBridge` 使用 UI/Pi 分离目录。
 
 ### Phase 2: Documentation
 
@@ -154,19 +156,21 @@
 
 - [x] TypeScript 测试、构建、格式检查通过。
 - [x] Qt 构建与测试通过，fake Pi 收到的配置/session 环境路径符合规范。
-- [x] Qt 实现和开发文档中不再保留旧的 `KISS_WORKER_DATA_DIR` 运行说明或嵌套根目录约定。
+- [x] Qt 实现和开发文档中不再保留旧的 `KISS_WORKER_DATA_DIR` 运行说明；UI/Pi 目录、JSONC 文件和迁移规则已固定。
+- [x] 新建会话默认目录只由创建顺序决定；打开会话和发送消息不会改变最近目录。
 
 ## Risks and Mitigations
 
-| Risk                                 | Impact | Mitigation                                                      |
-| ------------------------------------ | ------ | --------------------------------------------------------------- |
-| 现有 bridge 构造参数只接受单一根目录 | High   | 先新增分离根目录测试，再最小化修改构造参数和目录准备逻辑        |
-| 用户误以为本次会迁移历史文件         | Medium | 文档明确“不兼容、不迁移旧路径”                                  |
-| macOS 主目录路径与测试临时目录混淆   | Medium | 路径解析使用可注入 home 的纯函数，bridge 集成继续使用临时根目录 |
+| Risk                                 | Impact | Mitigation                                                                           |
+| ------------------------------------ | ------ | ------------------------------------------------------------------------------------ |
+| 现有 bridge 构造参数只接受单一根目录 | High   | 先新增分离根目录测试，再最小化修改构造参数和目录准备逻辑                             |
+| 旧目录迁移中断或覆盖新文件           | High   | 迁移采用复制、目标存在时跳过，并保留源文件和 `tasks.json.bak`                        |
+| 会话索引版本升级或路径失效           | High   | 使用 `version` 迁移入口；校验失败保留原文件，默认目录回退到 `~/Documents/KissWorker` |
+| macOS 主目录路径与测试临时目录混淆   | Medium | 路径解析使用可注入 home 的纯函数，bridge 集成继续使用临时根目录                      |
 
 ## Open Questions
 
-- 子目录、具体文件名、格式和权限策略留待后续开发按实际功能细化。
+- UI 文件统一使用 JSONC；Pi 文件由 Pi 原生格式约束；具体 UI 文件按功能继续细化。
 
 ---
 
@@ -174,12 +178,13 @@
 
 ## Overview
 
-移除生产运行时的隐式 mock bridge 与演示会话，要求 Web UI 连接真实 Qt/QWebChannel；任务索引通过数据根目录持久化，Pi 原生 session 继续作为对话历史的真实来源。
+移除生产运行时的隐式 mock bridge 与演示会话，要求 Web UI 连接真实 Qt/QWebChannel；任务索引通过 UI 数据目录持久化，Pi 原生 session 继续作为对话历史的真实来源。
 
 ## Architecture Decisions
 
 - `createRuntimeAgentBridge` 在没有 Qt WebChannel 时失败，不再自动创建 mock bridge。
-- 任务索引由 Qt `AgentBridge` 以数据根目录下的原子 JSON 文件保存，Web UI 只通过类型化契约读写。
+- Qt 宿主启动时自动发现源码目录或 PATH 中的真实 Pi；`KISS_WORKER_PI_PROGRAM` 可覆盖，找不到真实 Pi 时直接失败。
+- 任务索引由 Qt `AgentBridge` 以 UI 数据目录下的原子 JSONC 文件保存，Web UI 只通过类型化契约读写。
 - 生产 UI 不再展示 seeded sidebar、路由 fallback task 或 demo conversation；测试可以显式注入 fake bridge 和 fixture。
 - 不改变 Pi 原生 Session schema；对话历史继续由 Pi 的 session 文件恢复。
 
@@ -209,7 +214,7 @@
 
 ## Open Questions
 
-- 任务索引首版使用单个 `tasks.json` 文件；任务数量增长后的分页/索引优化留待后续。
+- 任务索引首版使用单个 `ui/tasks.jsonc` 文件；任务数量增长后的分页/索引优化留待后续。
 
 ---
 
@@ -265,13 +270,13 @@
 
 ## Risks and Mitigations
 
-| Risk | Impact | Mitigation |
-| --- | --- | --- |
-| mock UI 被误解为真实设置已生效 | High | 页面文案、状态徽标和 spec 明确标注 mock/未配置；不调用任何配置接口 |
-| 设置条目增多导致重复组件和难以维护 | Medium | 先定义数据模型和共享 SettingsRow/Section，再实现四个内容切片 |
-| 新路由破坏未知路由或会话路由 | Medium | 先补路由纯函数和 App/Sidebar 回归测试，保持未知路径回 Home |
-| 1000px 最小宽度下导航和内容互相挤压 | Medium | 固定桌面最小宽度，检查 1000px 视口下无横向滚动 |
-| 真实配置需求提前渗入首版 | High | 明确列入 Out of scope；需要 bridge、持久化或 secret 时另开 spec 并先确认 |
+| Risk                                | Impact | Mitigation                                                               |
+| ----------------------------------- | ------ | ------------------------------------------------------------------------ |
+| mock UI 被误解为真实设置已生效      | High   | 页面文案、状态徽标和 spec 明确标注 mock/未配置；不调用任何配置接口       |
+| 设置条目增多导致重复组件和难以维护  | Medium | 先定义数据模型和共享 SettingsRow/Section，再实现四个内容切片             |
+| 新路由破坏未知路由或会话路由        | Medium | 先补路由纯函数和 App/Sidebar 回归测试，保持未知路径回 Home               |
+| 1000px 最小宽度下导航和内容互相挤压 | Medium | 固定桌面最小宽度，检查 1000px 视口下无横向滚动                           |
+| 真实配置需求提前渗入首版            | High   | 明确列入 Out of scope；需要 bridge、持久化或 secret 时另开 spec 并先确认 |
 
 ## Open Questions
 

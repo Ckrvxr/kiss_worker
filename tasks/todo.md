@@ -2,7 +2,7 @@
 
 来源：原始设置页需求已保留在 [tasks/todo.md.bak](/Users/ckrvxr/MyWorkSpace/kiss_worker/tasks/todo.md.bak)，范围与边界见 [SPEC-settings-ui.md](/Users/ckrvxr/MyWorkSpace/kiss_worker/SPEC-settings-ui.md)。
 
-约束：只做前端界面和页面内 mock 反馈；不接入 AgentBridge、Qt/Pi、真实配置、OAuth/API、持久化或新生产依赖。
+本清单中的设置内容只做前端界面和页面内 mock 反馈；不接入 AgentBridge、Qt/Pi、真实设置配置、OAuth/API 或新生产依赖。应用运行时的会话索引、Pi Session 及其存储迁移另由存储规范任务维护。
 
 ## Phase 1：契约与页面骨架
 
@@ -200,3 +200,53 @@ Task 4、Task 5、Task 6、Task 7 在 Task 3 完成并冻结共享设置行/状�
 - [x] 控件修改即时显示 mock 状态，不需要保存；选中项同步到 `/settings/:entry`。
 - [x] 默认条目为用户界面 USER INTERFACE → 常规；软件显示区域最小宽度为 1000px。
 - [x] 本阶段不连接真实会话、配置、bridge 或持久化。
+
+## Phase 4：运行时存储规范
+
+### Task 10：分离 UI 与 Pi 的配置、数据目录
+
+**描述：** 将 UI 配置、UI 数据、Pi 配置和 Pi 数据分离到四个固定目录；UI 文件统一使用 JSONC，Pi 文件继续使用 Pi 原生格式，并为旧版共享目录提供可重试、非破坏性的迁移。
+
+**验收标准：**
+
+- [x] UI 配置：`~/.config/kiss_worker_beta/ui`；UI 数据：`~/.local/share/kiss_worker_beta/ui`。
+- [x] Pi 配置：`~/.config/kiss_worker_beta/pi`；Pi 数据：`~/.local/share/kiss_worker_beta/pi`。
+- [x] UI 会话索引使用 `ui/tasks.jsonc`，支持注释和尾逗号，并采用原子写入。
+- [x] Pi 的 `HOME`/`PI_CODING_AGENT_DIR` 指向 Pi 配置目录，`PI_CODING_AGENT_SESSION_DIR`/`--session-dir` 指向 Pi 数据目录。
+- [x] 旧配置、Pi Session 和 `tasks.json` 只复制到新目录；源文件保留，转换前生成 `tasks.json.bak`，不覆盖已有目标文件。
+
+**验证方式：** 运行 `ctest --test-dir qt/build --output-on-failure`，并检查存储路径、JSONC 解析/写入和迁移回归测试。
+
+**依赖：** Phase 1 Foundation；与设置页 mock 内容保持边界分离。
+
+### Task 11：从会话索引推导新建会话默认文件夹
+
+**描述：** 不新增 `folder.jsonc`，由 `ui/tasks.jsonc` 的会话创建顺序推导默认文件夹；跳过不存在的历史路径，无有效历史时使用 `~/Documents/KissWorker`。界面继续显示“选择文件夹”，但默认路径作为实际目录提交。
+
+**验收标准：**
+
+- [x] 只有创建新会话时更新索引首位；打开会话、发送消息不更新最近文件夹。
+- [x] Qt bridge 遍历会话索引并跳过失效 `folderPath`。
+- [x] 没有有效历史时回退到 `~/Documents/KissWorker`。
+- [x] `tasks.jsonc` 保留 `version` 和严格字段校验，为未来迁移链预留入口。
+- [x] schema 未知、校验失败或迁移失败时不覆盖原文件。
+
+**验证方式：** 运行 Qt `agent_bridge_test`、前端 App/HomeView/QWebChannel 测试，并确认默认目录不会出现在 UI 文案中。
+
+**依赖：** Task 10；不新增文件夹索引持久化格式。
+
+### Task 12：连接真实 Pi 运行时
+
+**描述：** 正常桌面 UI 必须连接真实 Pi RPC，不能显示 fake response。Qt 启动时优先使用源码目录中的 `pi/pi`，其次查找 PATH 中的 `pi`；`KISS_WORKER_PI_PROGRAM` 可显式覆盖。fake Pi 和 fake bridge 仅保留在自动化测试边界。
+
+**验收标准：**
+
+- [x] 正常 UI 不创建或注入 fake bridge，聊天请求通过 Qt `QWebChannel` 进入真实 Pi RPC。
+- [x] 未设置 `KISS_WORKER_PI_PROGRAM` 时自动发现仓库内或 PATH 中的真实 Pi。
+- [x] 找不到真实 Pi 时宿主明确失败，不回退到 fake response。
+- [x] 真实 Pi RPC `get_messages` 握手成功，Pi 原生历史仍由私有 Session 目录管理。
+- [x] fake Pi 仅用于 Qt 测试，fake bridge 仅用于前端/E2E 测试。
+
+**验证方式：** 使用真实 Pi 的 `--mode rpc` 完成无模型调用的 `get_messages` 握手，并运行前端构建、前端测试和 Qt CTest。
+
+**依赖：** Phase 2 Real Runtime UI；不把测试替身引入生产启动路径。

@@ -4,7 +4,15 @@
 
 namespace KissWorkerStorage {
 
-QString configurationRoot(const QString &homePath);
-QString dataRoot(const QString &homePath);
+struct StorageRoots {
+  QString uiConfigurationRoot;
+  QString uiDataRoot;
+  QString piConfigurationRoot;
+  QString piDataRoot;
+};
+
+StorageRoots roots(const QString &homePath);
+bool migrateLegacyStorage(const QString &homePath, const StorageRoots &roots,
+                          QString *error = nullptr);
 
 }  // namespace KissWorkerStorage

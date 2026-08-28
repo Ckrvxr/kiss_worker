@@ -2,6 +2,8 @@ import type { AgentSessionRecord } from "../../../bridge/agent-contract";
 
 export type SessionRecord = AgentSessionRecord;
 
+export const DEFAULT_PROJECT_FOLDER = "/Users/ckrvxr/Documents/KissWorker";
+
 export function canSubmitSession(
   folderPath: string | null,
   prompt: string,

@@ -71,6 +71,7 @@ export type AgentEvent =
 
 export interface AgentBridge {
   listSessions(): Promise<AgentSessionRecord[]>;
+  suggestNewSessionFolder(): Promise<string>;
   saveSession(session: AgentSessionRecord): Promise<void>;
   openSession(input: {
     sessionId: string;

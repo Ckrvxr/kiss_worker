@@ -57,6 +57,7 @@ export function TaskComposer(props: TaskComposerProps) {
             contextFileCount={composer.contextFiles().length}
             folderName={composer.folderName}
             folderPath={composer.folder()}
+            folderWasPicked={composer.folderWasPicked()}
             isPicking={composer.isPicking()}
             isToolsOpen={composer.isToolsOpen()}
             selectedCapabilities={composer.selectedCapabilities()}

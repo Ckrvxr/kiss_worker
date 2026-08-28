@@ -5,9 +5,11 @@ import type {
   AgentSessionHistory,
   AgentSessionRecord,
 } from "../../src/bridge/agent-contract";
+import { DEFAULT_PROJECT_FOLDER } from "../../src/ui/features/home/task-state";
 
 type TestBridgeOptions = {
   sessions?: AgentSessionRecord[];
+  suggestedFolder?: string;
   history?: AgentSessionHistory;
   response?: string;
   completePrompt?: boolean;
@@ -24,6 +26,12 @@ export function createExplicitTestBridge(
 
   return {
     listSessions: vi.fn(async () => [...sessions]),
+    suggestNewSessionFolder: vi.fn(
+      async () =>
+        options.suggestedFolder ??
+        sessions[0]?.folderPath ??
+        DEFAULT_PROJECT_FOLDER,
+    ),
     saveSession: vi.fn(async (session: AgentSessionRecord) => {
       const existingIndex = sessions.findIndex(
         (currentSession) => currentSession.id === session.id,

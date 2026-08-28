@@ -12,6 +12,7 @@
 #include <QSet>
 #include <QStringList>
 
+#include "Jsonc.h"
 #include "PiProcess.h"
 
 namespace {
@@ -20,6 +21,7 @@ constexpr qsizetype kMaxPromptCharacters = 1024 * 1024;
 constexpr qsizetype kMaxSessionIdCharacters = 128;
 constexpr qsizetype kMaxSessionTitleCharacters = 256;
 constexpr qsizetype kMaxSessionPathCharacters = 4096;
+constexpr int kCurrentSessionIndexVersion = 1;
 
 bool validTaskText(const QString &value, qsizetype maxCharacters) {
   if (value.isEmpty() || value.size() > maxCharacters || value.contains(QChar(0))) {
@@ -241,19 +243,17 @@ QString piAssistantError(const QJsonObject &message) {
 
 }  // namespace
 
-AgentBridge::AgentBridge(const QString &piProgram,
-                         const QString &configurationRoot,
-                         const QString &dataRoot, QObject *parent)
-    : AgentBridge(piProgram, configurationRoot, dataRoot, {}, parent) {}
+AgentBridge::AgentBridge(
+    const QString &piProgram,
+    const KissWorkerStorage::StorageRoots &storageRoots, QObject *parent)
+    : AgentBridge(piProgram, storageRoots, {}, parent) {}
 
 AgentBridge::AgentBridge(const QString &piProgram,
-                         const QString &configurationRoot,
-                         const QString &dataRoot,
+                         const KissWorkerStorage::StorageRoots &storageRoots,
                          const PiLaunchOptions &launchOptions, QObject *parent)
     : QObject(parent),
       piProgram_(piProgram),
-      configurationRoot_(configurationRoot),
-      dataRoot_(dataRoot),
+      storageRoots_(storageRoots),
       launchOptions_(launchOptions) {}
 
 AgentBridge::~AgentBridge() { clearSession(); }
@@ -637,33 +637,49 @@ bool AgentBridge::hasSession(const QString &sessionId) const {
 bool AgentBridge::ensurePrivateDirectories(QString *agentDir,
                                            QString *sessionDir,
                                            QString *error) const {
-  if (configurationRoot_.isEmpty() || dataRoot_.isEmpty() ||
-      !QFileInfo(configurationRoot_).isAbsolute() ||
-      !QFileInfo(dataRoot_).isAbsolute() ||
-      !QDir().mkpath(configurationRoot_) || !QDir().mkpath(dataRoot_)) {
-    if (error) *error = QStringLiteral("Private storage roots are unavailable.");
-    return false;
+  const QStringList rootPaths = {
+      storageRoots_.uiConfigurationRoot,
+      storageRoots_.uiDataRoot,
+      storageRoots_.piConfigurationRoot,
+      storageRoots_.piDataRoot,
+  };
+  QStringList canonicalRootPaths;
+  for (const QString &rootPath : rootPaths) {
+    if (rootPath.isEmpty() || !QFileInfo(rootPath).isAbsolute() ||
+        !QDir().mkpath(rootPath)) {
+      if (error)
+        *error = QStringLiteral("Private storage roots are unavailable.");
+      return false;
+    }
+    const QString canonicalRootPath = QFileInfo(rootPath).canonicalFilePath();
+    if (canonicalRootPath.isEmpty()) {
+      if (error) *error = QStringLiteral("Private storage roots are invalid.");
+      return false;
+    }
+    canonicalRootPaths.append(canonicalRootPath);
   }
 
-  const QString canonicalConfigurationRoot =
-      QFileInfo(configurationRoot_).canonicalFilePath();
-  const QString canonicalDataRoot = QFileInfo(dataRoot_).canonicalFilePath();
-  if (canonicalConfigurationRoot.isEmpty() || canonicalDataRoot.isEmpty() ||
-      canonicalConfigurationRoot == canonicalDataRoot) {
+  QSet<QString> uniqueRootPaths;
+  for (const QString &rootPath : canonicalRootPaths) {
+    uniqueRootPaths.insert(rootPath);
+  }
+  if (uniqueRootPaths.size() != canonicalRootPaths.size()) {
     if (error) *error = QStringLiteral("Private storage roots must be distinct.");
     return false;
   }
 
   const QFile::Permissions privatePermissions =
       QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner;
-  if (!QFile::setPermissions(canonicalConfigurationRoot, privatePermissions) ||
-      !QFile::setPermissions(canonicalDataRoot, privatePermissions)) {
-    if (error) *error = QStringLiteral("Cannot secure private storage roots.");
-    return false;
+  for (const QString &rootPath : canonicalRootPaths) {
+    if (!QFile::setPermissions(rootPath, privatePermissions)) {
+      if (error)
+        *error = QStringLiteral("Cannot secure private storage roots.");
+      return false;
+    }
   }
 
-  *agentDir = canonicalConfigurationRoot;
-  *sessionDir = canonicalDataRoot;
+  *agentDir = canonicalRootPaths.at(2);
+  *sessionDir = canonicalRootPaths.at(3);
   return true;
 }
 
@@ -699,12 +715,34 @@ void AgentBridge::clearSession() {
 }
 
 QString AgentBridge::sessionIndexPath() const {
-  return QDir(dataRoot_).filePath(QStringLiteral("tasks.json"));
+  return QDir(storageRoots_.uiDataRoot).filePath(QStringLiteral("tasks.jsonc"));
+}
+
+QString AgentBridge::suggestNewSessionFolder() const {
+  const QString fallback =
+      QDir(QDir::homePath()).filePath(QStringLiteral("Documents/KissWorker"));
+
+  QJsonArray sessions;
+  QString error;
+  // The session index is the source of truth for creation recency. This
+  // read-only lookup deliberately does not mutate order when opening a chat
+  // or sending a message.
+  if (!readSessionIndex(&sessions, &error)) return fallback;
+
+  for (const QJsonValue &value : sessions) {
+    const QString folderPath =
+        value.toObject().value(QStringLiteral("folderPath")).toString();
+    const QFileInfo folderInfo(folderPath);
+    if (folderInfo.isDir()) return folderInfo.canonicalFilePath();
+  }
+  return fallback;
 }
 
 bool AgentBridge::readSessionIndex(QJsonArray *sessions, QString *error) const {
-  if (!sessions || dataRoot_.isEmpty() || !QFileInfo(dataRoot_).isAbsolute() ||
-      !QDir().mkpath(dataRoot_) || !QFileInfo(dataRoot_).isDir()) {
+  if (!sessions || storageRoots_.uiDataRoot.isEmpty() ||
+      !QFileInfo(storageRoots_.uiDataRoot).isAbsolute() ||
+      !QDir().mkpath(storageRoots_.uiDataRoot) ||
+      !QFileInfo(storageRoots_.uiDataRoot).isDir()) {
     if (error) *error = QStringLiteral("Session data root is unavailable.");
     return false;
   }
@@ -719,10 +757,9 @@ bool AgentBridge::readSessionIndex(QJsonArray *sessions, QString *error) const {
     return false;
   }
 
-  QJsonParseError parseError;
-  const QJsonDocument document =
-      QJsonDocument::fromJson(file.readAll(), &parseError);
-  if (parseError.error != QJsonParseError::NoError || !document.isObject()) {
+  QJsonDocument document;
+  if (!KissWorkerJsonc::parse(file.readAll(), &document, error) ||
+      !document.isObject()) {
     if (error) *error = QStringLiteral("Session index is invalid.");
     return false;
   }
@@ -731,7 +768,8 @@ bool AgentBridge::readSessionIndex(QJsonArray *sessions, QString *error) const {
   const QJsonValue sessionValue = root.contains(QStringLiteral("sessions"))
                                       ? root.value(QStringLiteral("sessions"))
                                       : root.value(QStringLiteral("tasks"));
-  if (root.value(QStringLiteral("version")).toInt() != 1 ||
+  if (root.value(QStringLiteral("version")).toInt() !=
+          kCurrentSessionIndexVersion ||
       !sessionValue.isArray()) {
     if (error) *error = QStringLiteral("Session index is invalid.");
     return false;
@@ -758,15 +796,14 @@ bool AgentBridge::readSessionIndex(QJsonArray *sessions, QString *error) const {
 
 bool AgentBridge::writeSessionIndex(const QJsonArray &sessions,
                                     QString *error) const {
-  if (!QDir().mkpath(dataRoot_)) {
+  if (!QDir().mkpath(storageRoots_.uiDataRoot)) {
     if (error) *error = QStringLiteral("Session data root is unavailable.");
     return false;
   }
 
   const QJsonObject root{{QStringLiteral("version"), 1},
                          {QStringLiteral("sessions"), sessions}};
-  const QByteArray contents =
-      QJsonDocument(root).toJson(QJsonDocument::Indented);
+  const QByteArray contents = KissWorkerJsonc::toJsonc(QJsonDocument(root));
   QSaveFile file(sessionIndexPath());
   if (!file.open(QIODevice::WriteOnly) || file.write(contents) != contents.size() ||
       !file.commit()) {

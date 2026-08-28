@@ -24,6 +24,7 @@ class AgentBridgeTest : public QObject {
   void opensWithoutStartupSessionEvent();
   void appliesConfiguredModelToExistingPiSession();
   void opensFreshSessionWithEmptyHistory();
+  void suggestsRecentCreatedFolderAndFallsBackSafely();
   void restoresPiHistoryInSessionReady();
   void mapsPiAgentErrors();
   void switchesBetweenExplicitSessions();
@@ -34,6 +35,16 @@ class AgentBridgeTest : public QObject {
 namespace {
 
 QString fakePiProgram() { return qEnvironmentVariable("FAKE_PI_PROGRAM"); }
+
+KissWorkerStorage::StorageRoots testStorageRoots(
+    const QTemporaryDir &configRoot, const QTemporaryDir &dataRoot) {
+  return {
+      QDir(configRoot.path()).filePath("ui"),
+      QDir(dataRoot.path()).filePath("ui"),
+      QDir(configRoot.path()).filePath("pi"),
+      QDir(dataRoot.path()).filePath("pi"),
+  };
+}
 
 QJsonObject waitForEvent(QSignalSpy &spy, const QString &type) {
   for (int i = 0; i < 40; ++i) {
@@ -61,7 +72,7 @@ void AgentBridgeTest::opensPrivateProjectSessionAndMapsEvents() {
   QVERIFY(configRoot.isValid());
   QVERIFY(dataRoot.isValid());
 
-  AgentBridge bridge(fakePiProgram(), configRoot.path(), dataRoot.path());
+  AgentBridge bridge(fakePiProgram(), testStorageRoots(configRoot, dataRoot));
   QSignalSpy ready(&bridge, &AgentBridge::sessionReady);
   QSignalSpy events(&bridge, &AgentBridge::agentEvent);
   QSignalSpy errors(&bridge, &AgentBridge::agentError);
@@ -70,14 +81,21 @@ void AgentBridgeTest::opensPrivateProjectSessionAndMapsEvents() {
   QVERIFY(ready.wait(1000));
   QCOMPARE(ready.first().at(1).toString(),
            QFileInfo(project.path()).canonicalFilePath());
-  QVERIFY(QDir(configRoot.path()).exists());
-  QVERIFY(QDir(dataRoot.path()).exists());
+  const auto roots = testStorageRoots(configRoot, dataRoot);
+  QVERIFY(QDir(roots.uiConfigurationRoot).exists());
+  QVERIFY(QDir(roots.uiDataRoot).exists());
+  QVERIFY(QDir(roots.piConfigurationRoot).exists());
+  QVERIFY(QDir(roots.piDataRoot).exists());
   const QFile::Permissions forbiddenPermissions =
       QFile::ReadGroup | QFile::WriteGroup | QFile::ExeGroup | QFile::ReadOther |
       QFile::WriteOther | QFile::ExeOther;
-  QVERIFY(!(QFileInfo(configRoot.path()).permissions() &
+  QVERIFY(!(QFileInfo(roots.uiConfigurationRoot).permissions() &
             forbiddenPermissions));
-  QVERIFY(!(QFileInfo(dataRoot.path()).permissions() &
+  QVERIFY(!(QFileInfo(roots.uiDataRoot).permissions() &
+            forbiddenPermissions));
+  QVERIFY(!(QFileInfo(roots.piConfigurationRoot).permissions() &
+            forbiddenPermissions));
+  QVERIFY(!(QFileInfo(roots.piDataRoot).permissions() &
             forbiddenPermissions));
   QVERIFY(errors.isEmpty());
 
@@ -104,20 +122,29 @@ void AgentBridgeTest::persistsSessionIndexAcrossBridgeInstances() {
   QVERIFY(dataRoot.isValid());
   QVERIFY(project.isValid());
 
-  AgentBridge firstBridge(fakePiProgram(), configRoot.path(), dataRoot.path());
+  AgentBridge firstBridge(fakePiProgram(),
+                          testStorageRoots(configRoot, dataRoot));
   const QJsonObject initiallyEmpty = firstBridge.listSessions();
   QVERIFY(initiallyEmpty.value("ok").toBool());
   QCOMPARE(initiallyEmpty.value("sessions").toArray().size(), 0);
 
   QVERIFY(firstBridge.saveSession("session-1", "真实会话", "检查项目",
                                   project.path()));
+  const auto roots = testStorageRoots(configRoot, dataRoot);
+  const QString sessionIndexPath =
+      QDir(roots.uiDataRoot).filePath(QStringLiteral("tasks.jsonc"));
+  QFile sessionIndex(sessionIndexPath);
+  QVERIFY(sessionIndex.open(QIODevice::ReadOnly));
+  QVERIFY(sessionIndex.readAll().startsWith("// Kiss Worker JSONC"));
+  QVERIFY(!QFileInfo(QDir(dataRoot.path()).filePath("tasks.json")).exists());
   const QJsonObject saved = firstBridge.listSessions();
   QVERIFY(saved.value("ok").toBool());
   QCOMPARE(saved.value("sessions").toArray().size(), 1);
   QCOMPARE(saved.value("sessions").toArray().first().toObject().value("title"),
            QJsonValue("真实会话"));
 
-  AgentBridge reopenedBridge(fakePiProgram(), configRoot.path(), dataRoot.path());
+  AgentBridge reopenedBridge(fakePiProgram(),
+                             testStorageRoots(configRoot, dataRoot));
   const QJsonObject reopened = reopenedBridge.listSessions();
   QVERIFY(reopened.value("ok").toBool());
   QCOMPARE(reopened.value("sessions").toArray().size(), 1);
@@ -134,17 +161,20 @@ void AgentBridgeTest::rejectsCorruptSessionIndexWithoutOverwritingIt() {
   QVERIFY(project.isValid());
 
   const QString sessionIndexPath =
-      QDir(dataRoot.path()).filePath(QStringLiteral("tasks.json"));
+      QDir(dataRoot.path()).filePath(QStringLiteral("ui/tasks.jsonc"));
+  QVERIFY(QDir().mkpath(QFileInfo(sessionIndexPath).absolutePath()));
   const QByteArray corruptContents = "{not valid json";
   QFile sessionIndex(sessionIndexPath);
   QVERIFY(sessionIndex.open(QIODevice::WriteOnly));
   QCOMPARE(sessionIndex.write(corruptContents), corruptContents.size());
   sessionIndex.close();
 
-  AgentBridge bridge(fakePiProgram(), configRoot.path(), dataRoot.path());
+  AgentBridge bridge(fakePiProgram(), testStorageRoots(configRoot, dataRoot));
   const QJsonObject loaded = bridge.listSessions();
   QVERIFY(!loaded.value("ok").toBool());
   QVERIFY(!loaded.value("error").toString().isEmpty());
+  QCOMPARE(bridge.suggestNewSessionFolder(),
+           QDir(QDir::homePath()).filePath("Documents/KissWorker"));
   QVERIFY(!bridge.saveSession("session-1", "新会话", "不要覆盖损坏文件",
                               project.path()));
 
@@ -163,7 +193,7 @@ void AgentBridgeTest::opensWithoutStartupSessionEvent() {
 
   PiLaunchOptions launchOptions;
   launchOptions.model = "__fake_omit_session_event__";
-  AgentBridge bridge(fakePiProgram(), configRoot.path(), dataRoot.path(),
+  AgentBridge bridge(fakePiProgram(), testStorageRoots(configRoot, dataRoot),
                      launchOptions);
   QSignalSpy ready(&bridge, &AgentBridge::sessionReady);
 
@@ -187,7 +217,7 @@ void AgentBridgeTest::appliesConfiguredModelToExistingPiSession() {
   launchOptions.model = "__fake_requires_model_setup__";
   launchOptions.baseUrl = "http://127.0.0.1:8317/v1";
   launchOptions.thinkingLevel = "off";
-  AgentBridge bridge(fakePiProgram(), configRoot.path(), dataRoot.path(),
+  AgentBridge bridge(fakePiProgram(), testStorageRoots(configRoot, dataRoot),
                      launchOptions);
   QSignalSpy ready(&bridge, &AgentBridge::sessionReady);
   QSignalSpy errors(&bridge, &AgentBridge::agentError);
@@ -206,7 +236,7 @@ void AgentBridgeTest::opensFreshSessionWithEmptyHistory() {
   QVERIFY(configRoot.isValid());
   QVERIFY(dataRoot.isValid());
 
-  AgentBridge bridge(fakePiProgram(), configRoot.path(), dataRoot.path());
+  AgentBridge bridge(fakePiProgram(), testStorageRoots(configRoot, dataRoot));
   QSignalSpy ready(&bridge, &AgentBridge::sessionReady);
 
   bridge.openSession(project.path(), "session-new");
@@ -218,6 +248,37 @@ void AgentBridgeTest::opensFreshSessionWithEmptyHistory() {
   bridge.close(ready.first().at(0).toString());
 }
 
+void AgentBridgeTest::suggestsRecentCreatedFolderAndFallsBackSafely() {
+  QTemporaryDir configRoot;
+  QTemporaryDir dataRoot;
+  QTemporaryDir projectRoot;
+  QVERIFY(configRoot.isValid());
+  QVERIFY(dataRoot.isValid());
+  QVERIFY(projectRoot.isValid());
+
+  const QString firstProject = QDir(projectRoot.path()).filePath("first");
+  const QString secondProject = QDir(projectRoot.path()).filePath("second");
+  QVERIFY(QDir().mkpath(firstProject));
+  QVERIFY(QDir().mkpath(secondProject));
+
+  AgentBridge bridge(fakePiProgram(), testStorageRoots(configRoot, dataRoot));
+  QVERIFY(bridge.saveSession("first", "第一个", "首个任务", firstProject));
+  QCOMPARE(bridge.suggestNewSessionFolder(),
+           QFileInfo(firstProject).canonicalFilePath());
+
+  QVERIFY(bridge.saveSession("second", "第二个", "第二个任务", secondProject));
+  QCOMPARE(bridge.suggestNewSessionFolder(),
+           QFileInfo(secondProject).canonicalFilePath());
+
+  QVERIFY(QDir(secondProject).removeRecursively());
+  QCOMPARE(bridge.suggestNewSessionFolder(),
+           QFileInfo(firstProject).canonicalFilePath());
+
+  QVERIFY(QDir(firstProject).removeRecursively());
+  QCOMPARE(bridge.suggestNewSessionFolder(),
+           QDir(QDir::homePath()).filePath("Documents/KissWorker"));
+}
+
 void AgentBridgeTest::restoresPiHistoryInSessionReady() {
   QTemporaryDir project;
   QTemporaryDir configRoot;
@@ -226,7 +287,7 @@ void AgentBridgeTest::restoresPiHistoryInSessionReady() {
   QVERIFY(configRoot.isValid());
   QVERIFY(dataRoot.isValid());
 
-  AgentBridge bridge(fakePiProgram(), configRoot.path(), dataRoot.path());
+  AgentBridge bridge(fakePiProgram(), testStorageRoots(configRoot, dataRoot));
   QSignalSpy ready(&bridge, &AgentBridge::sessionReady);
 
   bridge.openSession(project.path(), "session-history");
@@ -263,7 +324,7 @@ void AgentBridgeTest::mapsPiAgentErrors() {
   QVERIFY(configRoot.isValid());
   QVERIFY(dataRoot.isValid());
 
-  AgentBridge bridge(fakePiProgram(), configRoot.path(), dataRoot.path());
+  AgentBridge bridge(fakePiProgram(), testStorageRoots(configRoot, dataRoot));
   QSignalSpy ready(&bridge, &AgentBridge::sessionReady);
   QSignalSpy events(&bridge, &AgentBridge::agentEvent);
   bridge.openSession(project.path(), "session-errors");
@@ -296,7 +357,7 @@ void AgentBridgeTest::switchesBetweenExplicitSessions() {
   QVERIFY(configRoot.isValid());
   QVERIFY(dataRoot.isValid());
 
-  AgentBridge bridge(fakePiProgram(), configRoot.path(), dataRoot.path());
+  AgentBridge bridge(fakePiProgram(), testStorageRoots(configRoot, dataRoot));
   QSignalSpy firstReady(&bridge, &AgentBridge::sessionReady);
   QSignalSpy closed(&bridge, &AgentBridge::sessionClosed);
   bridge.openSession(project.path(), "session-first");
@@ -319,7 +380,7 @@ void AgentBridgeTest::rejectsUnknownSessionAndInvalidProject() {
   QVERIFY(configRoot.isValid());
   QVERIFY(dataRoot.isValid());
 
-  AgentBridge bridge(fakePiProgram(), configRoot.path(), dataRoot.path());
+  AgentBridge bridge(fakePiProgram(), testStorageRoots(configRoot, dataRoot));
   QSignalSpy errors(&bridge, &AgentBridge::agentError);
 
   bridge.openSession("/path/does/not/exist", "session-invalid-project");
@@ -346,7 +407,7 @@ void AgentBridgeTest::exposesOnlyTheBusinessSlots() {
   QCOMPARE(publicSlots,
            QSet<QByteArray>({"listSessions", "saveSession", "openSession",
                              "prompt", "abort", "close",
-                             "pickProjectDirectory"}));
+                             "pickProjectDirectory", "suggestNewSessionFolder"}));
 }
 
 QTEST_MAIN(AgentBridgeTest)

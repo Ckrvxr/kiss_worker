@@ -21,6 +21,8 @@ set_source_files_properties("${CMAKE_CURRENT_BINARY_DIR}/qwebchannel.js"
 enable_testing()
 
 add_library(kiss_pi_bridge STATIC
+  src/Jsonc.cpp
+  src/Jsonc.h
   src/JsonLineParser.cpp
   src/JsonLineParser.h
   src/PiProcess.cpp
@@ -85,3 +87,9 @@ add_executable(storage_paths_test
 )
 target_link_libraries(storage_paths_test PRIVATE kiss_pi_bridge Qt6::Core Qt6::Test)
 add_test(NAME storage_paths_test COMMAND storage_paths_test)
+
+add_executable(jsonc_test
+  tests/jsonc_test.cpp
+)
+target_link_libraries(jsonc_test PRIVATE kiss_pi_bridge Qt6::Core Qt6::Test)
+add_test(NAME jsonc_test COMMAND jsonc_test)

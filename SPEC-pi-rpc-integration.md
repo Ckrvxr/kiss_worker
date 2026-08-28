@@ -48,13 +48,15 @@ Qt 必须负责：
 固定目录结构如下，路径以当前用户的 home 目录为基准，由 Qt 使用 `QDir::homePath()` 解析：
 
 ```text
-~/.config/kiss_worker_beta/             # 配置根目录
-~/.local/share/kiss_worker_beta/        # 数据与 Pi 原生 Session 根目录
+~/.config/kiss_worker_beta/ui/          # Kiss Worker UI 配置，JSONC
+~/.config/kiss_worker_beta/pi/          # Pi 配置
+~/.local/share/kiss_worker_beta/ui/     # Kiss Worker UI 数据，JSONC
+~/.local/share/kiss_worker_beta/pi/     # Pi 原生 Session 和运行数据
 ```
 
-`PI_CODING_AGENT_DIR` 和子进程 `HOME` 指向配置根目录；`PI_CODING_AGENT_SESSION_DIR` 与 `--session-dir` 指向数据/session 根目录。当前实现还在数据根目录使用 Qt 原子写入的 `tasks.json` 保存任务索引。除该任务索引外，不预先规定其他子目录、具体文件名、文件格式或权限策略。Pi 原生 Session 文件可以被 Pi 解析，但 Kiss Worker 不向系统 Pi 注册这些目录，也不从系统 Pi 目录发现 Session。
+`PI_CODING_AGENT_DIR` 和子进程 `HOME` 指向 Pi 配置目录；`PI_CODING_AGENT_SESSION_DIR` 与 `--session-dir` 指向 Pi 数据目录。Kiss Worker 使用 Qt 原子写入的 `~/.local/share/kiss_worker_beta/ui/tasks.jsonc` 保存任务索引；UI 配置与 UI 数据统一采用 JSONC，Pi 文件继续使用 Pi 原生格式。新建会话默认目录由 Qt 按索引当前顺序遍历，跳过不存在的 `folderPath`，无有效历史时回退到 `~/Documents/KissWorker`；UI 仍显示“选择文件夹”。Pi 原生 Session 文件可以被 Pi 解析，但 Kiss Worker 不向系统 Pi 注册这些目录，也不从系统 Pi 目录发现 Session。
 
-本版本不兼容、不迁移旧的应用数据根目录；旧位置中的文件不会自动搬迁。详细约定见[数据与配置文件管理规范](docs/data-and-config-management.md)。
+首次启动会将旧版配置、Pi Session 和 `tasks.json` 复制到新目录；源文件保留，并在转换会话索引前生成 `tasks.json.bak`。详细约定见[数据与配置文件管理规范](docs/data-and-config-management.md)。
 
 BYOK 不得进入 `localStorage`、URL、普通 UI 日志或 Session 文本。优先存放在应用专属 macOS Keychain 项下，由 Qt 在启动 Pi 时按需提供。
 
@@ -247,7 +249,7 @@ ctest --test-dir qt/build --output-on-failure
 
 ## Open Questions
 
-- 首版开发运行通过 `KISS_WORKER_PI_PROGRAM` 注入 Pi 可执行文件，通过 `KISS_WORKER_UI_URL` 注入宿主开发配置；存储根目录固定为 `~/.config/kiss_worker_beta` 与 `~/.local/share/kiss_worker_beta`，最终 bundle 再补充安装与沙箱策略。
+- 首版开发运行优先使用源码目录中的真实 `pi/pi`，其次查找 PATH 中的 `pi`；也可通过 `KISS_WORKER_PI_PROGRAM` 指定可执行文件，并通过 `KISS_WORKER_UI_URL` 注入宿主开发配置。存储分为 UI/Pi 四个目录，最终 bundle 再补充安装与沙箱策略。
 - 当前实现基于 Pi `0.84.3` 的 `PI_CODING_AGENT_DIR`、`PI_CODING_AGENT_SESSION_DIR`、`--session-dir` 和 `--session-id`；升级 Pi 时需重新验证 RPC 事件字段。
 - BYOK 首版支持哪些 provider，以及 Pi 期望从 Keychain、环境变量还是私有 auth 文件读取凭证？
 - “项目级 Session”是否允许同一项目多分支/多会话；首版默认一个项目一个活动 Session。

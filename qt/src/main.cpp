@@ -3,6 +3,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QStandardPaths>
 #include <QUrl>
 #include <QWebChannel>
 #include <QWebEnginePage>
@@ -18,6 +19,25 @@ namespace {
 QString configuredOrDefault(const char *name, const QString &fallback) {
   const QString configured = qEnvironmentVariable(name);
   return configured.isEmpty() ? fallback : configured;
+}
+
+QString resolvePiProgram() {
+  const QString configured = qEnvironmentVariable("KISS_WORKER_PI_PROGRAM");
+  if (!configured.isEmpty()) return configured;
+
+  // Source checkouts carry the tested Pi runtime in pi/pi. Prefer it over a
+  // different globally installed version when running the checkout build.
+  const QString bundled = QDir(QCoreApplication::applicationDirPath())
+                              .filePath(QStringLiteral("../../pi/pi"));
+  const QFileInfo bundledInfo(bundled);
+  if (bundledInfo.isFile() && bundledInfo.isExecutable()) {
+    return bundledInfo.canonicalFilePath();
+  }
+
+  // Installed development environments commonly expose the real Pi CLI on
+  // PATH. This path is never a test fixture unless the user explicitly puts
+  // one there.
+  return QStandardPaths::findExecutable(QStringLiteral("pi"));
 }
 
 QString uiUrl() {
@@ -47,21 +67,22 @@ int main(int argc, char *argv[]) {
   QCoreApplication::setOrganizationName(QStringLiteral("Kiss Worker"));
   QCoreApplication::setApplicationName(QStringLiteral("Kiss Worker"));
 
-  const QString piProgram = qEnvironmentVariable("KISS_WORKER_PI_PROGRAM");
+  const QString piProgram = resolvePiProgram();
   if (piProgram.isEmpty()) {
-    qCritical("KISS_WORKER_PI_PROGRAM must point to an executable Pi program");
+    qCritical("Cannot find the real Pi executable. Install pi or set "
+              "KISS_WORKER_PI_PROGRAM to an absolute executable path.");
     return 2;
   }
+  qInfo("Using Pi executable: %s", qPrintable(piProgram));
 
   const QString homePath = QDir::homePath();
-  const QString configurationRoot =
-      KissWorkerStorage::configurationRoot(homePath);
-  const QString dataRoot = KissWorkerStorage::dataRoot(homePath);
-  if (configurationRoot.isEmpty() || dataRoot.isEmpty() ||
-      !QFileInfo(configurationRoot).isAbsolute() ||
-      !QFileInfo(dataRoot).isAbsolute() || !QDir().mkpath(configurationRoot) ||
-      !QDir().mkpath(dataRoot)) {
-    qCritical("Kiss Worker private storage roots are unavailable");
+  const KissWorkerStorage::StorageRoots storageRoots =
+      KissWorkerStorage::roots(homePath);
+  QString storageError;
+  if (!KissWorkerStorage::migrateLegacyStorage(homePath, storageRoots,
+                                               &storageError)) {
+    qCritical("Kiss Worker private storage roots are unavailable: %s",
+              qPrintable(storageError));
     return 3;
   }
 
@@ -88,7 +109,7 @@ int main(int argc, char *argv[]) {
     return 4;
   }
 
-  AgentBridge agentBridge(piProgram, configurationRoot, dataRoot,
+  AgentBridge agentBridge(piProgram, storageRoots,
                           piLaunchOptions, &view);
   QWebChannel channel(&view);
   channel.registerObject(QStringLiteral("agentBridge"), &agentBridge);

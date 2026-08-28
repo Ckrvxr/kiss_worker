@@ -68,6 +68,60 @@ describe("Kiss Worker app shell", () => {
     await fireEvent.click(screen.getByRole("button", { name: "Send message" }));
 
     expect(screen.getByText("Add a friendly progress note")).toBeTruthy();
+    expect(bridge.saveSession).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses the bridge's recent creation folder when no folder is selected", async () => {
+    const bridge = createExplicitTestBridge({
+      suggestedFolder: "/Users/me/recent-project",
+    });
+    render(() => <App agentBridge={bridge} />);
+
+    await fireEvent.input(
+      screen.getByRole("textbox", { name: "Task prompt" }),
+      { target: { value: "使用最近项目" } },
+    );
+    await fireEvent.click(screen.getByRole("button", { name: "Send task" }));
+
+    await waitFor(() => expect(bridge.saveSession).toHaveBeenCalledOnce());
+    expect(bridge.suggestNewSessionFolder).toHaveBeenCalledOnce();
+    expect(bridge.saveSession).toHaveBeenCalledWith(
+      expect.objectContaining({ folderPath: "/Users/me/recent-project" }),
+    );
+  });
+
+  it("uses the folder from the last created session for the next new chat", async () => {
+    const bridge = createExplicitTestBridge({
+      suggestedFolder: "/Users/me/initial-project",
+    });
+    render(() => (
+      <App
+        agentBridge={bridge}
+        folderPicker={{ pick: async () => "/Users/me/created-project" }}
+      />
+    ));
+
+    await fireEvent.click(
+      screen.getByRole("button", { name: "Open project folder" }),
+    );
+    await fireEvent.input(
+      screen.getByRole("textbox", { name: "Task prompt" }),
+      { target: { value: "创建第一个会话" } },
+    );
+    await fireEvent.click(screen.getByRole("button", { name: "Send task" }));
+    await waitFor(() => expect(bridge.saveSession).toHaveBeenCalledOnce());
+
+    await fireEvent.click(screen.getByRole("button", { name: "New chat" }));
+    await fireEvent.input(
+      screen.getByRole("textbox", { name: "Task prompt" }),
+      { target: { value: "创建第二个会话" } },
+    );
+    await fireEvent.click(screen.getByRole("button", { name: "Send task" }));
+
+    await waitFor(() => expect(bridge.saveSession).toHaveBeenCalledTimes(2));
+    expect(bridge.saveSession).toHaveBeenLastCalledWith(
+      expect.objectContaining({ folderPath: "/Users/me/created-project" }),
+    );
   });
 
   it("opens a persisted conversation from the real sidebar session list", async () => {
@@ -152,6 +206,7 @@ describe("Kiss Worker app shell", () => {
     );
 
     expect(sessionOrder()).toEqual([firstSession.title, secondSession.title]);
+    expect(bridge.saveSession).not.toHaveBeenCalled();
   });
 
   it("does not fabricate a conversation for an unknown route", async () => {

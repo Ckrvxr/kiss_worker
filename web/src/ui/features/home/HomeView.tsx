@@ -14,6 +14,7 @@ export type { FolderPicker } from "../../components/TaskComposer";
 
 export type HomeViewProps = {
   picker?: FolderPicker;
+  initialFolder?: string | null;
   onSessionCreated: (session: SessionRecord) => void;
 };
 
@@ -50,7 +51,11 @@ export function HomeView(props: HomeViewProps) {
         <h1>下午好，准备开始吗？</h1>
         <p class="home-view__subtitle">挑一个项目，让我们一起开始新的会话。</p>
 
-        <TaskComposer picker={props.picker} onSubmit={submitSession} />
+        <TaskComposer
+          initialFolder={props.initialFolder}
+          picker={props.picker}
+          onSubmit={submitSession}
+        />
 
         <Show when={createdSession()}>
           {(task) => (

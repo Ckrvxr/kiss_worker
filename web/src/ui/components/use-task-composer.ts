@@ -1,4 +1,4 @@
-import { createSignal, onCleanup, onMount } from "solid-js";
+import { createEffect, createSignal, onCleanup, onMount } from "solid-js";
 import type { Capability } from "./ComposerTools";
 
 export type FolderPicker = {
@@ -41,6 +41,7 @@ export function useTaskComposer(props: TaskComposerProps) {
   const [folder, setFolder] = createSignal<string | null>(
     props.initialFolder ?? null,
   );
+  const [folderWasPicked, setFolderWasPicked] = createSignal(false);
   const [prompt, setPrompt] = createSignal("");
   const [isPicking, setIsPicking] = createSignal(false);
   const [isToolsOpen, setIsToolsOpen] = createSignal(false);
@@ -54,6 +55,10 @@ export function useTaskComposer(props: TaskComposerProps) {
   let promptInput: HTMLTextAreaElement | undefined;
   let promptDefaultHeight = 0;
   let toolMenu: HTMLDivElement | undefined;
+
+  createEffect(() => {
+    if (!folderWasPicked()) setFolder(props.initialFolder ?? null);
+  });
 
   const showFolderPicker = () => props.showFolderPicker ?? true;
   const submitLabel = () => props.submitLabel ?? "Send task";
@@ -149,7 +154,11 @@ export function useTaskComposer(props: TaskComposerProps) {
     setIsPicking(true);
     try {
       if (props.picker) {
-        setFolder(await props.picker.pick());
+        const selectedFolder = await props.picker.pick();
+        if (selectedFolder) {
+          setFolder(selectedFolder);
+          setFolderWasPicked(true);
+        }
         return;
       }
 
@@ -158,6 +167,7 @@ export function useTaskComposer(props: TaskComposerProps) {
       if (directoryPicker) {
         const directory = await directoryPicker();
         setFolder(directory.name);
+        setFolderWasPicked(true);
         return;
       }
 
@@ -180,7 +190,10 @@ export function useTaskComposer(props: TaskComposerProps) {
     const relativePath = firstFile?.webkitRelativePath;
     const selectedFolder =
       relativePath?.split(/[\\/]/).filter(Boolean)[0] ?? firstFile?.name;
-    setFolder(selectedFolder ?? null);
+    if (selectedFolder) {
+      setFolder(selectedFolder);
+      setFolderWasPicked(true);
+    }
   };
 
   const handlePromptInput = (
@@ -213,6 +226,7 @@ export function useTaskComposer(props: TaskComposerProps) {
     contextFiles,
     formLabel,
     folder,
+    folderWasPicked,
     folderName,
     handleContextInput,
     handleFolderInput,

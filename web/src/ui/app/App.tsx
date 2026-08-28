@@ -1,6 +1,7 @@
 import { createSignal, onCleanup, onMount, Show } from "solid-js";
 import { HomeView, type FolderPicker } from "../features/home/HomeView";
 import type { SessionRecord } from "../features/home/task-state";
+import { DEFAULT_PROJECT_FOLDER } from "../features/home/task-state";
 import { ConversationView } from "../features/conversation/ConversationView";
 import { Sidebar } from "../features/shell/Sidebar";
 import {
@@ -20,6 +21,9 @@ export function App(props: AppProps) {
   const router = createAppRouter();
   const [sessions, setSessions] = createSignal<SessionRecord[]>([]);
   const [sessionsLoaded, setSessionsLoaded] = createSignal(false);
+  const [newSessionFolder, setNewSessionFolder] = createSignal(
+    DEFAULT_PROJECT_FOLDER,
+  );
   const [storageError, setStorageError] = createSignal<string>();
 
   onCleanup(router.dispose);
@@ -37,6 +41,7 @@ export function App(props: AppProps) {
     try {
       await props.agentBridge.saveSession(session);
       setStorageError(undefined);
+      setNewSessionFolder(session.folderPath);
       rememberSession(session);
       router.navigate({ name: "conversation", sessionId: session.id });
     } catch (error: unknown) {
@@ -51,6 +56,10 @@ export function App(props: AppProps) {
   };
 
   onMount(() => {
+    void props.agentBridge
+      .suggestNewSessionFolder()
+      .then(setNewSessionFolder)
+      .catch(() => undefined);
     void props.agentBridge
       .listSessions()
       .then((loadedSessions) => {
@@ -112,6 +121,7 @@ export function App(props: AppProps) {
         </Show>
         <Show when={router.route().name === "home"}>
           <HomeView
+            initialFolder={newSessionFolder()}
             picker={props.folderPicker}
             onSessionCreated={openSession}
           />

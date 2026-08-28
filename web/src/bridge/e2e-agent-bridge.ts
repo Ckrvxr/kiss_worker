@@ -14,6 +14,7 @@ export function createE2EAgentBridge(): RuntimeAgentBridge {
 
   return {
     listSessions: async () => [...sessions],
+    suggestNewSessionFolder: async () => "/tmp/kiss-worker-e2e-project",
     saveSession: async (session) => {
       const existingIndex = sessions.findIndex(
         (item) => item.id === session.id,
