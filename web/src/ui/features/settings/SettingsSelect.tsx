@@ -11,13 +11,16 @@ export type SettingsSelectProps = {
 
 export function SettingsSelect(props: SettingsSelectProps) {
   const options = () => props.control.options ?? [];
-  const selectedValue = () => String(props.value);
+  const [selected, setSelected] = createSignal(String(props.value));
+  const selectedValue = () => selected();
   const selectedIndex = () => {
     const index = options().indexOf(selectedValue());
     return index >= 0 ? index : 0;
   };
   const listboxId = `settings-select-${props.control.id}`;
   const optionId = (index: number) => `${listboxId}-option-${index}`;
+  const optionLabel = (index: number) =>
+    props.control.optionLabels?.[index] ?? options()[index] ?? "";
   const [isOpen, setIsOpen] = createSignal(false);
   const [highlightedIndex, setHighlightedIndex] = createSignal(0);
   let root: HTMLDivElement | undefined;
@@ -44,9 +47,10 @@ export function SettingsSelect(props: SettingsSelectProps) {
   const selectOption = (index: number) => {
     const option = options()[index];
     if (option === undefined) return;
-    props.onChange(option);
+    setSelected(option);
     close();
     trigger?.focus();
+    props.onChange(option);
   };
 
   const handleTriggerKeyDown = (event: KeyboardEvent) => {
@@ -162,7 +166,7 @@ export function SettingsSelect(props: SettingsSelectProps) {
         onClick={() => (isOpen() ? close() : open())}
         onKeyDown={handleTriggerKeyDown}
       >
-        <span>{selectedValue()}</span>
+        <span>{optionLabel(selectedIndex())}</span>
         <Icon name="chevron-down" size={16} />
       </button>
       <Show when={isOpen()}>
@@ -189,7 +193,7 @@ export function SettingsSelect(props: SettingsSelectProps) {
                 onKeyDown={(event) => handleOptionKeyDown(event, index())}
                 onMouseEnter={() => setHighlightedIndex(index())}
               >
-                <span>{option}</span>
+                <span>{optionLabel(index())}</span>
                 <Show when={selectedValue() === option}>
                   <span aria-hidden="true" class="settings-select__check">
                     ✓

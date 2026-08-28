@@ -7,6 +7,7 @@ import type {
 } from "../../../bridge/agent-contract";
 import { ModelConfigDialog } from "./ModelConfigDialog";
 import { ProviderConfigDialog } from "./ProviderConfigDialog";
+import { useI18n, type Translate } from "../../../i18n/i18n";
 
 export type ModelAccessPanelProps = {
   agentBridge?: AgentBridge;
@@ -19,29 +20,36 @@ const emptyCatalog: AgentModelCatalog = {
   availableModels: [],
 };
 
-function providerStatus(provider: AgentProvider): string {
-  if (provider.status === "ready") return "已连接";
-  if (provider.status === "error") return "检查失败";
-  if (provider.status === "disabled") return "已关闭";
-  return provider.credentialType ? "凭据待检查" : "未配置";
+function providerStatus(provider: AgentProvider, t: Translate): string {
+  if (provider.status === "ready") return t("modelAccess.status.ready");
+  if (provider.status === "error") return t("modelAccess.status.error");
+  if (provider.status === "disabled") return t("modelAccess.status.disabled");
+  return provider.credentialType
+    ? t("modelAccess.status.credentialCheck")
+    : t("modelAccess.status.unconfigured");
 }
 
-function apiFormatLabel(value?: string): string {
+function apiFormatLabel(value: string | undefined, t: Translate): string {
   if (value === "anthropic-messages")
-    return "Anthropic Messages · /v1/messages";
-  if (value === "openai-responses") return "Responses · /responses";
+    return t("modelAccess.apiFormat.anthropic");
+  if (value === "openai-responses") return t("modelAccess.apiFormat.responses");
   if (value === "openai-completions")
-    return "Chat Completions · /chat/completions";
-  return value || "Pi SDK 原生格式";
+    return t("modelAccess.apiFormat.completions");
+  return value || t("modelAccess.apiFormat.native");
 }
 
-function modelAvailability(model: AgentModel): string {
-  if (model.availability === "not_found") return "远端已不存在，已保留";
-  if (model.availability === "unauthenticated") return "完成认证后可用";
-  return model.source === "manual" ? "手动添加" : "已接入";
+function modelAvailability(model: AgentModel, t: Translate): string {
+  if (model.availability === "not_found")
+    return t("modelAccess.availability.notFound");
+  if (model.availability === "unauthenticated")
+    return t("modelAccess.availability.unauthenticated");
+  return model.source === "manual"
+    ? t("modelAccess.availability.manual")
+    : t("modelAccess.availability.connected");
 }
 
 export function ModelAccessPanel(props: ModelAccessPanelProps) {
+  const { t } = useI18n();
   const [catalog, setCatalog] = createSignal<AgentModelCatalog>(emptyCatalog);
   const [selectedProviderId, setSelectedProviderId] = createSignal<string>();
   const [providerQuery, setProviderQuery] = createSignal("");
@@ -101,7 +109,7 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
 
   const reload = async (providerId?: string, message?: string) => {
     if (!props.agentBridge?.getModelCatalog) {
-      setFeedback("请在 Kiss Worker 的 Qt 宿主中使用模型接入功能。");
+      setFeedback(t("modelAccess.noHost"));
       return;
     }
     setBusy(true);
@@ -111,7 +119,9 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
       if (message) setFeedback(message);
     } catch (error: unknown) {
       setFeedback(
-        error instanceof Error ? error.message : "Pi 模型目录不可用，可重试。",
+        error instanceof Error
+          ? t("modelAccess.refreshFailed", { error: error.message })
+          : t("modelAccess.catalogUnavailable"),
       );
     } finally {
       setBusy(false);
@@ -122,7 +132,10 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
     if (provider.id === selectedProviderId()) return;
     setSelectedProviderId(provider.id);
     setModelQuery("");
-    void reload(provider.id, `${provider.name}：目录已刷新`);
+    void reload(
+      provider.id,
+      t("modelAccess.providerRefreshed", { name: provider.name }),
+    );
   };
 
   const saveApiKey = async () => {
@@ -137,9 +150,13 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
         }),
       );
       setApiKey("");
-      setFeedback(`${provider.name}：API Key 已写入 Pi 私有凭据。`);
+      setFeedback(t("modelAccess.apiKeySaved", { name: provider.name }));
     } catch (error: unknown) {
-      setFeedback(error instanceof Error ? error.message : "API Key 保存失败");
+      setFeedback(
+        error instanceof Error
+          ? error.message
+          : t("modelAccess.apiKeySaveFailed"),
+      );
     } finally {
       setBusy(false);
     }
@@ -149,12 +166,14 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
     const provider = selectedProvider();
     if (!provider || !props.agentBridge?.loginProvider) return;
     setBusy(true);
-    setFeedback("正在调用 Pi OAuth 登录；如需验证码，会弹出 Pi 输入窗口。");
+    setFeedback(t("modelAccess.oauthInProgress"));
     try {
       applyCatalog(await props.agentBridge.loginProvider(provider.id));
-      setFeedback(`${provider.name}：OAuth 已完成。`);
+      setFeedback(t("modelAccess.oauthCompleted", { name: provider.name }));
     } catch (error: unknown) {
-      setFeedback(error instanceof Error ? error.message : "OAuth 登录失败");
+      setFeedback(
+        error instanceof Error ? error.message : t("modelAccess.oauthFailed"),
+      );
     } finally {
       setBusy(false);
     }
@@ -166,9 +185,13 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
     setBusy(true);
     try {
       applyCatalog(await props.agentBridge.logoutProvider(provider.id));
-      setFeedback(`${provider.name}：Pi 凭据已移除。`);
+      setFeedback(t("modelAccess.credentialsRemoved", { name: provider.name }));
     } catch (error: unknown) {
-      setFeedback(error instanceof Error ? error.message : "凭据移除失败");
+      setFeedback(
+        error instanceof Error
+          ? error.message
+          : t("modelAccess.credentialsRemoveFailed"),
+      );
     } finally {
       setBusy(false);
     }
@@ -186,7 +209,9 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
       );
     } catch (error: unknown) {
       setFeedback(
-        error instanceof Error ? error.message : "供应商状态更新失败",
+        error instanceof Error
+          ? error.message
+          : t("modelAccess.providerSaveFailed"),
       );
     } finally {
       setBusy(false);
@@ -205,7 +230,11 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
         }),
       );
     } catch (error: unknown) {
-      setFeedback(error instanceof Error ? error.message : "模型状态更新失败");
+      setFeedback(
+        error instanceof Error
+          ? error.message
+          : t("modelAccess.modelUpdateFailed"),
+      );
     } finally {
       setBusy(false);
     }
@@ -225,9 +254,13 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
         (provider) => provider.name === input.name,
       );
       if (saved) setSelectedProviderId(saved.id);
-      setFeedback(`${input.name}：供应商已保存，目录已自动刷新。`);
+      setFeedback(t("modelAccess.providerSaved", { name: input.name }));
     } catch (error: unknown) {
-      setFeedback(error instanceof Error ? error.message : "供应商保存失败");
+      setFeedback(
+        error instanceof Error
+          ? error.message
+          : t("modelAccess.providerDeleteFailed"),
+      );
     } finally {
       setBusy(false);
     }
@@ -241,13 +274,22 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
       !props.agentBridge?.deleteCustomProvider
     )
       return;
-    if (!window.confirm(`确定删除“${provider.name}”及其凭据和模型吗？`)) return;
+    if (
+      !window.confirm(
+        t("modelAccess.confirmDeleteProvider", { name: provider.name }),
+      )
+    )
+      return;
     setBusy(true);
     try {
       applyCatalog(await props.agentBridge.deleteCustomProvider(provider.id));
-      setFeedback(`${provider.name}：已删除。`);
+      setFeedback(t("modelAccess.providerDeleted"));
     } catch (error: unknown) {
-      setFeedback(error instanceof Error ? error.message : "供应商删除失败");
+      setFeedback(
+        error instanceof Error
+          ? error.message
+          : t("modelAccess.providerUpdateFailed"),
+      );
     } finally {
       setBusy(false);
     }
@@ -267,9 +309,13 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
       );
       setModelDialogOpen(false);
       setEditingModel(undefined);
-      setFeedback(`${input.modelId}：模型配置已保存。`);
+      setFeedback(t("modelAccess.modelSaved", { name: input.modelId }));
     } catch (error: unknown) {
-      setFeedback(error instanceof Error ? error.message : "模型配置保存失败");
+      setFeedback(
+        error instanceof Error
+          ? error.message
+          : t("modelAccess.modelSaveFailed"),
+      );
     } finally {
       setBusy(false);
     }
@@ -278,32 +324,33 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
   onMount(() => void reload());
 
   return (
-    <section aria-label="Pi 模型接入" class="model-access">
+    <section aria-label={t("modelAccess.aria")} class="model-access">
       <div class="model-access__intro">
         <div>
-          <p class="settings-detail__eyebrow">PI MODEL ACCESS</p>
-          <h2>模型接入</h2>
-          <p>
-            使用系统 Pi SDK
-            管理供应商、模型目录和思考能力。页面只展示当前选中的一层配置。
-          </p>
+          <p class="settings-detail__eyebrow">{t("modelAccess.eyebrow")}</p>
+          <h2>{t("modelAccess.title")}</h2>
+          <p>{t("settings.modelSubtitle")}</p>
         </div>
         <button
           class="settings-action"
           disabled={busy()}
           type="button"
-          onClick={() => void reload(undefined, "Pi 模型目录已刷新")}
+          onClick={() =>
+            void reload(undefined, t("modelAccess.catalogRefreshed"))
+          }
         >
-          {busy() ? "刷新中…" : "刷新目录"}
+          {busy()
+            ? t("modelAccess.catalogRefreshing")
+            : t("modelAccess.refreshAll")}
         </button>
       </div>
 
       <div class="model-access__toolbar">
         <label class="model-access__search">
-          <span class="sr-only">搜索 Pi 供应商</span>
+          <span class="sr-only">{t("modelAccess.searchProviders")}</span>
           <input
-            aria-label="搜索 Pi 供应商"
-            placeholder="搜索供应商"
+            aria-label={t("modelAccess.searchProviders")}
+            placeholder={t("modelAccess.searchProviders")}
             type="search"
             value={providerQuery()}
             onInput={(event) => setProviderQuery(event.currentTarget.value)}
@@ -317,16 +364,21 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
             setProviderDialogOpen(true);
           }}
         >
-          ＋ 添加供应商
+          ＋ {t("modelAccess.addProvider")}
         </button>
       </div>
 
       <div class="model-access__layout">
-        <aside class="model-access__providers" aria-label="Pi 供应商列表">
+        <aside
+          class="model-access__providers"
+          aria-label={t("modelAccess.providerList")}
+        >
           <Show
             when={filteredProviders().some((provider) => provider.isBuiltin)}
           >
-            <p class="model-access__group-label">Pi 内置供应商</p>
+            <p class="model-access__group-label">
+              {t("modelAccess.builtInProviders")}
+            </p>
             <For
               each={filteredProviders().filter(
                 (provider) => provider.isBuiltin,
@@ -348,17 +400,24 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
                       <small>
                         {provider.name !== provider.alias
                           ? provider.id
-                          : `${provider.id} · ${provider.modelCount} 个模型`}
+                          : `${provider.id} · ${t(
+                              "modelAccess.modelCountShort",
+                              {
+                                count: provider.modelCount,
+                              },
+                            )}`}
                       </small>
                     </span>
                     <em
                       class={`model-access__status model-access__status--${provider.status}`}
                     >
-                      {providerStatus(provider)}
+                      {providerStatus(provider, t)}
                     </em>
                   </button>
                   <label class="settings-toggle settings-toggle--compact">
-                    <span class="sr-only">启用 {provider.name}</span>
+                    <span class="sr-only">
+                      {t("modelAccess.enableProvider", { name: provider.name })}
+                    </span>
                     <input
                       checked={provider.enabled}
                       disabled={busy()}
@@ -374,7 +433,9 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
           <Show
             when={filteredProviders().some((provider) => !provider.isBuiltin)}
           >
-            <p class="model-access__group-label">自定义供应商</p>
+            <p class="model-access__group-label">
+              {t("modelAccess.customProviders")}
+            </p>
             <For
               each={filteredProviders().filter(
                 (provider) => !provider.isBuiltin,
@@ -398,11 +459,13 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
                     <em
                       class={`model-access__status model-access__status--${provider.status}`}
                     >
-                      {providerStatus(provider)}
+                      {providerStatus(provider, t)}
                     </em>
                   </button>
                   <label class="settings-toggle settings-toggle--compact">
-                    <span class="sr-only">启用 {provider.name}</span>
+                    <span class="sr-only">
+                      {t("modelAccess.enableProvider", { name: provider.name })}
+                    </span>
                     <input
                       checked={provider.enabled}
                       disabled={busy()}
@@ -416,37 +479,47 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
             </For>
           </Show>
           <Show when={filteredProviders().length === 0}>
-            <p class="model-access__empty">没有匹配的 Pi 供应商。</p>
+            <p class="model-access__empty">
+              {t("modelAccess.noMatchingProviders")}
+            </p>
           </Show>
         </aside>
 
         <Show
           when={selectedProvider()}
-          fallback={<p class="model-access__empty">正在读取 Pi 供应商目录…</p>}
+          fallback={
+            <p class="model-access__empty">
+              {t("modelAccess.loadingProviders")}
+            </p>
+          }
         >
           {(provider) => (
             <div class="model-access__detail">
               <div class="model-access__detail-heading">
                 <div>
                   <p class="settings-detail__eyebrow">
-                    {provider().isBuiltin ? "PI PROVIDER" : "CUSTOM PROVIDER"}
+                    {provider().isBuiltin
+                      ? t("modelAccess.builtInProvider")
+                      : t("modelAccess.customProvider")}
                   </p>
                   <h3>{provider().alias || provider().name}</h3>
                   <p>
                     {provider().name} · {provider().id} ·{" "}
-                    {provider().enabledModelCount}/{provider().modelCount}{" "}
-                    个模型已启用
+                    {t("modelAccess.providerModelCount", {
+                      enabled: provider().enabledModelCount,
+                      total: provider().modelCount,
+                    })}
                   </p>
                 </div>
                 <div class="model-access__detail-actions">
                   <span
                     class={`model-access__status model-access__status--${provider().status}`}
                   >
-                    {providerStatus(provider())}
+                    {providerStatus(provider(), t)}
                   </span>
                   <Show when={!provider().isBuiltin}>
                     <button
-                      aria-label="编辑供应商"
+                      aria-label={t("modelAccess.editProvider")}
                       class="settings-icon-button"
                       type="button"
                       onClick={() => {
@@ -454,16 +527,16 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
                         setProviderDialogOpen(true);
                       }}
                     >
-                      编辑
+                      {t("common.edit")}
                     </button>
                     <button
-                      aria-label="删除供应商"
+                      aria-label={t("modelAccess.deleteProvider")}
                       class="settings-icon-button settings-icon-button--danger"
                       disabled={busy()}
                       type="button"
                       onClick={() => void deleteProvider()}
                     >
-                      删除
+                      {t("common.delete")}
                     </button>
                   </Show>
                 </div>
@@ -472,9 +545,11 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
               <Show when={provider().config}>
                 {(config) => (
                   <div class="model-access__provider-summary">
-                    <span>{apiFormatLabel(config().apiFormat)}</span>
+                    <span>{apiFormatLabel(config().apiFormat, t)}</span>
                     <span>{config().baseUrl}</span>
-                    <span>模型目录：{config().modelsUrl}</span>
+                    <span>
+                      {t("modelAccess.modelsUrl", { url: config().modelsUrl })}
+                    </span>
                     <button
                       class="settings-action settings-action--link"
                       type="button"
@@ -483,7 +558,7 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
                         setProviderDialogOpen(true);
                       }}
                     >
-                      修改连接设置
+                      {t("common.edit")}
                     </button>
                   </div>
                 )}
@@ -492,16 +567,14 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
               <Show when={provider().auth.apiKey}>
                 <div class="model-access__auth-row">
                   <div>
-                    <strong>API Key</strong>
-                    <span>
-                      由 Pi 写入私有 auth.json；页面不会回显或保存 Key。
-                    </span>
+                    <strong>{t("modelAccess.apiKey")}</strong>
+                    <span>{t("modelAccess.apiKeyDescription")}</span>
                   </div>
                   <div class="model-access__auth-control">
                     <input
-                      aria-label={`${provider().name} API Key`}
+                      aria-label={`${provider().name} ${t("modelAccess.apiKey")}`}
                       autocomplete="off"
-                      placeholder="粘贴 API Key"
+                      placeholder={t("modelAccess.apiKeyPlaceholder")}
                       type="password"
                       value={apiKey()}
                       onInput={(event) => setApiKey(event.currentTarget.value)}
@@ -512,7 +585,7 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
                       type="button"
                       onClick={() => void saveApiKey()}
                     >
-                      保存
+                      {t("modelAccess.saveApiKey")}
                     </button>
                   </div>
                 </div>
@@ -526,7 +599,7 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
                     type="button"
                     onClick={() => void login()}
                   >
-                    用 Pi OAuth 登录
+                    {t("modelAccess.loginOAuth")}
                   </button>
                 </Show>
                 <button
@@ -535,35 +608,43 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
                   type="button"
                   onClick={() => void logout()}
                 >
-                  移除 Pi 凭据
+                  {t("modelAccess.logout")}
                 </button>
                 <button
                   class="settings-action settings-action--muted"
                   disabled={busy()}
                   type="button"
                   onClick={() =>
-                    void reload(provider().id, `${provider().name}：目录已刷新`)
+                    void reload(
+                      provider().id,
+                      t("modelAccess.providerRefreshed", {
+                        name: provider().name,
+                      }),
+                    )
                   }
                 >
-                  刷新此供应商
+                  {t("modelAccess.refreshProvider")}
                 </button>
               </div>
 
               <div class="model-access__models">
                 <div class="model-access__models-heading">
                   <div>
-                    <h4>模型列表</h4>
+                    <h4>{t("modelAccess.modelList")}</h4>
                     <p>
-                      {selectedProviderModels().length} 个已知模型 ·
-                      默认只显示已启用模型
+                      {t("modelAccess.knownModels", {
+                        count: selectedProviderModels().length,
+                      })}
                     </p>
                   </div>
                   <div class="model-access__model-tools">
                     <label class="model-access__search model-access__search--model">
-                      <span class="sr-only">搜索模型</span>
+                      <span class="sr-only">
+                        {t("modelAccess.searchModels")}
+                      </span>
                       <input
-                        aria-label="搜索模型"
-                        placeholder="搜索模型"
+                        aria-label={t("modelAccess.searchModels")}
+                        placeholder={t("modelAccess.searchModels")}
                         type="search"
                         value={modelQuery()}
                         onInput={(event) =>
@@ -579,7 +660,7 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
                           setShowDisabled(event.currentTarget.checked)
                         }
                       />
-                      显示已关闭
+                      {t("modelAccess.showDisabled")}
                     </label>
                   </div>
                 </div>
@@ -591,7 +672,9 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
                       >
                         <label class="settings-toggle settings-toggle--model">
                           <span class="sr-only">
-                            启用 {model.alias || model.name}
+                            {t("modelAccess.enableModel", {
+                              label: model.alias || model.name,
+                            })}
                           </span>
                           <input
                             checked={model.enabled}
@@ -612,27 +695,38 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
                           </small>
                           <div class="model-access__badges">
                             <span>
-                              {model.contextWindow.toLocaleString()} 上下文
+                              {model.contextWindow.toLocaleString()}{" "}
+                              {t("modelAccess.context")}
                             </span>
-                            <span>{model.maxTokens.toLocaleString()} 输出</span>
-                            <span>{model.input.join(" / ")}</span>
+                            <span>
+                              {model.maxTokens.toLocaleString()}{" "}
+                              {t("modelAccess.output")}
+                            </span>
+                            <span>
+                              {model.input
+                                .map((input) => t(`common.${input}`))
+                                .join(" / ")}
+                            </span>
                             <Show when={model.reasoning}>
                               <span>
-                                思考 ·{" "}
+                                {t("modelAccess.reasoning")} ·{" "}
                                 {model.thinkingLevels
                                   .filter((level) => level !== "off")
+                                  .map((level) => t(`model.thinking.${level}`))
                                   .join(" / ")}
                               </span>
                             </Show>
                             <Show when={model.availability !== "available"}>
                               <span class="is-warning">
-                                {modelAvailability(model)}
+                                {modelAvailability(model, t)}
                               </span>
                             </Show>
                           </div>
                         </div>
                         <button
-                          aria-label={`编辑 ${model.alias || model.name}`}
+                          aria-label={t("modelAccess.editModel", {
+                            label: model.alias || model.name,
+                          })}
                           class="settings-icon-button"
                           type="button"
                           onClick={() => {
@@ -640,14 +734,14 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
                             setModelDialogOpen(true);
                           }}
                         >
-                          编辑
+                          {t("common.edit")}
                         </button>
                       </div>
                     )}
                   </For>
                   <Show when={selectedModels().length === 0}>
                     <p class="model-access__empty">
-                      没有符合条件的模型。可以手动添加，或打开“显示已关闭”。
+                      {t("modelAccess.noModels")}
                     </p>
                   </Show>
                 </div>
@@ -659,14 +753,15 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
                     setModelDialogOpen(true);
                   }}
                 >
-                  ＋ 添加模型
+                  ＋ {t("modelAccess.addModel")}
                 </button>
               </div>
 
               <Show when={provider().refreshError}>
                 <p class="settings-form-error" role="alert">
-                  自动刷新失败：{provider().refreshError}
-                  。旧目录仍保留，可以继续编辑或重试。
+                  {t("modelAccess.refreshFailed", {
+                    error: provider().refreshError ?? "",
+                  })}
                 </p>
               </Show>
             </div>

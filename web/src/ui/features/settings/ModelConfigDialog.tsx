@@ -5,6 +5,7 @@ import type {
   AgentModelInput,
   ThinkingLevel,
 } from "../../../bridge/agent-contract";
+import { useI18n } from "../../../i18n/i18n";
 
 export type ModelConfigDialogProps = {
   model?: AgentModel;
@@ -23,23 +24,10 @@ const thinkingLevels: ThinkingLevel[] = [
   "max",
 ];
 
-const thinkingLabels: Record<ThinkingLevel, string> = {
-  off: "关闭",
-  minimal: "最低",
-  low: "低",
-  medium: "中",
-  high: "高",
-  xhigh: "极高",
-  max: "最大",
-};
-
-const inputOptions: { id: AgentModelInput; label: string }[] = [
-  { id: "text", label: "文本" },
-  { id: "image", label: "图片" },
-  { id: "video", label: "视频" },
-];
+const inputOptions: AgentModelInput[] = ["text", "image", "video"];
 
 export function ModelConfigDialog(props: ModelConfigDialogProps) {
+  const { t } = useI18n();
   const model = () => props.model;
   const [modelId, setModelId] = createSignal(model()?.id ?? "");
   const [alias, setAlias] = createSignal(model()?.alias ?? "");
@@ -94,11 +82,11 @@ export function ModelConfigDialog(props: ModelConfigDialogProps) {
       !Number.isInteger(parsedContext) ||
       parsedContext <= 0
     ) {
-      setError("请填写有效的模型 ID 和上下文窗口。");
+      setError(t("modelDialog.validationModel"));
       return;
     }
     if (!Number.isInteger(parsedMaxTokens) || parsedMaxTokens <= 0) {
-      setError("请填写有效的最大输出 Token。");
+      setError(t("modelDialog.validationTokens"));
       return;
     }
     const levels = reasoning() ? enabledThinkingLevels() : [];
@@ -129,13 +117,13 @@ export function ModelConfigDialog(props: ModelConfigDialogProps) {
       >
         <div class="settings-modal__header">
           <div>
-            <p class="settings-detail__eyebrow">MODEL SETTINGS</p>
+            <p class="settings-detail__eyebrow">{t("modelDialog.eyebrow")}</p>
             <h3 id="model-config-dialog-title">
-              {model() ? "编辑模型配置" : "添加模型"}
+              {model() ? t("modelDialog.editTitle") : t("modelDialog.addTitle")}
             </h3>
           </div>
           <button
-            aria-label="关闭"
+            aria-label={t("modelDialog.close")}
             class="settings-modal__close"
             type="button"
             onClick={props.onClose}
@@ -145,9 +133,9 @@ export function ModelConfigDialog(props: ModelConfigDialogProps) {
         </div>
         <form class="settings-modal__form" onSubmit={submit}>
           <label class="settings-field settings-field--wide">
-            <span>模型 ID</span>
+            <span>{t("modelDialog.id")}</span>
             <input
-              aria-label="模型 ID"
+              aria-label={t("modelDialog.id")}
               disabled={Boolean(model())}
               required
               value={modelId()}
@@ -155,19 +143,19 @@ export function ModelConfigDialog(props: ModelConfigDialogProps) {
             />
           </label>
           <label class="settings-field settings-field--wide">
-            <span>模型别称</span>
+            <span>{t("modelDialog.alias")}</span>
             <input
-              aria-label="模型别称"
-              placeholder="不填写则显示模型名称"
+              aria-label={t("modelDialog.alias")}
+              placeholder={t("modelDialog.aliasPlaceholder")}
               value={alias()}
               onInput={(event) => setAlias(event.currentTarget.value)}
             />
           </label>
           <div class="settings-modal__grid">
             <label class="settings-field">
-              <span>上下文窗口</span>
+              <span>{t("modelDialog.contextWindow")}</span>
               <input
-                aria-label="上下文窗口"
+                aria-label={t("modelDialog.contextWindow")}
                 inputMode="numeric"
                 min="1"
                 type="number"
@@ -176,9 +164,9 @@ export function ModelConfigDialog(props: ModelConfigDialogProps) {
               />
             </label>
             <label class="settings-field">
-              <span>最大输出 Token</span>
+              <span>{t("modelDialog.maxTokens")}</span>
               <input
-                aria-label="最大输出 Token"
+                aria-label={t("modelDialog.maxTokens")}
                 inputMode="numeric"
                 min="1"
                 type="number"
@@ -188,35 +176,37 @@ export function ModelConfigDialog(props: ModelConfigDialogProps) {
             </label>
           </div>
           <fieldset class="settings-fieldset">
-            <legend>输入类型</legend>
+            <legend>{t("modelDialog.inputType")}</legend>
             <div class="settings-chip-list">
               <For each={inputOptions}>
                 {(option) => (
                   <label class="settings-chip">
                     <input
-                      checked={input().includes(option.id)}
+                      checked={input().includes(option)}
                       type="checkbox"
-                      onChange={() => toggleInput(option.id)}
+                      onChange={() => toggleInput(option)}
                     />
-                    <span>{option.label}</span>
+                    <span>{t(`common.${option}`)}</span>
                   </label>
                 )}
               </For>
             </div>
           </fieldset>
           <fieldset class="settings-fieldset">
-            <legend>输出类型</legend>
-            <span class="settings-chip settings-chip--locked">✓ 文本</span>
+            <legend>{t("modelDialog.outputType")}</legend>
+            <span class="settings-chip settings-chip--locked">
+              ✓ {t("common.text")}
+            </span>
           </fieldset>
           <fieldset class="settings-fieldset">
-            <legend>思考能力</legend>
+            <legend>{t("modelDialog.thinkingAbility")}</legend>
             <label class="settings-checkbox-row">
               <input
                 checked={reasoning()}
                 type="checkbox"
                 onChange={(event) => setReasoning(event.currentTarget.checked)}
               />
-              <span>支持思考强度</span>
+              <span>{t("modelDialog.supportThinking")}</span>
             </label>
             <Show when={reasoning()}>
               <div class="settings-chip-list">
@@ -228,13 +218,13 @@ export function ModelConfigDialog(props: ModelConfigDialogProps) {
                         type="checkbox"
                         onChange={() => toggleThinkingLevel(level)}
                       />
-                      <span>{thinkingLabels[level]}</span>
+                      <span>{t(`model.thinking.${level}`)}</span>
                     </label>
                   )}
                 </For>
               </div>
               <label class="settings-field settings-field--small">
-                <span>默认思考强度</span>
+                <span>{t("modelDialog.defaultThinking")}</span>
                 <select
                   value={defaultThinking()}
                   onChange={(event) =>
@@ -245,7 +235,9 @@ export function ModelConfigDialog(props: ModelConfigDialogProps) {
                 >
                   <For each={enabledThinkingLevels()}>
                     {(level) => (
-                      <option value={level}>{thinkingLabels[level]}</option>
+                      <option value={level}>
+                        {t(`model.thinking.${level}`)}
+                      </option>
                     )}
                   </For>
                 </select>
@@ -265,13 +257,13 @@ export function ModelConfigDialog(props: ModelConfigDialogProps) {
               type="button"
               onClick={props.onClose}
             >
-              取消
+              {t("common.cancel")}
             </button>
             <button
               class="settings-button settings-button--primary"
               type="submit"
             >
-              保存
+              {t("common.save")}
             </button>
           </div>
         </form>

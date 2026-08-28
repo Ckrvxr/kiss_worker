@@ -1,1 +1,6 @@
-// Shared test setup will be added when browser component tests are introduced.
+// Keep existing component fixtures deterministic while the product defaults
+// to the system locale in the real browser.
+Object.defineProperty(window.navigator, "language", {
+  configurable: true,
+  value: "zh-CN",
+});

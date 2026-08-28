@@ -41,15 +41,12 @@ describe("Sidebar", () => {
   it("shows one flat persisted task list when expanded", () => {
     renderSidebar();
 
-    expect(
-      screen.getByRole("navigation", { name: "Main navigation" }),
-    ).toBeTruthy();
-    expect(screen.getByRole("button", { name: "New chat" })).toBeTruthy();
-    expect(screen.getByText("Scheduled")).toBeTruthy();
-    expect(screen.getByText("Combos")).toBeTruthy();
+    expect(screen.getByRole("navigation", { name: "主导航" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "新对话" })).toBeTruthy();
+    expect(screen.getByText("计划")).toBeTruthy();
+    expect(screen.getByText("组合技")).toBeTruthy();
     expect(screen.queryByText("Plugins")).toBeNull();
-    expect(screen.queryByText("组合技")).toBeNull();
-    expect(screen.getByText("Settings")).toBeTruthy();
+    expect(screen.getByText("设置")).toBeTruthy();
     expect(screen.queryByText("Pinned")).toBeNull();
     expect(screen.getByText("会话")).toBeTruthy();
     expect(screen.queryByText("Projects")).toBeNull();
@@ -61,16 +58,16 @@ describe("Sidebar", () => {
     renderSidebar();
 
     const sidebar = screen.getByRole("navigation", {
-      name: "Main navigation",
+      name: "主导航",
     });
     const fixedControls = sidebar.querySelector(".sidebar__fixed-controls");
     const scrollContent = sidebar.querySelector(".sidebar__scroll-content");
 
     expect(
-      fixedControls?.contains(screen.getByRole("button", { name: "New chat" })),
+      fixedControls?.contains(screen.getByRole("button", { name: "新对话" })),
     ).toBe(true);
     expect(
-      fixedControls?.contains(screen.getByRole("button", { name: "Search" })),
+      fixedControls?.contains(screen.getByRole("button", { name: "搜索" })),
     ).toBe(true);
     expect(scrollContent?.contains(screen.getByText("导航"))).toBe(true);
     expect(scrollContent?.contains(screen.getByText("会话"))).toBe(true);
@@ -94,23 +91,19 @@ describe("Sidebar", () => {
     renderSidebar();
 
     const collapseButton = screen.getByRole("button", {
-      name: "Collapse sidebar",
+      name: "收起侧栏",
     });
     await fireEvent.click(collapseButton);
 
     expect(
       screen
-        .getByRole("navigation", { name: "Main navigation" })
+        .getByRole("navigation", { name: "主导航" })
         .getAttribute("data-collapsed"),
     ).toBe("true");
-    expect(screen.getByRole("button", { name: "Expand sidebar" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "展开侧栏" })).toBeTruthy();
 
-    await fireEvent.click(
-      screen.getByRole("button", { name: "Expand sidebar" }),
-    );
-    expect(
-      screen.getByRole("button", { name: "Collapse sidebar" }),
-    ).toBeTruthy();
+    await fireEvent.click(screen.getByRole("button", { name: "展开侧栏" }));
+    expect(screen.getByRole("button", { name: "收起侧栏" })).toBeTruthy();
   });
 
   it("calls the new chat action", async () => {
@@ -118,7 +111,7 @@ describe("Sidebar", () => {
 
     render(() => <Sidebar onNewChat={onNewChat} />);
 
-    await fireEvent.click(screen.getByRole("button", { name: "New chat" }));
+    await fireEvent.click(screen.getByRole("button", { name: "新对话" }));
 
     expect(onNewChat).toHaveBeenCalledOnce();
   });
@@ -128,7 +121,7 @@ describe("Sidebar", () => {
 
     render(() => <Sidebar activePage="settings" onSettings={onSettings} />);
 
-    const settingsButton = screen.getByRole("button", { name: "Settings" });
+    const settingsButton = screen.getByRole("button", { name: "设置" });
     await fireEvent.click(settingsButton);
 
     expect(onSettings).toHaveBeenCalledOnce();
@@ -170,7 +163,7 @@ describe("Sidebar", () => {
     await fireEvent.click(screen.getByRole("menuitem", { name: "删除会话" }));
 
     const confirmation = screen.getByRole("alertdialog", {
-      name: "确认删除会话",
+      name: "确认删除会话？",
     });
     expect(confirmation).toBe(menu);
     await fireEvent.click(
@@ -259,9 +252,9 @@ describe("Sidebar", () => {
   it("filters persisted tasks from the sidebar search", async () => {
     renderSidebar();
 
-    await fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    await fireEvent.click(screen.getByRole("button", { name: "搜索" }));
     const search = screen.getByRole("searchbox", {
-      name: "Search",
+      name: "搜索",
     });
 
     await fireEvent.input(search, { target: { value: "research" } });
@@ -282,9 +275,9 @@ describe("Sidebar", () => {
   it("focuses the search input when search opens", async () => {
     renderSidebar();
 
-    await fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    await fireEvent.click(screen.getByRole("button", { name: "搜索" }));
 
-    expect(screen.getByRole("searchbox", { name: "Search" })).toBe(
+    expect(screen.getByRole("searchbox", { name: "搜索" })).toBe(
       document.activeElement,
     );
   });
@@ -302,13 +295,11 @@ describe("Sidebar", () => {
     ).toBeTruthy();
     expect(screen.queryByText("Connect local providers safely")).toBeNull();
     expect(screen.queryByText("Prepare a focused reading list")).toBeNull();
-    expect(
-      screen.getByRole("button", { name: "Load more sessions" }),
-    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "加载更多" })).toBeTruthy();
 
     await fireEvent.click(
       screen.getByRole("button", {
-        name: "Load more sessions",
+        name: "加载更多",
       }),
     );
 
@@ -317,23 +308,15 @@ describe("Sidebar", () => {
     ).toBeGreaterThan(0);
     expect(screen.queryByText("Prepare a focused reading list")).toBeNull();
 
-    await fireEvent.click(
-      screen.getByRole("button", { name: "Load more sessions" }),
-    );
+    await fireEvent.click(screen.getByRole("button", { name: "加载更多" }));
 
     expect(screen.getByText("Prepare a focused reading list")).toBeTruthy();
-    expect(
-      screen.getByRole("button", { name: "Load more sessions" }),
-    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "加载更多" })).toBeTruthy();
 
-    await fireEvent.click(
-      screen.getByRole("button", { name: "Load more sessions" }),
-    );
+    await fireEvent.click(screen.getByRole("button", { name: "加载更多" }));
 
     expect(screen.getByText("Review the learning goals")).toBeTruthy();
-    expect(
-      screen.queryByRole("button", { name: "Load more sessions" }),
-    ).toBeNull();
+    expect(screen.queryByRole("button", { name: "加载更多" })).toBeNull();
   });
 
   it("can collapse and expand the task section", async () => {
@@ -341,7 +324,7 @@ describe("Sidebar", () => {
 
     const tasks = screen.getByRole("region", { name: "会话" });
     const toggle = within(tasks).getByRole("button", {
-      name: "Collapse 会话",
+      name: "收起会话",
     });
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
 
@@ -351,7 +334,7 @@ describe("Sidebar", () => {
     expect(within(tasks).queryByText("Add project folder flow")).toBeNull();
 
     await fireEvent.click(
-      within(tasks).getByRole("button", { name: "Expand 会话" }),
+      within(tasks).getByRole("button", { name: "展开会话" }),
     );
 
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
@@ -362,13 +345,11 @@ describe("Sidebar", () => {
     renderSidebar();
 
     for (const label of ["导航", "会话"]) {
-      expect(
-        screen.getByRole("button", { name: `Collapse ${label}` }),
-      ).toBeTruthy();
+      expect(screen.getByRole("button", { name: `收起${label}` })).toBeTruthy();
     }
 
     const navigateToggle = screen.getByRole("button", {
-      name: "Collapse 导航",
+      name: "收起导航",
     });
     await fireEvent.click(navigateToggle);
 
@@ -378,18 +359,18 @@ describe("Sidebar", () => {
         .getByRole("region", { name: "导航" })
         .classList.contains("sidebar-section--collapsed"),
     ).toBe(true);
-    expect(screen.queryByRole("button", { name: "Scheduled" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Expand 导航" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "计划" })).toBeNull();
+    expect(screen.getByRole("button", { name: "展开导航" })).toBeTruthy();
   });
 
   it("resizes with the edge handle and keyboard arrows", async () => {
     renderSidebar();
 
     const sidebar = screen.getByRole("navigation", {
-      name: "Main navigation",
+      name: "主导航",
     });
     const resizeHandle = screen.getByRole("separator", {
-      name: "Resize sidebar",
+      name: "调整侧栏宽度",
     });
 
     expect(sidebar.getAttribute("style")).toContain("--sidebar-width: 260px");

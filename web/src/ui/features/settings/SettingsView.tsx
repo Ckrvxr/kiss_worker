@@ -1,9 +1,11 @@
 import { For, Show, createSignal } from "solid-js";
 import { Icon } from "../../components/Icon";
+import { useI18n, type LocalePreference } from "../../../i18n/i18n";
 import {
   defaultSettingsEntryId,
   filterSettingsGroups,
-  findSettingsEntry,
+  findSettingsEntryIn,
+  localizeSettingsGroups,
   settingsGroups,
   type SettingsControl,
   type SettingsEntry,
@@ -13,7 +15,6 @@ import {
 } from "./settings-data";
 import {
   createMockSettingsValues,
-  formatMockValue,
   type MockSettingsValue,
 } from "./settings-state";
 import { SettingsSelect } from "./SettingsSelect";
@@ -98,6 +99,7 @@ function SettingsControlRow(props: {
   onChange: (value: MockSettingsValue) => void;
   onAction: () => void;
 }) {
+  const { t } = useI18n();
   return (
     <div class="settings-control-row">
       <div class="settings-control-row__copy">
@@ -130,7 +132,7 @@ function SettingsControlRow(props: {
             <input
               aria-label={props.control.label}
               autocomplete="off"
-              placeholder="仅演示，不会保存"
+              placeholder={t("settings.demoPlaceholder")}
               type="text"
               value={String(props.value)}
               onInput={(event) => props.onChange(event.currentTarget.value)}
@@ -143,7 +145,7 @@ function SettingsControlRow(props: {
             type="button"
             onClick={props.onAction}
           >
-            {props.control.actionLabel ?? "查看演示"}
+            {props.control.actionLabel ?? t("settings.action.default")}
           </button>
         </Show>
       </div>
@@ -156,6 +158,7 @@ function SettingsPresetRow(props: {
   enabled: boolean;
   onChange: (enabled: boolean) => void;
 }) {
+  const { t } = useI18n();
   return (
     <div class="settings-control-row settings-preset-row">
       <div class="settings-control-row__copy">
@@ -164,9 +167,13 @@ function SettingsPresetRow(props: {
       </div>
       <div class="settings-control-row__control">
         <label class="settings-toggle">
-          <span class="sr-only">启用 {props.preset.label}</span>
+          <span class="sr-only">
+            {t("settings.enablePreset", { label: props.preset.label })}
+          </span>
           <input
-            aria-label={`启用 ${props.preset.label}`}
+            aria-label={t("settings.enablePreset", {
+              label: props.preset.label,
+            })}
             checked={props.enabled}
             type="checkbox"
             onChange={(event) => props.onChange(event.currentTarget.checked)}
@@ -208,31 +215,64 @@ function SettingsDetailSection(props: {
 }
 
 export function SettingsView(props: SettingsViewProps) {
+  const { preference, setPreference, t } = useI18n();
+  const localizedGroups = () => localizeSettingsGroups(settingsGroups, t);
   const entry = () =>
-    findSettingsEntry(props.entryId) ??
-    findSettingsEntry(defaultSettingsEntryId);
+    findSettingsEntryIn(localizedGroups(), props.entryId) ??
+    findSettingsEntryIn(localizedGroups(), defaultSettingsEntryId);
   const [query, setQuery] = createSignal("");
   const [values, setValues] = createSignal<Record<string, MockSettingsValue>>(
     createMockSettingsValues(settingsGroups),
   );
   const [feedback, setFeedback] = createSignal<string>();
-  const filteredGroups = () => filterSettingsGroups(settingsGroups, query());
+  const filteredGroups = () => filterSettingsGroups(localizedGroups(), query());
+
+  const displayValue = (control: SettingsControl, value: MockSettingsValue) => {
+    if (control.id === "language") {
+      return t(
+        `settings.option.language.${String(value)}`,
+        undefined,
+        String(value),
+      );
+    }
+    if (typeof value === "boolean") {
+      return value ? t("settings.mockEnabled") : t("settings.mockDisabled");
+    }
+    const optionIndex = control.options?.indexOf(String(value)) ?? -1;
+    if (optionIndex >= 0) {
+      return control.optionLabels?.[optionIndex] ?? String(value);
+    }
+    return String(value);
+  };
 
   const updateControl = (
     control: SettingsControl,
     value: MockSettingsValue,
   ) => {
+    if (control.id === "language") {
+      setPreference(value as LocalePreference);
+    }
     setValues((current) => ({ ...current, [control.id]: value }));
-    setFeedback(`${control.label}：${formatMockValue(value)}`);
+    setFeedback(
+      t("settings.feedbackChanged", {
+        label: control.label,
+        value: displayValue(control, value),
+      }),
+    );
   };
 
   const triggerAction = (control: SettingsControl) => {
-    setFeedback(`${control.label}：已触发 mock 操作`);
+    setFeedback(t("settings.feedbackTriggered", { label: control.label }));
   };
 
   const updatePreset = (preset: SettingsPreset, enabled: boolean) => {
     setValues((current) => ({ ...current, [preset.id]: enabled }));
-    setFeedback(`${preset.label}：${formatMockValue(enabled)}`);
+    setFeedback(
+      t("settings.feedbackChanged", {
+        label: preset.label,
+        value: enabled ? t("settings.mockEnabled") : t("settings.mockDisabled"),
+      }),
+    );
   };
 
   const handleSearchKeyDown = (event: KeyboardEvent) => {
@@ -243,32 +283,28 @@ export function SettingsView(props: SettingsViewProps) {
     <main class="settings-view">
       <header class="settings-view__header">
         <div>
-          <p class="eyebrow">SETTINGS PREVIEW</p>
-          <h1>设置</h1>
+          <p class="eyebrow">{t("settings.eyebrow")}</p>
+          <h1>{t("settings.title")}</h1>
           <Show
             when={entry()?.id === "oauth-api"}
             fallback={
-              <p class="settings-view__subtitle">
-                这里展示设置页面的交互方向，其他选项仍在逐步接入。
-              </p>
+              <p class="settings-view__subtitle">{t("settings.subtitle")}</p>
             }
           >
-            <p class="settings-view__subtitle">
-              模型接入使用 Pi 原生供应商与凭据流程，其他设置仍在逐步接入。
-            </p>
+            <p class="settings-view__subtitle">{t("settings.modelSubtitle")}</p>
           </Show>
         </div>
-        <span class="settings-view__badge">Pi + mock</span>
+        <span class="settings-view__badge">{t("settings.badge")}</span>
       </header>
 
       <div class="settings-view__layout">
-        <nav aria-label="Settings navigation" class="settings-view__nav">
+        <nav aria-label={t("settings.navigation")} class="settings-view__nav">
           <label class="settings-search">
             <Icon name="search" size={18} />
-            <span class="sr-only">Search settings</span>
+            <span class="sr-only">{t("settings.search")}</span>
             <input
-              aria-label="Search settings"
-              placeholder="搜索设置"
+              aria-label={t("settings.search")}
+              placeholder={t("settings.search")}
               type="search"
               value={query()}
               onInput={(event) => setQuery(event.currentTarget.value)}
@@ -288,17 +324,19 @@ export function SettingsView(props: SettingsViewProps) {
           </div>
           <Show when={query() && filteredGroups().length === 0}>
             <p
-              aria-label="Settings search"
+              aria-label={t("settings.search")}
               class="settings-search__empty"
               role="status"
             >
-              没有匹配的设置
+              {t("settings.searchEmpty")}
             </p>
           </Show>
         </nav>
 
         <section
-          aria-label={entry()?.id === "oauth-api" ? "模型接入" : undefined}
+          aria-label={
+            entry()?.id === "oauth-api" ? t("modelAccess.aria") : undefined
+          }
           aria-labelledby={
             entry()?.id === "oauth-api" ? undefined : "settings-detail-title"
           }
@@ -309,9 +347,13 @@ export function SettingsView(props: SettingsViewProps) {
               {(activeEntry) => (
                 <>
                   <Show when={activeEntry().id !== "oauth-api"}>
-                    <p class="settings-detail__eyebrow">当前设置</p>
+                    <p class="settings-detail__eyebrow">
+                      {t("settings.current")}
+                    </p>
                     <h2 id="settings-detail-title">
-                      设置 · {activeEntry().label}
+                      {t("settings.detailTitle", {
+                        label: activeEntry().label,
+                      })}
                     </h2>
                     <p class="settings-detail__description">
                       {activeEntry().description}
@@ -322,7 +364,7 @@ export function SettingsView(props: SettingsViewProps) {
                     fallback={
                       <>
                         <p class="settings-detail__notice" role="note">
-                          演示模式：修改只在当前页面中生效，不会保存到应用配置。
+                          {t("settings.demoNotice")}
                         </p>
                         <div class="settings-control-list">
                           <For each={activeEntry().controls}>
@@ -352,8 +394,10 @@ export function SettingsView(props: SettingsViewProps) {
                       class="settings-preset-section"
                     >
                       <div class="settings-preset-section__header">
-                        <h3 id="settings-presets-title">内置预设组合技</h3>
-                        <p>可同时启用多个预设；当前仅展示 mock 状态。</p>
+                        <h3 id="settings-presets-title">
+                          {t("settings.presetsTitle")}
+                        </h3>
+                        <p>{t("settings.presetsDescription")}</p>
                       </div>
                       <div class="settings-control-list">
                         <For each={activeEntry().presets ?? []}>
@@ -387,7 +431,7 @@ export function SettingsView(props: SettingsViewProps) {
                   <Show when={feedback()}>
                     {(message) => (
                       <p
-                        aria-label="Settings feedback"
+                        aria-label={t("settings.feedback")}
                         aria-live="polite"
                         class="settings-detail__feedback"
                         role="status"

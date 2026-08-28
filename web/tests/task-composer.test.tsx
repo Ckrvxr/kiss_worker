@@ -14,23 +14,20 @@ describe("TaskComposer", () => {
     render(() => <TaskComposer picker={picker} onSubmit={onSubmit} />);
 
     await fireEvent.click(
-      screen.getByRole("button", { name: "Open project folder" }),
+      screen.getByRole("button", { name: "打开项目文件夹" }),
     );
     await waitFor(() =>
       expect(
         screen.getByRole("button", {
-          name: "Selected project folder: kiss-worker",
+          name: "已选择项目文件夹：kiss-worker",
         }),
       ).toBeTruthy(),
     );
 
-    await fireEvent.input(
-      screen.getByRole("textbox", { name: "Task prompt" }),
-      {
-        target: { value: "Polish the home experience" },
-      },
-    );
-    await fireEvent.click(screen.getByRole("button", { name: "Send task" }));
+    await fireEvent.input(screen.getByRole("textbox", { name: "任务提示" }), {
+      target: { value: "Polish the home experience" },
+    });
+    await fireEvent.click(screen.getByRole("button", { name: "发送任务" }));
 
     expect(onSubmit).toHaveBeenCalledWith({
       folderPath: "/Users/me/kiss-worker",

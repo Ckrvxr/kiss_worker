@@ -1,5 +1,6 @@
 import { For, Show, createSignal } from "solid-js";
 import type { AgentModel, ThinkingLevel } from "../../bridge/agent-contract";
+import { useI18n } from "../../i18n/i18n";
 import { Icon } from "./Icon";
 
 export type ModelPickerProps = {
@@ -11,17 +12,8 @@ export type ModelPickerProps = {
   disabled?: boolean;
 };
 
-const thinkingLabels: Record<ThinkingLevel, string> = {
-  off: "关闭",
-  minimal: "最低",
-  low: "低",
-  medium: "中",
-  high: "高",
-  xhigh: "极高",
-  max: "最大",
-};
-
 export function ModelPicker(props: ModelPickerProps) {
+  const { t } = useI18n();
   const [modelMenuOpen, setModelMenuOpen] = createSignal(false);
   const [thinkingMenuOpen, setThinkingMenuOpen] = createSignal(false);
   const [query, setQuery] = createSignal("");
@@ -37,9 +29,13 @@ export function ModelPicker(props: ModelPickerProps) {
     );
   };
   const modelLabel = () =>
-    selectedModel()?.alias || selectedModel()?.name || "接入模型";
+    selectedModel()?.alias || selectedModel()?.name || t("model.noAvailable");
   const thinkingLabel = () =>
-    thinkingLabels[props.thinkingLevel ?? "medium"] ?? "思考";
+    t(
+      `model.thinking.${props.thinkingLevel ?? "medium"}`,
+      undefined,
+      t("model.thinking"),
+    );
 
   const chooseModel = (model: AgentModel) => {
     props.onModelChange?.(model);
@@ -54,10 +50,10 @@ export function ModelPicker(props: ModelPickerProps) {
         <button
           aria-expanded={modelMenuOpen()}
           aria-haspopup="dialog"
-          aria-label="选择模型"
+          aria-label={t("model.select")}
           class="model-picker__trigger"
           disabled={props.disabled}
-          title={selectedModel()?.id ?? "请先在设置中接入模型"}
+          title={selectedModel()?.id ?? t("model.noAvailable")}
           type="button"
           onClick={() => setModelMenuOpen((open) => !open)}
         >
@@ -67,15 +63,15 @@ export function ModelPicker(props: ModelPickerProps) {
         </button>
         <Show when={modelMenuOpen()}>
           <div
-            aria-label="模型列表"
+            aria-label={t("model.list")}
             class="model-picker__popover"
             role="dialog"
           >
             <div class="model-picker__search">
               <Icon name="search" size={15} />
               <input
-                aria-label="搜索模型"
-                placeholder="搜索模型"
+                aria-label={t("model.search")}
+                placeholder={t("model.search")}
                 type="search"
                 value={query()}
                 onInput={(event) => setQuery(event.currentTarget.value)}
@@ -84,7 +80,7 @@ export function ModelPicker(props: ModelPickerProps) {
             <Show
               when={filteredModels().length > 0}
               fallback={
-                <p class="model-picker__empty">请先在设置中接入可用模型</p>
+                <p class="model-picker__empty">{t("model.noAvailable")}</p>
               }
             >
               <div class="model-picker__options">
@@ -106,7 +102,7 @@ export function ModelPicker(props: ModelPickerProps) {
                         </small>
                       </span>
                       <Show when={model.reasoning}>
-                        <em>思考</em>
+                        <em>{t("model.thinking")}</em>
                       </Show>
                     </button>
                   )}
@@ -122,14 +118,14 @@ export function ModelPicker(props: ModelPickerProps) {
           <button
             aria-expanded={thinkingMenuOpen()}
             aria-haspopup="menu"
-            aria-label="选择思考强度"
+            aria-label={t("model.thinkingLevel")}
             class="model-picker__trigger model-picker__trigger--thinking"
             disabled={props.disabled}
-            title="思考强度"
+            title={t("model.thinkingLevel")}
             type="button"
             onClick={() => setThinkingMenuOpen((open) => !open)}
           >
-            <span>思考·{thinkingLabel()}</span>
+            <span>{t("model.thinkingPrefix", { level: thinkingLabel() })}</span>
             <Icon name="chevron-down" size={13} />
           </button>
           <Show when={thinkingMenuOpen()}>
@@ -149,7 +145,7 @@ export function ModelPicker(props: ModelPickerProps) {
                       setThinkingMenuOpen(false);
                     }}
                   >
-                    {thinkingLabels[level]}
+                    {t(`model.thinking.${level}`)}
                     <small>{level}</small>
                   </button>
                 )}

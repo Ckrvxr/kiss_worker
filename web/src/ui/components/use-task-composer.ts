@@ -1,6 +1,7 @@
 import { createEffect, createSignal, onCleanup, onMount } from "solid-js";
 import type { Capability } from "./ComposerTools";
 import type { AgentModel, ThinkingLevel } from "../../bridge/agent-contract";
+import { useI18n } from "../../i18n/i18n";
 
 export type FolderPicker = {
   pick: () => Promise<string | null>;
@@ -39,12 +40,16 @@ type DirectoryPickerWindow = Window & {
 const PROMPT_MIN_HEIGHT = 74;
 const PROMPT_MAX_VIEWPORT_RATIO = 0.5;
 
-export function folderName(path: string | null): string {
-  if (!path) return "Open project folder";
+export function folderName(
+  path: string | null,
+  fallback = "Open project folder",
+): string {
+  if (!path) return fallback;
   return path.split(/[\\/]/).filter(Boolean).at(-1) ?? path;
 }
 
 export function useTaskComposer(props: TaskComposerProps) {
+  const { t } = useI18n();
   const [folder, setFolder] = createSignal<string | null>(
     props.initialFolder ?? null,
   );
@@ -70,8 +75,8 @@ export function useTaskComposer(props: TaskComposerProps) {
   });
 
   const showFolderPicker = () => props.showFolderPicker ?? true;
-  const submitLabel = () => props.submitLabel ?? "Send task";
-  const formLabel = () => props.formLabel ?? "Create new task";
+  const submitLabel = () => props.submitLabel ?? t("composer.sendTask");
+  const formLabel = () => props.formLabel ?? t("composer.createNewTask");
   const canSubmit = () =>
     !props.disabled &&
     Boolean(prompt().trim()) &&
@@ -186,7 +191,7 @@ export function useTaskComposer(props: TaskComposerProps) {
       }
     } catch (error) {
       if (!(error instanceof DOMException && error.name === "AbortError")) {
-        console.error("Unable to open project folder", error);
+        console.error(t("composer.openProjectFolder"), error);
       }
     } finally {
       setIsPicking(false);

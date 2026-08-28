@@ -1,24 +1,27 @@
 import { fireEvent, screen } from "@testing-library/dom";
 import { render } from "@solidjs/testing-library";
 import { describe, expect, it, vi } from "vitest";
+import { I18nProvider } from "../src/i18n/i18n";
 import { SettingsView } from "../src/ui/features/settings/SettingsView";
+
+function renderSettings(entryId: string, onEntrySelect = vi.fn()) {
+  return render(() => (
+    <I18nProvider initialPreference="system">
+      <SettingsView entryId={entryId} onEntrySelect={onEntrySelect} />
+    </I18nProvider>
+  ));
+}
 
 describe("SettingsView", () => {
   it("renders all non-collapsible groups and the default detail entry", () => {
-    render(() => <SettingsView entryId="general" onEntrySelect={vi.fn()} />);
+    renderSettings("general");
 
     expect(screen.getByRole("heading", { name: "设置 · 常规" })).toBeTruthy();
-    expect(
-      screen.getByRole("navigation", { name: "Settings navigation" }),
-    ).toBeTruthy();
-    expect(
-      screen.getByRole("region", { name: "用户界面 USER INTERFACE" }),
-    ).toBeTruthy();
-    expect(screen.getByRole("region", { name: "模型 MODEL" })).toBeTruthy();
-    expect(screen.getByRole("region", { name: "能力 Power" })).toBeTruthy();
-    expect(
-      screen.getByRole("region", { name: "环境 ENVIRONMENT" }),
-    ).toBeTruthy();
+    expect(screen.getByRole("navigation", { name: "设置导航" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "用户界面" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "模型" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "能力" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "环境" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "上下文管理" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "组合技" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "工具" })).toBeTruthy();
@@ -29,27 +32,20 @@ describe("SettingsView", () => {
     expect(screen.queryByRole("button", { name: "OAuth" })).toBeNull();
     expect(
       Array.from(
-        screen
-          .getByRole("region", { name: "环境 ENVIRONMENT" })
-          .querySelectorAll("button"),
+        screen.getByRole("region", { name: "环境" }).querySelectorAll("button"),
       ).map((button) => button.textContent),
     ).toEqual(["存储", "环境完整性", "迁移与修复", "调试", "反馈"]);
     expect(screen.queryByRole("button", { name: "提示词" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Browser Use" })).toBeNull();
-    expect(
-      screen.getByRole("searchbox", { name: "Search settings" }),
-    ).toBeTruthy();
+    expect(screen.getByRole("searchbox", { name: "搜索设置" })).toBeTruthy();
   });
 
   it("filters the internal navigation as the user types", async () => {
-    render(() => <SettingsView entryId="general" onEntrySelect={vi.fn()} />);
+    renderSettings("general");
 
-    await fireEvent.input(
-      screen.getByRole("searchbox", { name: "Search settings" }),
-      {
-        target: { value: "模型" },
-      },
-    );
+    await fireEvent.input(screen.getByRole("searchbox", { name: "搜索设置" }), {
+      target: { value: "模型" },
+    });
 
     expect(screen.getByRole("button", { name: "模型接入" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "API" })).toBeNull();
@@ -57,7 +53,7 @@ describe("SettingsView", () => {
   });
 
   it("does not repeat the settings header above model access", () => {
-    render(() => <SettingsView entryId="oauth-api" onEntrySelect={vi.fn()} />);
+    renderSettings("oauth-api");
 
     expect(
       screen.queryByRole("heading", { name: "设置 · 模型接入" }),
@@ -66,7 +62,7 @@ describe("SettingsView", () => {
   });
 
   it("renders home, sidebar, and conversation as appearance sections", () => {
-    render(() => <SettingsView entryId="appearance" onEntrySelect={vi.fn()} />);
+    renderSettings("appearance");
 
     for (const label of ["主页", "侧栏", "对话页"]) {
       expect(screen.queryByRole("button", { name: label })).toBeNull();
@@ -75,9 +71,7 @@ describe("SettingsView", () => {
   });
 
   it("keeps each setting row's control inside one dedicated layout area", () => {
-    const view = render(() => (
-      <SettingsView entryId="appearance" onEntrySelect={vi.fn()} />
-    ));
+    const view = renderSettings("appearance");
 
     const rows = view.container.querySelectorAll(".settings-control-row");
     expect(rows.length).toBeGreaterThan(0);
@@ -87,9 +81,7 @@ describe("SettingsView", () => {
   });
 
   it("renders detail content inside a centered content column", () => {
-    const view = render(() => (
-      <SettingsView entryId="appearance" onEntrySelect={vi.fn()} />
-    ));
+    const view = renderSettings("appearance");
 
     expect(
       view.container.querySelector(".settings-detail__content"),
@@ -97,7 +89,7 @@ describe("SettingsView", () => {
   });
 
   it("renders 组合技 presets as independent mock toggles on the detail page", async () => {
-    render(() => <SettingsView entryId="pack" onEntrySelect={vi.fn()} />);
+    renderSettings("pack");
 
     expect(screen.getByRole("heading", { name: "设置 · 组合技" })).toBeTruthy();
     expect(
@@ -121,30 +113,25 @@ describe("SettingsView", () => {
     expect((browserUse as HTMLInputElement).checked).toBe(true);
     expect((computerUse as HTMLInputElement).checked).toBe(true);
     expect(
-      screen.getByRole("status", { name: "Settings feedback" }).textContent,
+      screen.getByRole("status", { name: "设置反馈" }).textContent,
     ).toContain("Computer Use：已开启");
   });
 
   it("shows an accessible empty state when no entry matches", async () => {
-    render(() => <SettingsView entryId="general" onEntrySelect={vi.fn()} />);
+    renderSettings("general");
 
-    await fireEvent.input(
-      screen.getByRole("searchbox", { name: "Search settings" }),
-      {
-        target: { value: "does-not-exist" },
-      },
-    );
+    await fireEvent.input(screen.getByRole("searchbox", { name: "搜索设置" }), {
+      target: { value: "does-not-exist" },
+    });
 
     expect(
-      screen.getByRole("status", { name: "Settings search" }).textContent,
+      screen.getByRole("status", { name: "搜索设置" }).textContent,
     ).toContain("没有匹配的设置");
   });
 
   it("reports entry selection and gives immediate mock feedback for controls", async () => {
     const onEntrySelect = vi.fn();
-    render(() => (
-      <SettingsView entryId="general" onEntrySelect={onEntrySelect} />
-    ));
+    renderSettings("general", onEntrySelect);
 
     await fireEvent.click(screen.getByRole("button", { name: "外观" }));
     expect(onEntrySelect).toHaveBeenCalledWith("appearance");
@@ -153,12 +140,12 @@ describe("SettingsView", () => {
       screen.getByRole("checkbox", { name: "显示操作提示" }),
     );
     expect(
-      screen.getByRole("status", { name: "Settings feedback" }).textContent,
+      screen.getByRole("status", { name: "设置反馈" }).textContent,
     ).toContain("显示操作提示：已关闭");
   });
 
   it("renders select controls as accessible custom listboxes", async () => {
-    render(() => <SettingsView entryId="general" onEntrySelect={vi.fn()} />);
+    renderSettings("general");
 
     const trigger = screen.getByRole("combobox", { name: "语言" });
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
@@ -167,7 +154,7 @@ describe("SettingsView", () => {
     expect(screen.getByRole("listbox", { name: "语言" })).toBeTruthy();
     expect(
       screen
-        .getByRole("option", { name: "演示状态" })
+        .getByRole("option", { name: "跟随系统" })
         .getAttribute("aria-selected"),
     ).toBe("true");
 
@@ -175,12 +162,12 @@ describe("SettingsView", () => {
     expect(trigger.textContent).toContain("简体中文");
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
     expect(
-      screen.getByRole("status", { name: "Settings feedback" }).textContent,
+      screen.getByRole("status", { name: "设置反馈" }).textContent,
     ).toContain("语言：简体中文");
   });
 
   it("supports keyboard navigation and escape for custom listboxes", async () => {
-    render(() => <SettingsView entryId="general" onEntrySelect={vi.fn()} />);
+    renderSettings("general");
 
     const trigger = screen.getByRole("combobox", { name: "语言" });
     await fireEvent.click(trigger);
@@ -197,5 +184,24 @@ describe("SettingsView", () => {
     await fireEvent.click(trigger);
     await fireEvent.pointerDown(document.body);
     expect(screen.queryByRole("listbox", { name: "语言" })).toBeNull();
+  });
+
+  it("switches all web copy immediately without restarting", async () => {
+    renderSettings("general");
+
+    const language = screen.getByRole("combobox", { name: "语言" });
+    await fireEvent.click(language);
+    await fireEvent.click(screen.getByRole("option", { name: "English" }));
+
+    expect(
+      screen.getByRole("navigation", { name: "Settings navigation" }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("heading", { name: "Settings · General" }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("checkbox", { name: "Show operation tips" }),
+    ).toBeTruthy();
+    expect(document.documentElement.lang).toBe("en-US");
   });
 });

@@ -1,3 +1,5 @@
+import type { Translate } from "../../../i18n/i18n";
+
 export type SettingsGroupId = "ui" | "model" | "power" | "environment";
 
 export type SettingsControl = {
@@ -7,6 +9,7 @@ export type SettingsControl = {
   kind: "toggle" | "select" | "text" | "action";
   defaultValue?: string | boolean;
   options?: readonly string[];
+  optionLabels?: readonly string[];
   actionLabel?: string;
 };
 
@@ -97,11 +100,12 @@ export const settingsGroups: readonly SettingsGroup[] = [
         description: "管理语言和基础界面行为。",
         group: "ui",
         controls: [
-          mockControls.select("language", "语言", [
-            "演示状态",
-            "简体中文",
-            "English",
-          ]),
+          mockControls.select(
+            "language",
+            "语言",
+            ["system", "zh-CN", "en-US"],
+            "system",
+          ),
           mockControls.toggle("show-tips", "显示操作提示", true),
         ],
       },
@@ -379,6 +383,126 @@ export const settingsGroups: readonly SettingsGroup[] = [
 
 export const defaultSettingsEntryId = "general";
 
+const optionKeyByValue: Record<string, string> = {
+  演示状态: "demo",
+  简体中文: "zh",
+  需要确认: "confirm",
+  直接执行: "direct",
+  奶油绿: "creamGreen",
+  跟随系统: "followSystem",
+  舒适: "comfortable",
+  紧凑: "compact",
+  Home: "home",
+  上次会话: "lastSession",
+  标准: "standard",
+  宽: "wide",
+  未配置: "unconfigured",
+  演示在线: "demoOnline",
+  演示可用: "demoAvailable",
+  low: "low",
+  medium: "medium",
+  high: "high",
+  演示正常: "demoNormal",
+  尚未检查: "notChecked",
+  演示通过: "demoPassed",
+  无需迁移: "noMigration",
+  待处理: "pending",
+  详细: "verbose",
+};
+
+function localizeControl(
+  control: SettingsControl,
+  t: Translate,
+): SettingsControl {
+  const optionLabels = control.options?.map((option) => {
+    const key =
+      control.id === "language"
+        ? `settings.option.language.${option}`
+        : `settings.option.${optionKeyByValue[option] ?? option}`;
+    return t(key, undefined, option);
+  });
+  const description = t(
+    `settings.desc.${control.kind}`,
+    undefined,
+    control.description,
+  );
+  const actionLabel = control.actionLabel
+    ? t(`settings.action.${control.id}`, undefined, control.actionLabel)
+    : undefined;
+
+  return {
+    ...control,
+    label: t(`settings.control.${control.id}`, undefined, control.label),
+    description,
+    ...(optionLabels ? { optionLabels } : {}),
+    ...(actionLabel ? { actionLabel } : {}),
+  };
+}
+
+function localizeEntry(entry: SettingsEntry, t: Translate): SettingsEntry {
+  return {
+    ...entry,
+    label: t(`settings.entry.${entry.id}.label`, undefined, entry.label),
+    description: t(
+      `settings.entry.${entry.id}.description`,
+      undefined,
+      entry.description,
+    ),
+    controls: entry.controls.map((control) => localizeControl(control, t)),
+    ...(entry.children
+      ? { children: entry.children.map((child) => localizeEntry(child, t)) }
+      : {}),
+    ...(entry.presets
+      ? {
+          presets: entry.presets.map((preset) => ({
+            ...preset,
+            label: t(
+              `settings.preset.${preset.id}.label`,
+              undefined,
+              preset.label,
+            ),
+            description: t(
+              `settings.preset.${preset.id}.description`,
+              undefined,
+              preset.description,
+            ),
+          })),
+        }
+      : {}),
+    ...(entry.sections
+      ? {
+          sections: entry.sections.map((section) => ({
+            ...section,
+            label: t(
+              `settings.section.${section.id}.label`,
+              undefined,
+              section.label,
+            ),
+            description: t(
+              `settings.section.${section.id}.description`,
+              undefined,
+              section.description,
+            ),
+            controls: section.controls.map((control) =>
+              localizeControl(control, t),
+            ),
+          })),
+        }
+      : {}),
+  };
+}
+
+export function localizeSettingsGroups(
+  groups: readonly SettingsGroup[],
+  t: Translate,
+): SettingsGroup[] {
+  return groups.map((group) => ({
+    ...group,
+    label: t(`settings.group.${group.id}`, undefined, group.label),
+    entries: group.entries.map((entry) => localizeEntry(entry, t)),
+  }));
+}
+
 export function flattenSettingsEntries(
   groups: readonly SettingsGroup[],
 ): SettingsEntry[] {
@@ -433,9 +557,16 @@ export function filterSettingsGroups(
 }
 
 export function findSettingsEntry(entryId: string): SettingsEntry | undefined {
+  return findSettingsEntryIn(settingsGroups, entryId);
+}
+
+export function findSettingsEntryIn(
+  groups: readonly SettingsGroup[],
+  entryId: string,
+): SettingsEntry | undefined {
   const canonicalEntryId =
     entryId === "api" || entryId === "oauth" ? "oauth-api" : entryId;
-  return flattenSettingsEntries(settingsGroups).find(
+  return flattenSettingsEntries(groups).find(
     (entry) => entry.id === canonicalEntryId,
   );
 }

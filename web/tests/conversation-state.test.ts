@@ -122,7 +122,8 @@ describe("conversation state", () => {
 
     expect(message).toMatchObject({
       role: "assistant",
-      content: "执行失败：模型请求失败",
+      content: "",
+      error: "模型请求失败",
       execution: {
         status: "error",
         summary: "执行失败 · 0 个步骤",

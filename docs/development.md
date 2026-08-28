@@ -57,6 +57,8 @@ task refresh
 
 设置页通过 Pi SDK 动态显示当前版本的全部 OAuth/API provider。API Key 由 Pi 写入应用私有 `auth.json`，OAuth 复用 Pi provider 的原生流程；Web UI 不持久化密钥。模型选择器位于文件夹选择右侧，reasoning 模型会显示思考强度按钮。
 
+Web 界面支持简体中文和 English。默认跟随系统语言，也可以在设置 · 常规 · 语言中显式选择；选择会立即生效并保存在 Web 的 `localStorage`，不需要重启。动态供应商名、模型 ID、别称和用户输入保持原文。未来 macOS 菜单和托盘应复用 `web/src/i18n/locales/` 中的 key，不要另建一套文案。
+
 “模型接入”页面打开时会自动刷新目录，切换供应商时只刷新当前供应商。内置供应商的目录刷新由 Pi SDK 负责；自定义供应商使用基础地址对应的 `/models`（也可单独填写模型列表地址），并通过 Pi SDK 的 provider 处理实际模型请求。自定义 API 格式使用 Anthropic Messages (`/v1/messages`)、Chat Completions (`/chat/completions`) 或 Responses (`/responses`)；模型也可以手动添加或编辑。关闭的供应商/模型只隐藏，不删除；远端消失的模型会保留并标记为不可用。
 
 例如，使用 OpenRouter：
@@ -123,7 +125,7 @@ task test
 
 ## 暂未提供
 
-- Scheduled、Combos 和 Settings 页面。
+- Scheduled 和 Combos 页面。
 - Keychain 和完整的设置持久化。
 - 上下文文件和能力选择的实际执行。
 - 远程仓库、云同步、账号、团队协作和权限系统。

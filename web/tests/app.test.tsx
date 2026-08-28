@@ -31,15 +31,12 @@ describe("Kiss Worker app shell", () => {
     ));
 
     await fireEvent.click(
-      screen.getByRole("button", { name: "Open project folder" }),
+      screen.getByRole("button", { name: "打开项目文件夹" }),
     );
-    await fireEvent.input(
-      screen.getByRole("textbox", { name: "Task prompt" }),
-      {
-        target: { value: "Make the welcome screen friendlier" },
-      },
-    );
-    await fireEvent.click(screen.getByRole("button", { name: "Send task" }));
+    await fireEvent.input(screen.getByRole("textbox", { name: "任务提示" }), {
+      target: { value: "Make the welcome screen friendlier" },
+    });
+    await fireEvent.click(screen.getByRole("button", { name: "发送任务" }));
 
     await waitFor(() =>
       expect(
@@ -48,7 +45,7 @@ describe("Kiss Worker app shell", () => {
         }),
       ).toBeTruthy(),
     );
-    expect(screen.getByRole("log", { name: "Conversation" })).toBeTruthy();
+    expect(screen.getByRole("log", { name: "对话" })).toBeTruthy();
     expect(window.location.pathname).toMatch(/^\/conversation\//);
     expect(bridge.saveSession).toHaveBeenCalledWith({
       id: expect.any(String),
@@ -61,11 +58,10 @@ describe("Kiss Worker app shell", () => {
       expect(screen.getByText("来自真实桥接层的响应")).toBeTruthy(),
     );
 
-    await fireEvent.input(
-      screen.getByRole("textbox", { name: "Task prompt" }),
-      { target: { value: "Add a friendly progress note" } },
-    );
-    await fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+    await fireEvent.input(screen.getByRole("textbox", { name: "任务提示" }), {
+      target: { value: "Add a friendly progress note" },
+    });
+    await fireEvent.click(screen.getByRole("button", { name: "发送消息" }));
 
     expect(screen.getByText("Add a friendly progress note")).toBeTruthy();
     expect(bridge.saveSession).toHaveBeenCalledTimes(1);
@@ -77,11 +73,10 @@ describe("Kiss Worker app shell", () => {
     });
     render(() => <App agentBridge={bridge} />);
 
-    await fireEvent.input(
-      screen.getByRole("textbox", { name: "Task prompt" }),
-      { target: { value: "使用最近项目" } },
-    );
-    await fireEvent.click(screen.getByRole("button", { name: "Send task" }));
+    await fireEvent.input(screen.getByRole("textbox", { name: "任务提示" }), {
+      target: { value: "使用最近项目" },
+    });
+    await fireEvent.click(screen.getByRole("button", { name: "发送任务" }));
 
     await waitFor(() => expect(bridge.saveSession).toHaveBeenCalledOnce());
     expect(bridge.suggestNewSessionFolder).toHaveBeenCalledOnce();
@@ -102,21 +97,19 @@ describe("Kiss Worker app shell", () => {
     ));
 
     await fireEvent.click(
-      screen.getByRole("button", { name: "Open project folder" }),
+      screen.getByRole("button", { name: "打开项目文件夹" }),
     );
-    await fireEvent.input(
-      screen.getByRole("textbox", { name: "Task prompt" }),
-      { target: { value: "创建第一个会话" } },
-    );
-    await fireEvent.click(screen.getByRole("button", { name: "Send task" }));
+    await fireEvent.input(screen.getByRole("textbox", { name: "任务提示" }), {
+      target: { value: "创建第一个会话" },
+    });
+    await fireEvent.click(screen.getByRole("button", { name: "发送任务" }));
     await waitFor(() => expect(bridge.saveSession).toHaveBeenCalledOnce());
 
-    await fireEvent.click(screen.getByRole("button", { name: "New chat" }));
-    await fireEvent.input(
-      screen.getByRole("textbox", { name: "Task prompt" }),
-      { target: { value: "创建第二个会话" } },
-    );
-    await fireEvent.click(screen.getByRole("button", { name: "Send task" }));
+    await fireEvent.click(screen.getByRole("button", { name: "新对话" }));
+    await fireEvent.input(screen.getByRole("textbox", { name: "任务提示" }), {
+      target: { value: "创建第二个会话" },
+    });
+    await fireEvent.click(screen.getByRole("button", { name: "发送任务" }));
 
     await waitFor(() => expect(bridge.saveSession).toHaveBeenCalledTimes(2));
     expect(bridge.saveSession).toHaveBeenLastCalledWith(
@@ -152,7 +145,7 @@ describe("Kiss Worker app shell", () => {
       cancelable: true,
     });
     screen
-      .getByRole("textbox", { name: "Task prompt" })
+      .getByRole("textbox", { name: "任务提示" })
       .dispatchEvent(contextMenuEvent);
 
     expect(contextMenuEvent.defaultPrevented).toBe(true);
@@ -233,7 +226,7 @@ describe("Kiss Worker app shell", () => {
     await fireEvent.click(screen.getByRole("menuitem", { name: "删除会话" }));
     await fireEvent.click(
       within(
-        screen.getByRole("alertdialog", { name: "确认删除会话" }),
+        screen.getByRole("alertdialog", { name: "确认删除会话？" }),
       ).getByRole("button", { name: "删除会话" }),
     );
 
@@ -291,7 +284,7 @@ describe("Kiss Worker app shell", () => {
     const bridge = createExplicitTestBridge();
     render(() => <App agentBridge={bridge} />);
 
-    await fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    await fireEvent.click(screen.getByRole("button", { name: "设置" }));
 
     expect(window.location.pathname).toBe("/settings/general");
     expect(screen.getByRole("heading", { name: "设置 · 常规" })).toBeTruthy();
@@ -360,9 +353,7 @@ describe("Kiss Worker app shell", () => {
     render(() => <App agentBridge={bridge} />);
 
     await waitFor(() =>
-      expect(
-        screen.getByRole("heading", { name: "Conversation unavailable" }),
-      ).toBeTruthy(),
+      expect(screen.getByRole("heading", { name: "会话不可用" })).toBeTruthy(),
     );
     expect(screen.queryByText("missing task")).toBeNull();
   });

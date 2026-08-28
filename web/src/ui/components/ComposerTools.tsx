@@ -1,5 +1,6 @@
 import { For, Show } from "solid-js";
 import { Icon, type IconName } from "./Icon";
+import { useI18n } from "../../i18n/i18n";
 
 export type Capability = {
   id: string;
@@ -41,12 +42,21 @@ export type ComposerToolsProps = {
 };
 
 export function ComposerTools(props: ComposerToolsProps) {
+  const { t } = useI18n();
+  const capabilityLabel = (capability: Capability) =>
+    t(`capability.${capability.id}.label`, undefined, capability.label);
+  const capabilityDescription = (capability: Capability) =>
+    t(
+      `capability.${capability.id}.description`,
+      undefined,
+      capability.description,
+    );
   const filteredCapabilities = () => {
     const query = props.query.trim().toLowerCase();
     if (!query) return capabilities;
 
     return capabilities.filter((capability) =>
-      `${capability.label} ${capability.description}`
+      `${capabilityLabel(capability)} ${capabilityDescription(capability)}`
         .toLowerCase()
         .includes(query),
     );
@@ -63,7 +73,7 @@ export function ComposerTools(props: ComposerToolsProps) {
   return (
     <Show when={props.isOpen}>
       <div
-        aria-label="Composer tools"
+        aria-label={t("composer.openTools")}
         class="tool-popover"
         id="composer-tools-menu"
         role="dialog"
@@ -71,8 +81,8 @@ export function ComposerTools(props: ComposerToolsProps) {
         <div class="tool-popover__search">
           <Icon name="search" size={17} />
           <input
-            aria-label="Search capabilities"
-            placeholder="搜索能力"
+            aria-label={t("composer.searchCapabilities")}
+            placeholder={t("composer.searchCapabilities")}
             type="search"
             value={props.query}
             onInput={(event) => props.onQueryChange(event.currentTarget.value)}
@@ -81,7 +91,7 @@ export function ComposerTools(props: ComposerToolsProps) {
         </div>
 
         <button
-          aria-label="Add context"
+          aria-label={t("composer.addContext")}
           class="tool-action"
           type="button"
           onClick={props.onAddContext}
@@ -90,20 +100,22 @@ export function ComposerTools(props: ComposerToolsProps) {
             <Icon name="message" size={17} />
           </span>
           <span class="tool-action__copy">
-            <strong>添加上下文</strong>
-            <small>把本地文件带进这次任务</small>
+            <strong>{t("composer.addContext")}</strong>
+            <small>{t("composer.contextDescription")}</small>
           </span>
           <Show when={props.contextFileCount > 0}>
             <span class="tool-action__count">{props.contextFileCount}</span>
           </Show>
         </button>
 
-        <div class="tool-popover__label">能力</div>
+        <div class="tool-popover__label">{t("composer.capabilities")}</div>
         <div class="capability-list">
           <For each={filteredCapabilities()}>
             {(capability) => (
               <button
-                aria-label={`Choose capability: ${capability.label}`}
+                aria-label={t("composer.chooseCapability", {
+                  label: capabilityLabel(capability),
+                })}
                 class={`capability-option ${
                   isCapabilitySelected(capability)
                     ? "capability-option--selected"
@@ -116,8 +128,8 @@ export function ComposerTools(props: ComposerToolsProps) {
                   <Icon name={capability.icon} size={17} />
                 </span>
                 <span class="capability-option__copy">
-                  <strong>{capability.label}</strong>
-                  <small>{capability.description}</small>
+                  <strong>{capabilityLabel(capability)}</strong>
+                  <small>{capabilityDescription(capability)}</small>
                 </span>
                 <Show when={isCapabilitySelected(capability)}>
                   <span class="capability-option__check">✓</span>
@@ -127,7 +139,7 @@ export function ComposerTools(props: ComposerToolsProps) {
           </For>
           <Show when={filteredCapabilities().length === 0}>
             <p class="tool-popover__empty" role="status">
-              没有匹配的能力
+              {t("composer.noMatchingCapabilities")}
             </p>
           </Show>
         </div>

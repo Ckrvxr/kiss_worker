@@ -9,17 +9,17 @@ import {
 import { ContextMenu } from "../../components/ContextMenu";
 import { Icon, type IconName } from "../../components/Icon";
 import type { SessionRecord } from "../home/task-state";
+import { useI18n } from "../../../i18n/i18n";
 
 type SidebarItem = {
   id: "scheduled" | "plugins" | "settings";
-  label: string;
   icon: IconName;
 };
 
 const appNavigation: SidebarItem[] = [
-  { id: "scheduled", label: "Scheduled", icon: "calendar" },
-  { id: "plugins", label: "Combos", icon: "puzzle" },
-  { id: "settings", label: "Settings", icon: "settings" },
+  { id: "scheduled", icon: "calendar" },
+  { id: "plugins", icon: "puzzle" },
+  { id: "settings", icon: "settings" },
 ];
 
 const SIDEBAR_PAGE_SIZE = 4;
@@ -42,6 +42,7 @@ function clampSidebarWidth(width: number): number {
 
 function SidebarLink(
   props: SidebarItem & {
+    label: string;
     collapsed: boolean;
     active?: boolean;
     onClick?: () => void;
@@ -72,6 +73,12 @@ function SidebarSection(props: {
   children: JSX.Element;
   onToggle: () => void;
 }) {
+  const { t } = useI18n();
+  const toggleLabel = () =>
+    props.expanded
+      ? t("sidebar.sectionCollapse", { label: props.label })
+      : t("sidebar.sectionExpand", { label: props.label });
+
   return (
     <section
       aria-label={props.label}
@@ -82,9 +89,9 @@ function SidebarSection(props: {
           <h2 class="sidebar-section__title">{props.label}</h2>
           <button
             aria-expanded={props.expanded}
-            aria-label={`${props.expanded ? "Collapse" : "Expand"} ${props.label}`}
+            aria-label={toggleLabel()}
             class="sidebar-section__toggle"
-            title={`${props.expanded ? "Collapse" : "Expand"} ${props.label}`}
+            title={toggleLabel()}
             type="button"
             onClick={props.onToggle}
           >
@@ -111,6 +118,7 @@ export type SidebarProps = {
 };
 
 export function Sidebar(props: SidebarProps = {}) {
+  const { t } = useI18n();
   const [collapsed, setCollapsed] = createSignal(false);
   const [responsiveMode, setResponsiveMode] = createSignal<
     "expanded" | "collapsed" | "topbar"
@@ -146,8 +154,8 @@ export function Sidebar(props: SidebarProps = {}) {
     sessions().filter((session) => matchesSearch(session.title));
   const visibleSessions = () =>
     filteredSessions().slice(0, sessionVisibleCount());
-  const isSectionExpanded = (label: string) =>
-    expandedSections()[label] ?? true;
+  const isSectionExpanded = (sectionId: string) =>
+    expandedSections()[sectionId] ?? true;
   const hasSearchResults = () => filteredSessions().length > 0;
 
   const closeSearch = () => {
@@ -159,10 +167,10 @@ export function Sidebar(props: SidebarProps = {}) {
     if (event.key === "Escape") closeSearch();
   };
 
-  const toggleSection = (label: string) => {
+  const toggleSection = (sectionId: string) => {
     setExpandedSections((sections) => ({
       ...sections,
-      [label]: !isSectionExpanded(label),
+      [sectionId]: !isSectionExpanded(sectionId),
     }));
   };
 
@@ -319,7 +327,7 @@ export function Sidebar(props: SidebarProps = {}) {
 
   return (
     <nav
-      aria-label="Main navigation"
+      aria-label={t("sidebar.mainNavigation")}
       class={`sidebar ${isCollapsed() ? "sidebar--collapsed" : ""} ${isTopbar() ? "sidebar--topbar" : ""}`}
       data-collapsed={isCollapsed()}
       data-layout-mode={
@@ -334,7 +342,7 @@ export function Sidebar(props: SidebarProps = {}) {
       style={`--sidebar-width: ${sidebarWidth()}px`}
     >
       <header class="sidebar__header">
-        <button class="brand" title="Kiss Worker" type="button">
+        <button class="brand" title={t("sidebar.brand")} type="button">
           <span aria-hidden="true" class="brand__mark">
             kw
           </span>
@@ -344,9 +352,11 @@ export function Sidebar(props: SidebarProps = {}) {
         </button>
         <Show when={!isResponsiveCollapsed()}>
           <button
-            aria-label={collapsed() ? "Expand sidebar" : "Collapse sidebar"}
+            aria-label={
+              collapsed() ? t("sidebar.expand") : t("sidebar.collapse")
+            }
             class="icon-button sidebar__toggle"
-            title={collapsed() ? "Expand sidebar" : "Collapse sidebar"}
+            title={collapsed() ? t("sidebar.expand") : t("sidebar.collapse")}
             type="button"
             onClick={() => setCollapsed((value) => !value)}
           >
@@ -358,15 +368,15 @@ export function Sidebar(props: SidebarProps = {}) {
       <div class="sidebar__content">
         <div class="sidebar__fixed-controls">
           <button
-            aria-label="New chat"
+            aria-label={t("sidebar.newChat")}
             class="new-chat"
-            title={isCollapsed() ? "New chat" : undefined}
+            title={isCollapsed() ? t("sidebar.newChat") : undefined}
             type="button"
             onClick={props.onNewChat}
           >
             <Icon name="plus" size={19} />
             <Show when={!isCollapsed()}>
-              <span>New chat</span>
+              <span>{t("sidebar.newChat")}</span>
             </Show>
           </button>
 
@@ -375,15 +385,15 @@ export function Sidebar(props: SidebarProps = {}) {
               when={isSearchOpen()}
               fallback={
                 <button
-                  aria-label="Search"
+                  aria-label={t("sidebar.search")}
                   class={`sidebar-search ${isTopbar() ? "sidebar-search--topbar" : ""}`}
-                  title="Search"
+                  title={t("sidebar.search")}
                   type="button"
                   onClick={() => setIsSearchOpen(true)}
                 >
                   <Icon name="search" size={19} />
                   <Show when={!isTopbar()}>
-                    <span>Search</span>
+                    <span>{t("sidebar.search")}</span>
                   </Show>
                 </button>
               }
@@ -398,18 +408,18 @@ export function Sidebar(props: SidebarProps = {}) {
                       if (element.isConnected) element.focus();
                     });
                   }}
-                  aria-label="Search"
+                  aria-label={t("sidebar.search")}
                   class="sidebar-search__input"
-                  placeholder="Search"
+                  placeholder={t("sidebar.search")}
                   type="search"
                   value={searchQuery()}
                   onInput={(event) => setSearchQuery(event.currentTarget.value)}
                   onKeyDown={handleSearchKeyDown}
                 />
                 <button
-                  aria-label="Close conversation search"
+                  aria-label={t("sidebar.closeSearch")}
                   class="sidebar-search__close"
-                  title="Close search"
+                  title={t("sidebar.closeSearch")}
                   type="button"
                   onClick={closeSearch}
                 >
@@ -423,15 +433,20 @@ export function Sidebar(props: SidebarProps = {}) {
         <div class="sidebar__scroll-content">
           <SidebarSection
             collapsed={isCollapsed()}
-            expanded={isSectionExpanded("导航")}
-            label="导航"
+            expanded={isSectionExpanded("navigation")}
+            label={t("sidebar.navigation")}
             topbar={isTopbar()}
-            onToggle={() => toggleSection("导航")}
+            onToggle={() => toggleSection("navigation")}
           >
             <For each={appNavigation}>
               {(item) => (
                 <SidebarLink
                   {...item}
+                  label={
+                    item.id === "plugins"
+                      ? t("sidebar.combos")
+                      : t(`sidebar.${item.id}`)
+                  }
                   active={item.id === props.activePage}
                   collapsed={isCollapsed()}
                   onClick={
@@ -445,10 +460,10 @@ export function Sidebar(props: SidebarProps = {}) {
           <Show when={visibleSessions().length > 0}>
             <SidebarSection
               collapsed={isCollapsed()}
-              expanded={isSectionExpanded("会话")}
-              label="会话"
+              expanded={isSectionExpanded("conversations")}
+              label={t("sidebar.conversations")}
               topbar={isTopbar()}
-              onToggle={() => toggleSection("会话")}
+              onToggle={() => toggleSection("conversations")}
             >
               <For each={visibleSessions()}>
                 {(item) => (
@@ -479,12 +494,12 @@ export function Sidebar(props: SidebarProps = {}) {
               </For>
               <Show when={filteredSessions().length > sessionVisibleCount()}>
                 <button
-                  aria-label="Load more sessions"
+                  aria-label={t("sidebar.loadMore")}
                   class="sidebar-load-more"
                   type="button"
                   onClick={loadMoreSessions}
                 >
-                  <Show when={isTopbar()} fallback="Load more">
+                  <Show when={isTopbar()} fallback={t("sidebar.loadMore")}>
                     <Icon name="chevron-right" size={17} />
                   </Show>
                 </button>
@@ -498,7 +513,7 @@ export function Sidebar(props: SidebarProps = {}) {
             }
           >
             <p class="sidebar-search__empty" role="status">
-              No matching conversations
+              {t("sidebar.noMatchingConversations")}
             </p>
           </Show>
         </div>
@@ -506,7 +521,7 @@ export function Sidebar(props: SidebarProps = {}) {
 
       <Show when={!isCollapsed() && !isTopbar()}>
         <div
-          aria-label="Resize sidebar"
+          aria-label={t("sidebar.resize")}
           aria-orientation="vertical"
           aria-valuemax={SIDEBAR_MAX_WIDTH}
           aria-valuemin={SIDEBAR_MIN_WIDTH}
@@ -524,12 +539,12 @@ export function Sidebar(props: SidebarProps = {}) {
 
       <Show when={contextMenu()}>
         <ContextMenu
-          confirmLabel="删除会话"
-          description="会话记录和 Pi 历史将移入系统废纸篓。"
+          confirmLabel={t("sidebar.deleteSession")}
+          description={t("sidebar.deleteDescription")}
           items={[
             {
               id: "delete-session",
-              label: "删除会话",
+              label: t("sidebar.deleteSession"),
               tone: "danger",
               onSelect: requestSessionDelete,
             },
@@ -537,7 +552,7 @@ export function Sidebar(props: SidebarProps = {}) {
           mode={contextMenu()?.mode ?? "menu"}
           pending={contextMenu()?.pending ?? false}
           position={contextMenu()?.position ?? { x: 8, y: 8 }}
-          title="确认删除会话？"
+          title={t("sidebar.confirmDeleteSession")}
           onConfirm={confirmSessionDelete}
           onDismiss={dismissContextMenu}
         />

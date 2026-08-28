@@ -14,6 +14,7 @@ import type {
   AgentModelCatalog,
   ThinkingLevel,
 } from "../../../bridge/agent-contract";
+import { useI18n } from "../../../i18n/i18n";
 
 export type { FolderPicker } from "../../components/TaskComposer";
 
@@ -29,6 +30,7 @@ export type HomeViewProps = {
 };
 
 export function HomeView(props: HomeViewProps) {
+  const { t } = useI18n();
   const [createdSession, setCreatedSession] =
     createSignal<SessionRecord | null>(null);
 
@@ -57,9 +59,9 @@ export function HomeView(props: HomeViewProps) {
           <span class="welcome-mark__leaf welcome-mark__leaf--one" />
           <span class="welcome-mark__leaf welcome-mark__leaf--two" />
         </div>
-        <p class="eyebrow">YOUR LOCAL AI WORKSPACE</p>
-        <h1>下午好，准备开始吗？</h1>
-        <p class="home-view__subtitle">挑一个项目，让我们一起开始新的会话。</p>
+        <p class="eyebrow">{t("home.eyebrow")}</p>
+        <h1>{t("home.greeting")}</h1>
+        <p class="home-view__subtitle">{t("home.subtitle")}</p>
 
         <TaskComposer
           initialFolder={props.initialFolder}
@@ -76,7 +78,7 @@ export function HomeView(props: HomeViewProps) {
           {(task) => (
             <div aria-live="polite" class="task-created" role="status">
               <span class="task-created__check">✓</span>
-              <span>会话已准备好：{task().title}</span>
+              <span>{t("home.sessionReady", { title: task().title })}</span>
             </div>
           )}
         </Show>

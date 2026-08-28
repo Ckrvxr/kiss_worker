@@ -125,11 +125,10 @@ describe("ConversationView with AgentBridge", () => {
     render(() => <ConversationView session={task} agentBridge={bridge} />);
     await waitFor(() => expect(bridge.prompt).toHaveBeenCalledTimes(1));
 
-    await fireEvent.input(
-      screen.getByRole("textbox", { name: "Task prompt" }),
-      { target: { value: "继续检查一下" } },
-    );
-    await fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+    await fireEvent.input(screen.getByRole("textbox", { name: "任务提示" }), {
+      target: { value: "继续检查一下" },
+    });
+    await fireEvent.click(screen.getByRole("button", { name: "发送消息" }));
 
     await waitFor(() => expect(bridge.prompt).toHaveBeenCalledTimes(2));
     expect(bridge.prompt).toHaveBeenLastCalledWith({
@@ -145,7 +144,7 @@ describe("ConversationView with AgentBridge", () => {
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "停止执行" })).toBeTruthy(),
     );
-    expect(screen.getByRole("textbox", { name: "Task prompt" })).toHaveProperty(
+    expect(screen.getByRole("textbox", { name: "任务提示" })).toHaveProperty(
       "disabled",
       true,
     );
@@ -213,13 +212,9 @@ describe("ConversationView with AgentBridge", () => {
     render(() => <ConversationView session={task} agentBridge={bridge} />);
 
     await waitFor(() => {
-      expect(
-        screen.getByRole("button", { name: "Expand execution process" }),
-      ).toBeTruthy();
+      expect(screen.getByRole("button", { name: "展开执行过程" })).toBeTruthy();
     });
-    await fireEvent.click(
-      screen.getByRole("button", { name: "Expand execution process" }),
-    );
+    await fireEvent.click(screen.getByRole("button", { name: "展开执行过程" }));
     expect(screen.getByText("read")).toBeTruthy();
     expect(screen.getByText("文件内容")).toBeTruthy();
   });
@@ -236,13 +231,9 @@ describe("ConversationView with AgentBridge", () => {
     render(() => <ConversationView session={task} agentBridge={bridge} />);
 
     await waitFor(() => {
-      expect(
-        screen.getByRole("button", { name: "Expand execution process" }),
-      ).toBeTruthy();
+      expect(screen.getByRole("button", { name: "展开执行过程" })).toBeTruthy();
     });
-    await fireEvent.click(
-      screen.getByRole("button", { name: "Expand execution process" }),
-    );
+    await fireEvent.click(screen.getByRole("button", { name: "展开执行过程" }));
     expect(screen.getByText("先检查项目结构")).toBeTruthy();
   });
 
@@ -280,9 +271,7 @@ describe("ConversationView with AgentBridge", () => {
     });
     expect(bridge.prompt).not.toHaveBeenCalled();
 
-    await fireEvent.click(
-      screen.getByRole("button", { name: "Expand execution process" }),
-    );
+    await fireEvent.click(screen.getByRole("button", { name: "展开执行过程" }));
     expect(screen.getByText("历史工具结果")).toBeTruthy();
   });
 
@@ -308,11 +297,10 @@ describe("ConversationView with AgentBridge", () => {
       screen.getByRole("status", { name: "运行状态：已完成" }),
     ).toBeTruthy();
 
-    await fireEvent.input(
-      screen.getByRole("textbox", { name: "Task prompt" }),
-      { target: { value: "继续处理" } },
-    );
-    await fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+    await fireEvent.input(screen.getByRole("textbox", { name: "任务提示" }), {
+      target: { value: "继续处理" },
+    });
+    await fireEvent.click(screen.getByRole("button", { name: "发送消息" }));
 
     await waitFor(() => {
       expect(bridge.prompt).toHaveBeenCalledWith({

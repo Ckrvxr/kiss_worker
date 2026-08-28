@@ -9,6 +9,8 @@ export type ExecutionStep = {
   kind: ExecutionStepKind;
   label: string;
   detail: string;
+  isError?: boolean;
+  error?: string;
 };
 
 export type ExecutionProcess = {
@@ -22,6 +24,7 @@ export type ConversationMessage = {
   id: string;
   role: ConversationRole;
   content: string;
+  error?: string;
   execution?: ExecutionProcess;
 };
 
@@ -71,18 +74,17 @@ export function createConversationFromHistory(
       id: tool.id,
       kind: "tool",
       label: tool.name,
-      detail: tool.output || (tool.isError ? "执行失败" : "已完成"),
+      detail: tool.output,
+      ...(tool.isError
+        ? { isError: true, error: tool.output || undefined }
+        : {}),
     }));
-    const content = message.error
-      ? message.content
-        ? `${message.content}\n\n执行失败：${message.error}`
-        : `执行失败：${message.error}`
-      : message.content;
 
     return {
       id: `history-${message.id}`,
       role: "assistant",
-      content,
+      content: message.content,
+      ...(message.error ? { error: message.error } : {}),
       execution: {
         status: message.status === "error" ? "error" : "completed",
         isExpanded: false,

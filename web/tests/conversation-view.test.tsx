@@ -28,9 +28,9 @@ describe("ConversationView", () => {
       screen.getByRole("heading", { name: "Polish the home experience" }),
     ).toBeTruthy();
     expect(
-      within(
-        screen.getByRole("form", { name: "Send a follow-up message" }),
-      ).getByText("kiss-worker"),
+      within(screen.getByRole("form", { name: "发送后续消息" })).getByText(
+        "kiss-worker",
+      ),
     ).toBeTruthy();
     expect(screen.queryByText("选择文件夹")).toBeNull();
     const statusLight = screen.getByRole("status", {
@@ -49,9 +49,7 @@ describe("ConversationView", () => {
     render(() => <ConversationView session={task} agentBridge={bridge} />);
 
     await waitFor(() => {
-      expect(
-        screen.getByRole("button", { name: "Expand execution process" }),
-      ).toBeTruthy();
+      expect(screen.getByRole("button", { name: "展开执行过程" })).toBeTruthy();
     });
     expect(screen.getByText("真实响应")).toBeTruthy();
     expect(screen.getByText("已完成 · 0 个步骤")).toBeTruthy();
@@ -65,17 +63,11 @@ describe("ConversationView", () => {
     const bridge = createExplicitTestBridge();
     render(() => <ConversationView session={task} agentBridge={bridge} />);
     await waitFor(() =>
-      expect(
-        screen.getByRole("button", { name: "Expand execution process" }),
-      ).toBeTruthy(),
+      expect(screen.getByRole("button", { name: "展开执行过程" })).toBeTruthy(),
     );
 
-    await fireEvent.click(
-      screen.getByRole("button", { name: "Expand execution process" }),
-    );
+    await fireEvent.click(screen.getByRole("button", { name: "展开执行过程" }));
 
-    expect(
-      screen.getByRole("button", { name: "Collapse execution process" }),
-    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "收起执行过程" })).toBeTruthy();
   });
 });

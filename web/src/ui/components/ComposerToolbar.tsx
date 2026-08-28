@@ -3,6 +3,7 @@ import { Icon } from "./Icon";
 import { ComposerTools, type Capability } from "./ComposerTools";
 import { ModelPicker } from "./ModelPicker";
 import type { AgentModel, ThinkingLevel } from "../../bridge/agent-contract";
+import { useI18n } from "../../i18n/i18n";
 
 export type ComposerToolbarProps = {
   showFolderPicker: boolean;
@@ -31,6 +32,7 @@ export type ComposerToolbarProps = {
 };
 
 export function ComposerToolbar(props: ComposerToolbarProps) {
+  const { t } = useI18n();
   return (
     <>
       <Show
@@ -40,8 +42,8 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
             class="folder-picker folder-picker--static"
             title={
               props.folderWasPicked
-                ? (props.folderPath ?? "No project folder selected")
-                : "选择文件夹"
+                ? (props.folderPath ?? t("composer.noProjectFolderSelected"))
+                : t("composer.selectFolder")
             }
           >
             <span class="folder-picker__icon">
@@ -50,7 +52,7 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
             <span class="folder-picker__name">
               {props.folderWasPicked
                 ? props.folderName(props.folderPath)
-                : "选择文件夹"}
+                : t("composer.selectFolder")}
             </span>
           </span>
         }
@@ -58,15 +60,17 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
         <button
           aria-label={
             props.folderPath && props.folderWasPicked
-              ? `Selected project folder: ${props.folderName(props.folderPath)}`
-              : "Open project folder"
+              ? t("composer.selectedProjectFolder", {
+                  name: props.folderName(props.folderPath),
+                })
+              : t("composer.openProjectFolder")
           }
           class="folder-picker"
           disabled={props.disabled || props.isPicking}
           title={
             props.folderWasPicked
-              ? (props.folderPath ?? "Open project folder")
-              : "选择文件夹"
+              ? (props.folderPath ?? t("composer.openProjectFolder"))
+              : t("composer.selectFolder")
           }
           type="button"
           onClick={props.onChooseFolder}
@@ -77,7 +81,7 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
           <span class="folder-picker__name">
             {props.folderWasPicked
               ? props.folderName(props.folderPath)
-              : "选择文件夹"}
+              : t("composer.selectFolder")}
           </span>
           <Icon class="folder-picker__chevron" name="chevron-down" size={16} />
         </button>
@@ -100,12 +104,30 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
               name={capability.icon}
               size={15}
             />
-            <span class="selected-capability__label">{capability.label}</span>
+            <span class="selected-capability__label">
+              {t(
+                `capability.${capability.id}.label`,
+                undefined,
+                capability.label,
+              )}
+            </span>
             <button
-              aria-label={`Remove capability: ${capability.label}`}
+              aria-label={t("composer.removeCapability", {
+                label: t(
+                  `capability.${capability.id}.label`,
+                  undefined,
+                  capability.label,
+                ),
+              })}
               class="selected-capability__remove"
               disabled={props.disabled}
-              title={`Remove ${capability.label}`}
+              title={t("composer.removeCapabilityTitle", {
+                label: t(
+                  `capability.${capability.id}.label`,
+                  undefined,
+                  capability.label,
+                ),
+              })}
               type="button"
               onClick={() => props.onRemoveCapability(capability.id)}
             >
@@ -121,11 +143,13 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
           aria-expanded={props.isToolsOpen}
           aria-haspopup="dialog"
           aria-label={
-            props.isToolsOpen ? "Close composer tools" : "Open composer tools"
+            props.isToolsOpen
+              ? t("composer.closeTools")
+              : t("composer.openTools")
           }
           class="tool-trigger"
           disabled={props.disabled}
-          title="Add context or choose capability"
+          title={t("composer.addContextOrCapability")}
           type="button"
           onClick={props.onToggleTools}
         >

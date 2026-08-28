@@ -10,6 +10,7 @@ import {
 } from "../features/settings/settings-data";
 import { SettingsView } from "../features/settings/SettingsView";
 import { createAppRouter } from "./app-router";
+import { useI18n } from "../../i18n/i18n";
 import type {
   AgentBridge,
   AgentModel,
@@ -23,6 +24,7 @@ type AppProps = {
 };
 
 export function App(props: AppProps) {
+  const { t } = useI18n();
   const router = createAppRouter();
   const [sessions, setSessions] = createSignal<SessionRecord[]>([]);
   const [sessionsLoaded, setSessionsLoaded] = createSignal(false);
@@ -97,7 +99,9 @@ export function App(props: AppProps) {
       router.navigate({ name: "conversation", sessionId: session.id });
     } catch (error: unknown) {
       setStorageError(
-        `会话保存失败：${error instanceof Error ? error.message : String(error)}`,
+        t("app.sessionSaveFailed", {
+          error: error instanceof Error ? error.message : String(error),
+        }),
       );
     }
   };
@@ -119,7 +123,9 @@ export function App(props: AppProps) {
       })
       .catch((error: unknown) => {
         setStorageError(
-          `会话加载失败：${error instanceof Error ? error.message : String(error)}`,
+          t("app.sessionLoadFailed", {
+            error: error instanceof Error ? error.message : String(error),
+          }),
         );
       })
       .finally(() => setSessionsLoaded(true));
@@ -170,7 +176,9 @@ export function App(props: AppProps) {
       }
     } catch (error: unknown) {
       setStorageError(
-        `会话删除失败：${error instanceof Error ? error.message : String(error)}`,
+        t("app.sessionDeleteFailed", {
+          error: error instanceof Error ? error.message : String(error),
+        }),
       );
       throw error;
     }
@@ -264,10 +272,10 @@ export function App(props: AppProps) {
           }
         >
           <main class="conversation-view conversation-view--unavailable">
-            <h1>Conversation unavailable</h1>
-            <p>This session is not present in the local session index.</p>
+            <h1>{t("app.conversationUnavailable")}</h1>
+            <p>{t("app.sessionNotInIndex")}</p>
             <button type="button" onClick={goHome}>
-              Back to Home
+              {t("app.backToHome")}
             </button>
           </main>
         </Show>

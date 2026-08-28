@@ -4,6 +4,7 @@ import type {
   AgentProviderConfigInput,
   ModelApiFormat,
 } from "../../../bridge/agent-contract";
+import { useI18n } from "../../../i18n/i18n";
 
 export type ProviderConfigDialogProps = {
   provider?: AgentProvider;
@@ -29,11 +30,18 @@ const apiFormats: { id: ModelApiFormat; label: string; path: string }[] = [
   },
 ];
 
+const apiFormatLabelKeys: Record<ModelApiFormat, string> = {
+  "anthropic-messages": "modelAccess.apiFormat.anthropic",
+  "openai-completions": "modelAccess.apiFormat.completions",
+  "openai-responses": "modelAccess.apiFormat.responses",
+};
+
 function defaultHeader(format: ModelApiFormat) {
   return format === "anthropic-messages" ? "x-api-key" : "Authorization";
 }
 
 export function ProviderConfigDialog(props: ProviderConfigDialogProps) {
+  const { t } = useI18n();
   const provider = () => props.provider;
   const [providerId, setProviderId] = createSignal(provider()?.id ?? "");
   const [name, setName] = createSignal(provider()?.name ?? "");
@@ -60,7 +68,7 @@ export function ProviderConfigDialog(props: ProviderConfigDialogProps) {
   const submit = (event: SubmitEvent) => {
     event.preventDefault();
     if (!name().trim() || !baseUrl().trim()) {
-      setError("请填写供应商名称和基础地址。");
+      setError(t("providerDialog.validation"));
       return;
     }
     props.onSave({
@@ -83,13 +91,17 @@ export function ProviderConfigDialog(props: ProviderConfigDialogProps) {
       >
         <div class="settings-modal__header">
           <div>
-            <p class="settings-detail__eyebrow">CUSTOM PROVIDER</p>
+            <p class="settings-detail__eyebrow">
+              {t("providerDialog.eyebrow")}
+            </p>
             <h3 id="provider-config-dialog-title">
-              {provider() ? "编辑自定义供应商" : "添加自定义供应商"}
+              {provider()
+                ? t("providerDialog.editTitle")
+                : t("providerDialog.addTitle")}
             </h3>
           </div>
           <button
-            aria-label="关闭"
+            aria-label={t("providerDialog.close")}
             class="settings-modal__close"
             type="button"
             onClick={props.onClose}
@@ -99,29 +111,29 @@ export function ProviderConfigDialog(props: ProviderConfigDialogProps) {
         </div>
         <form class="settings-modal__form" onSubmit={submit}>
           <label class="settings-field settings-field--wide">
-            <span>供应商名称</span>
+            <span>{t("providerDialog.name")}</span>
             <input
-              aria-label="供应商名称"
+              aria-label={t("providerDialog.name")}
               required
               value={name()}
               onInput={(event) => setName(event.currentTarget.value)}
             />
           </label>
           <label class="settings-field settings-field--wide">
-            <span>供应商 ID</span>
+            <span>{t("providerDialog.id")}</span>
             <input
-              aria-label="供应商 ID"
+              aria-label={t("providerDialog.id")}
               disabled={Boolean(provider())}
-              placeholder="自动生成，例如 my-provider"
+              placeholder={t("providerDialog.idPlaceholder")}
               value={providerId()}
               onInput={(event) => setProviderId(event.currentTarget.value)}
             />
           </label>
           <label class="settings-field settings-field--wide">
-            <span>基础地址</span>
+            <span>{t("providerDialog.baseUrl")}</span>
             <input
-              aria-label="基础地址"
-              placeholder="https://api.example.com/v1"
+              aria-label={t("providerDialog.baseUrl")}
+              placeholder={t("providerDialog.baseUrlPlaceholder")}
               required
               type="url"
               value={baseUrl()}
@@ -129,19 +141,19 @@ export function ProviderConfigDialog(props: ProviderConfigDialogProps) {
             />
           </label>
           <label class="settings-field settings-field--wide">
-            <span>模型列表地址</span>
+            <span>{t("providerDialog.modelsUrl")}</span>
             <input
-              aria-label="模型列表地址"
-              placeholder="留空则使用基础地址 + /models"
+              aria-label={t("providerDialog.modelsUrl")}
+              placeholder={t("providerDialog.modelsUrlPlaceholder")}
               type="url"
               value={modelsUrl()}
               onInput={(event) => setModelsUrl(event.currentTarget.value)}
             />
           </label>
           <label class="settings-field settings-field--wide">
-            <span>API 格式</span>
+            <span>{t("providerDialog.apiFormat")}</span>
             <select
-              aria-label="API 格式"
+              aria-label={t("providerDialog.apiFormat")}
               value={apiFormat()}
               onChange={(event) =>
                 changeFormat(event.currentTarget.value as ModelApiFormat)
@@ -149,22 +161,20 @@ export function ProviderConfigDialog(props: ProviderConfigDialogProps) {
             >
               {apiFormats.map((format) => (
                 <option value={format.id}>
-                  {format.label} · {format.path}
+                  {t(apiFormatLabelKeys[format.id])}
                 </option>
               ))}
             </select>
           </label>
           <label class="settings-field settings-field--wide">
-            <span>认证请求头名称</span>
+            <span>{t("providerDialog.authHeader")}</span>
             <input
-              aria-label="认证请求头名称"
+              aria-label={t("providerDialog.authHeader")}
               placeholder={defaultHeader(apiFormat())}
               value={authHeaderName()}
               onInput={(event) => setAuthHeaderName(event.currentTarget.value)}
             />
-            <small>
-              API Key 会作为该请求头发送；Authorization 自动使用 Bearer 前缀。
-            </small>
+            <small>{t("providerDialog.authHeaderHelp")}</small>
           </label>
           {error() && (
             <p class="settings-form-error" role="alert">
@@ -177,13 +187,13 @@ export function ProviderConfigDialog(props: ProviderConfigDialogProps) {
               type="button"
               onClick={props.onClose}
             >
-              取消
+              {t("common.cancel")}
             </button>
             <button
               class="settings-button settings-button--primary"
               type="submit"
             >
-              保存
+              {t("common.save")}
             </button>
           </div>
         </form>

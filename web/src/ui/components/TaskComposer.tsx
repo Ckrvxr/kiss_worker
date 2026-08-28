@@ -7,6 +7,7 @@ import {
   type TaskComposerProps,
 } from "./use-task-composer";
 import { Icon } from "./Icon";
+import { useI18n } from "../../i18n/i18n";
 
 export type {
   ComposerSubmission,
@@ -15,6 +16,7 @@ export type {
 } from "./use-task-composer";
 
 export function TaskComposer(props: TaskComposerProps) {
+  const { t } = useI18n();
   const composer = useTaskComposer(props);
 
   return (
@@ -26,12 +28,12 @@ export function TaskComposer(props: TaskComposerProps) {
     >
       <Show when={composer.showFolderPicker() && !props.picker}>
         <label class="sr-only" for="folder-input">
-          Open project folder
+          {t("composer.openProjectFolder")}
         </label>
         <input
           id="folder-input"
           ref={composer.setFolderInput}
-          aria-label="Open project folder"
+          aria-label={t("composer.openProjectFolder")}
           aria-hidden="true"
           class="sr-only"
           multiple
@@ -92,15 +94,13 @@ export function TaskComposer(props: TaskComposerProps) {
       </div>
 
       <label class="sr-only" for="task-prompt">
-        Task prompt
+        {t("composer.taskPrompt")}
       </label>
       <textarea
         id="task-prompt"
-        aria-label="Task prompt"
+        aria-label={t("composer.taskPrompt")}
         class="task-composer__input"
-        placeholder={
-          props.placeholder ?? "告诉我你想完成什么，我会和你一起开始"
-        }
+        placeholder={props.placeholder ?? t("composer.defaultPlaceholder")}
         ref={composer.setPromptInput}
         rows="3"
         value={composer.prompt()}
@@ -111,14 +111,18 @@ export function TaskComposer(props: TaskComposerProps) {
       <div class="task-composer__footer">
         <div aria-live="polite" class="composer-hints">
           <span class="composer-hint">
-            <strong class="composer-hint__label">提示</strong>
-            <kbd>@</kbd> 添加上下文
+            <strong class="composer-hint__label">
+              {t("composer.promptHint")}
+            </strong>
+            <kbd>@</kbd> {t("composer.addContext")}
             <span class="composer-hint__separator">·</span>
-            <kbd>/</kbd> 选择能力
+            <kbd>/</kbd> {t("composer.capabilities")}
           </span>
           <Show when={composer.contextFiles().length > 0}>
             <span class="composer-selection">
-              已添加上下文：{composer.contextFiles().length} 个文件
+              {t("composer.contextAdded", {
+                count: composer.contextFiles().length,
+              })}
             </span>
           </Show>
         </div>

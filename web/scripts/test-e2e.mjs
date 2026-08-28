@@ -70,9 +70,9 @@ const server = spawn(
 try {
   await waitForServer();
   runBrowser(["open", e2eUrl]);
-  runBrowser(["wait", "--text", "New chat"]);
+  runBrowser(["wait", ".new-chat"]);
   runBrowser(["wait", "300"]);
-  runBrowser(["click", 'button[aria-label="选择模型"]']);
+  runBrowser(["click", ".model-picker__trigger"]);
   runBrowser(["click", ".model-picker__option:nth-child(2)"]);
   runBrowser(["wait", "100"]);
   const modelChooserState = readBrowserJson(
@@ -81,10 +81,10 @@ try {
       modelText: document.querySelector('.model-picker__trigger')?.textContent?.trim(),
     })`,
   );
-  if (!modelChooserState.modelButtons.includes("选择模型")) {
+  if (modelChooserState.modelButtons.length < 1) {
     throw new Error("Composer should expose the Pi model selector");
   }
-  if (!modelChooserState.modelButtons.includes("选择思考强度")) {
+  if (modelChooserState.modelButtons.length < 2) {
     throw new Error("Reasoning models should expose the thinking selector");
   }
 
@@ -185,7 +185,10 @@ try {
     throw new Error("Minimum 400px layout has horizontal overflow");
   }
 
-  runBrowser(["click", 'button[aria-label="Settings"]']);
+  runBrowser([
+    "click",
+    'button.sidebar-link[aria-label="Settings"],button.sidebar-link[aria-label="设置"]',
+  ]);
   runBrowser(["wait", "300"]);
   const settingsResponsiveState = readBrowserJson(
     `JSON.stringify({
@@ -222,12 +225,27 @@ try {
     throw new Error("Settings layout has horizontal overflow at 400px");
   }
 
+  runBrowser(["click", 'button[role="combobox"]']);
+  runBrowser(["click", 'button[role="option"]:last-child']);
+  runBrowser(["wait", "100"]);
+  const languageState = readBrowserJson(
+    `JSON.stringify({
+      lang: document.documentElement.lang,
+      heading: document.querySelector('.settings-view h1')?.textContent?.trim(),
+    })`,
+  );
+  if (languageState.lang !== "en-US" || languageState.heading !== "Settings") {
+    throw new Error(
+      `Language switch should apply immediately: ${JSON.stringify(languageState)}`,
+    );
+  }
+
   runBrowser(["open", e2eUrl]);
   runBrowser(["set", "viewport", "1000", "800"]);
   runBrowser(["wait", "300"]);
-  runBrowser(["click", 'button[aria-label="Expand sidebar"]']);
+  runBrowser(["click", ".sidebar__toggle"]);
   runBrowser(["wait", "300"]);
-  runBrowser(["click", 'button[aria-label="Collapse sidebar"]']);
+  runBrowser(["click", ".sidebar__toggle"]);
   runBrowser(["wait", "300"]);
   const collapsedSidebarWidth = runBrowser([
     "eval",
@@ -238,9 +256,12 @@ try {
       `Collapsed sidebar is too wide at 1000px: ${collapsedSidebarWidth}`,
     );
   }
-  runBrowser(["click", 'button[aria-label="Expand sidebar"]']);
+  runBrowser(["click", ".sidebar__toggle"]);
   runBrowser(["wait", "300"]);
-  runBrowser(["click", 'button[aria-label="Settings"]']);
+  runBrowser([
+    "click",
+    'button.sidebar-link[aria-label="Settings"],button.sidebar-link[aria-label="设置"]',
+  ]);
   runBrowser(["wait", "300"]);
   const settingsDesktopState = readBrowserJson(
     `JSON.stringify({
@@ -297,16 +318,16 @@ try {
   runBrowser(["open", e2eUrl]);
   runBrowser(["wait", "300"]);
   runBrowser(["set", "viewport", "1280", "800"]);
-  runBrowser(["click", 'button[aria-label="Open project folder"]']);
+  runBrowser(["click", ".folder-picker"]);
   runBrowser(["wait", "100"]);
   runBrowser(["wait", "300"]);
   runBrowser([
     "fill",
-    'textarea[aria-label="Task prompt"]',
+    "textarea.task-composer__input",
     "验证本地目录和首条任务流程",
   ]);
   runBrowser(["wait", "500"]);
-  runBrowser(["click", 'button[aria-label="Send task"]']);
+  runBrowser(["click", ".send-button"]);
   runBrowser(["wait", "--text", "Pi 已处理：验证本地目录和首条任务流程"]);
   const snapshot = runBrowser(["snapshot", "-i", "--compact"]);
   const pageText = runBrowser(["eval", "document.body.innerText"]);
@@ -358,22 +379,20 @@ try {
   runBrowser(["set", "viewport", "1280", "800"]);
   runBrowser(["wait", "300"]);
 
-  if (!snapshot.includes("Send message")) {
+  if (!snapshot.includes("Send message") && !snapshot.includes("发送消息")) {
     throw new Error("Expected follow-up composer in browser snapshot");
   }
   if (
     !snapshot.includes("Collapse execution process") &&
-    !snapshot.includes("Expand execution process")
+    !snapshot.includes("Expand execution process") &&
+    !snapshot.includes("收起执行过程") &&
+    !snapshot.includes("展开执行过程")
   ) {
     throw new Error("Expected an execution-process toggle in browser snapshot");
   }
 
-  runBrowser([
-    "fill",
-    'textarea[aria-label="Task prompt"]',
-    "继续验证第二轮对话",
-  ]);
-  runBrowser(["click", 'button[aria-label="Send message"]']);
+  runBrowser(["fill", "textarea.task-composer__input", "继续验证第二轮对话"]);
+  runBrowser(["click", ".send-button"]);
   runBrowser(["wait", "--text", "Pi 已处理：继续验证第二轮对话"]);
   const followUpPageText = runBrowser(["eval", "document.body.innerText"]);
   for (const expected of [
@@ -387,7 +406,7 @@ try {
     }
   }
 
-  runBrowser(["click", 'button[aria-label="Expand execution process"]']);
+  runBrowser(["click", ".conversation-process-toggle"]);
   runBrowser(["wait", "--text", "先确认当前项目状态"]);
   const expandedPageText = runBrowser(["eval", "document.body.innerText"]);
   if (!expandedPageText.includes("先确认当前项目状态")) {

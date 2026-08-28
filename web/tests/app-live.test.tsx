@@ -49,13 +49,12 @@ describe("App with AgentBridge", () => {
     ));
 
     await fireEvent.click(
-      screen.getByRole("button", { name: "Open project folder" }),
+      screen.getByRole("button", { name: "打开项目文件夹" }),
     );
-    await fireEvent.input(
-      screen.getByRole("textbox", { name: "Task prompt" }),
-      { target: { value: "Connect this project" } },
-    );
-    await fireEvent.click(screen.getByRole("button", { name: "Send task" }));
+    await fireEvent.input(screen.getByRole("textbox", { name: "任务提示" }), {
+      target: { value: "Connect this project" },
+    });
+    await fireEvent.click(screen.getByRole("button", { name: "发送任务" }));
 
     await waitFor(() =>
       expect(screen.getByText("App received Pi output")).toBeTruthy(),

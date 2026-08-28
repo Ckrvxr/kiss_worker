@@ -2,6 +2,7 @@ import { render } from "solid-js/web";
 import { createRuntimeAgentBridge } from "./bridge/agent-bridge";
 import { createE2EAgentBridge } from "./bridge/e2e-agent-bridge";
 import { App } from "./ui/app/App";
+import { createI18nStore, I18nProvider } from "./i18n/i18n";
 import "./ui/styles/global.css";
 
 const bridgePromise =
@@ -15,14 +16,18 @@ void bridgePromise
       ? { pick: () => agentBridge.pickProjectDirectory!() }
       : undefined;
     render(
-      () => <App agentBridge={agentBridge} folderPicker={folderPicker} />,
+      () => (
+        <I18nProvider>
+          <App agentBridge={agentBridge} folderPicker={folderPicker} />
+        </I18nProvider>
+      ),
       document.getElementById("app")!,
     );
   })
   .catch((error: unknown) => {
     const root = document.getElementById("app");
     if (!root) return;
-    root.textContent = "Kiss Worker requires the native Qt host.";
+    root.textContent = createI18nStore().t("app.nativeHostRequired");
     root.setAttribute("role", "alert");
     console.error(error);
   });

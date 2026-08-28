@@ -2,14 +2,10 @@ import { For, Show } from "solid-js";
 import { Icon, type IconName } from "../../components/Icon";
 import type {
   ConversationMessage,
+  ExecutionStep,
   ExecutionStepKind,
 } from "./conversation-state";
-
-const stepLabels: Record<ExecutionStepKind, string> = {
-  thinking: "思考",
-  execution: "执行",
-  tool: "工具结果",
-};
+import { useI18n } from "../../../i18n/i18n";
 
 const stepIcons: Record<ExecutionStepKind, IconName> = {
   thinking: "spark",
@@ -21,27 +17,49 @@ export function ConversationMessageCard(props: {
   message: ConversationMessage;
   onToggleExecution: (messageId: string) => void;
 }) {
+  const { t } = useI18n();
   const execution = () => props.message.execution;
   const isRunning = () => execution()?.status === "running";
   const isError = () => execution()?.status === "error";
   const processLabel = () =>
     execution()?.isExpanded
-      ? "Collapse execution process"
-      : "Expand execution process";
+      ? t("conversation.collapse")
+      : t("conversation.expand");
+  const executionSummary = () => {
+    const process = execution();
+    if (!process) return "";
+    return t(`conversation.executionSummary.${process.status}`, {
+      count: process.steps.length,
+    });
+  };
+  const stepDetail = (step: ExecutionStep) =>
+    step.isError
+      ? t("conversation.toolFailed", {
+          message: step.error || t("conversation.toolFailedWithoutMessage"),
+        })
+      : step.detail;
 
   return (
     <article
       class={`conversation-message conversation-message--${props.message.role}`}
     >
       <div aria-hidden="true" class="conversation-message__avatar">
-        {props.message.role === "user" ? "你" : "kw"}
+        {props.message.role === "user"
+          ? t("conversation.you").slice(0, 1)
+          : "kw"}
       </div>
       <div class="conversation-message__content">
         <div class="conversation-message__meta">
           <strong>
-            {props.message.role === "user" ? "你" : "Kiss Worker"}
+            {props.message.role === "user"
+              ? t("conversation.you")
+              : t("conversation.ai")}
           </strong>
-          <span>{props.message.role === "user" ? "刚刚" : "AI 回复"}</span>
+          <span>
+            {props.message.role === "user"
+              ? t("conversation.justNow")
+              : t("conversation.aiReply")}
+          </span>
         </div>
         <div class="conversation-message__body">
           <Show when={props.message.role === "user"}>
@@ -68,7 +86,7 @@ export function ConversationMessageCard(props: {
                   >
                     <span class="conversation-process-toggle__status" />
                     <span class="conversation-process-toggle__summary">
-                      {process().summary}
+                      {executionSummary()}
                     </span>
                     <Icon
                       class="conversation-process-toggle__chevron"
@@ -79,7 +97,7 @@ export function ConversationMessageCard(props: {
 
                   <Show when={process().isExpanded}>
                     <div
-                      aria-label="Execution process"
+                      aria-label={t("conversation.process")}
                       class="conversation-process"
                       id={`execution-process-${props.message.id}`}
                       role="region"
@@ -87,8 +105,8 @@ export function ConversationMessageCard(props: {
                       <Show when={process().steps.length === 0}>
                         <p class="conversation-process__empty">
                           {isRunning()
-                            ? "等待 Pi 返回执行信息…"
-                            : "本轮没有工具调用"}
+                            ? t("conversation.waiting")
+                            : t("conversation.noTools")}
                         </p>
                       </Show>
                       <ol class="conversation-process__steps">
@@ -100,11 +118,13 @@ export function ConversationMessageCard(props: {
                               </span>
                               <span class="conversation-process__step-copy">
                                 <span class="conversation-process__step-label">
-                                  {stepLabels[step.kind]}
-                                  <strong>{step.label}</strong>
+                                  {t(`conversation.step.${step.kind}`)}
+                                  <Show when={step.kind !== "thinking"}>
+                                    <strong>{step.label}</strong>
+                                  </Show>
                                 </span>
                                 <span class="conversation-process__step-detail">
-                                  {step.detail}
+                                  {stepDetail(step)}
                                 </span>
                               </span>
                             </li>
@@ -120,6 +140,13 @@ export function ConversationMessageCard(props: {
               <p aria-live={isRunning() ? "polite" : undefined}>
                 {props.message.content}
               </p>
+            </Show>
+            <Show when={props.message.error}>
+              {(error) => (
+                <p aria-live="assertive">
+                  {t("conversation.agentFailed", { message: error() })}
+                </p>
+              )}
             </Show>
           </Show>
         </div>

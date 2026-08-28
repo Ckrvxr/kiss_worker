@@ -16,11 +16,10 @@ describe("HomeView", () => {
     expect(screen.getByText("选择文件夹")).toBeTruthy();
     expect(screen.queryByText("KissWorker")).toBeNull();
 
-    await fireEvent.input(
-      screen.getByRole("textbox", { name: "Task prompt" }),
-      { target: { value: "使用默认文件夹" } },
-    );
-    await fireEvent.click(screen.getByRole("button", { name: "Send task" }));
+    await fireEvent.input(screen.getByRole("textbox", { name: "任务提示" }), {
+      target: { value: "使用默认文件夹" },
+    });
+    await fireEvent.click(screen.getByRole("button", { name: "发送任务" }));
 
     expect(onSessionCreated).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -42,21 +41,21 @@ describe("HomeView", () => {
     expect(
       screen.getByRole("heading", { name: "下午好，准备开始吗？" }),
     ).toBeTruthy();
-    const sendButton = screen.getByRole("button", { name: "Send task" });
+    const sendButton = screen.getByRole("button", { name: "发送任务" });
     expect(sendButton.hasAttribute("disabled")).toBe(true);
 
     await fireEvent.click(
-      screen.getByRole("button", { name: "Open project folder" }),
+      screen.getByRole("button", { name: "打开项目文件夹" }),
     );
     await waitFor(() =>
       expect(
         screen.getByRole("button", {
-          name: "Selected project folder: kiss-worker",
+          name: "已选择项目文件夹：kiss-worker",
         }),
       ).toBeTruthy(),
     );
 
-    const prompt = screen.getByRole("textbox", { name: "Task prompt" });
+    const prompt = screen.getByRole("textbox", { name: "任务提示" });
     await fireEvent.input(prompt, {
       target: { value: "Polish the home experience" },
     });
@@ -87,13 +86,13 @@ describe("HomeView", () => {
       render(() => <HomeView onSessionCreated={vi.fn()} />);
 
       await fireEvent.click(
-        screen.getByRole("button", { name: "Open project folder" }),
+        screen.getByRole("button", { name: "打开项目文件夹" }),
       );
 
       await waitFor(() =>
         expect(
           screen.getByRole("button", {
-            name: "Selected project folder: kiss-worker",
+            name: "已选择项目文件夹：kiss-worker",
           }),
         ).toBeTruthy(),
       );
@@ -118,7 +117,7 @@ describe("HomeView", () => {
         <HomeView picker={{ pick: vi.fn() }} onSessionCreated={vi.fn()} />
       ));
 
-      const prompt = screen.getByRole("textbox", { name: "Task prompt" });
+      const prompt = screen.getByRole("textbox", { name: "任务提示" });
       let scrollHeight = 180;
       Object.defineProperty(prompt, "scrollHeight", {
         configurable: true,
@@ -161,42 +160,33 @@ describe("HomeView", () => {
       <HomeView picker={{ pick: vi.fn() }} onSessionCreated={vi.fn()} />
     ));
 
-    const sendButton = screen.getByRole("button", { name: "Send task" });
+    const sendButton = screen.getByRole("button", { name: "发送任务" });
     expect(sendButton.closest(".task-composer__topline")).toBeTruthy();
 
-    await fireEvent.click(
-      screen.getByRole("button", { name: "Open composer tools" }),
-    );
+    await fireEvent.click(screen.getByRole("button", { name: "打开组合工具" }));
 
-    expect(screen.getByRole("dialog", { name: "Composer tools" })).toBeTruthy();
-    expect(
-      screen.getByRole("searchbox", { name: "Search capabilities" }),
-    ).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: "打开组合工具" })).toBeTruthy();
+    expect(screen.getByRole("searchbox", { name: "搜索能力" })).toBeTruthy();
     expect(screen.getByText("代码协作")).toBeTruthy();
 
-    await fireEvent.input(
-      screen.getByRole("searchbox", { name: "Search capabilities" }),
-      { target: { value: "研究" } },
-    );
+    await fireEvent.input(screen.getByRole("searchbox", { name: "搜索能力" }), {
+      target: { value: "研究" },
+    });
 
     expect(screen.queryByText("代码协作")).toBeNull();
     expect(screen.getByText("研究整理")).toBeTruthy();
 
     await fireEvent.click(
-      screen.getByRole("button", { name: "Choose capability: 研究整理" }),
+      screen.getByRole("button", { name: "选择能力：研究整理" }),
     );
 
-    expect(screen.queryByRole("dialog", { name: "Composer tools" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "打开组合工具" })).toBeNull();
     expect(screen.getByText("研究整理")).toBeTruthy();
-    expect(
-      screen.getByRole("button", { name: "Open composer tools" }),
-    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "打开组合工具" })).toBeTruthy();
 
+    await fireEvent.click(screen.getByRole("button", { name: "打开组合工具" }));
     await fireEvent.click(
-      screen.getByRole("button", { name: "Open composer tools" }),
-    );
-    await fireEvent.click(
-      screen.getByRole("button", { name: "Choose capability: 学习拆解" }),
+      screen.getByRole("button", { name: "选择能力：学习拆解" }),
     );
 
     expect(screen.getByText("学习拆解")).toBeTruthy();
@@ -207,18 +197,14 @@ describe("HomeView", () => {
       <HomeView picker={{ pick: vi.fn() }} onSessionCreated={vi.fn()} />
     ));
 
-    await fireEvent.click(
-      screen.getByRole("button", { name: "Open composer tools" }),
-    );
-    await fireEvent.click(
-      screen.getByRole("searchbox", { name: "Search capabilities" }),
-    );
+    await fireEvent.click(screen.getByRole("button", { name: "打开组合工具" }));
+    await fireEvent.click(screen.getByRole("searchbox", { name: "搜索能力" }));
 
-    expect(screen.getByRole("dialog", { name: "Composer tools" })).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: "打开组合工具" })).toBeTruthy();
 
     await fireEvent.click(document.body);
 
-    expect(screen.queryByRole("dialog", { name: "Composer tools" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "打开组合工具" })).toBeNull();
   });
 
   it("removes a selected capability from its capsule", async () => {
@@ -226,24 +212,20 @@ describe("HomeView", () => {
       <HomeView picker={{ pick: vi.fn() }} onSessionCreated={vi.fn()} />
     ));
 
+    await fireEvent.click(screen.getByRole("button", { name: "打开组合工具" }));
     await fireEvent.click(
-      screen.getByRole("button", { name: "Open composer tools" }),
-    );
-    await fireEvent.click(
-      screen.getByRole("button", { name: "Choose capability: 研究整理" }),
+      screen.getByRole("button", { name: "选择能力：研究整理" }),
     );
 
     expect(screen.getByText("研究整理")).toBeTruthy();
     await fireEvent.click(
-      screen.getByRole("button", { name: "Remove capability: 研究整理" }),
+      screen.getByRole("button", { name: "移除能力：研究整理" }),
     );
 
     expect(
-      screen.queryByRole("button", { name: "Remove capability: 研究整理" }),
+      screen.queryByRole("button", { name: "移除能力：研究整理" }),
     ).toBeNull();
-    expect(
-      screen.getByRole("button", { name: "Open composer tools" }),
-    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "打开组合工具" })).toBeTruthy();
   });
 
   it("shows the number of local context files added from the tools menu", async () => {
@@ -251,9 +233,7 @@ describe("HomeView", () => {
       <HomeView picker={{ pick: vi.fn() }} onSessionCreated={vi.fn()} />
     ));
 
-    await fireEvent.click(
-      screen.getByRole("button", { name: "Open composer tools" }),
-    );
+    await fireEvent.click(screen.getByRole("button", { name: "打开组合工具" }));
 
     const contextInput = document.getElementById("context-input");
     expect(contextInput).toBeTruthy();
@@ -267,6 +247,6 @@ describe("HomeView", () => {
     });
 
     expect(screen.getByText("已添加上下文：2 个文件")).toBeTruthy();
-    expect(screen.queryByRole("dialog", { name: "Composer tools" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "打开组合工具" })).toBeNull();
   });
 });

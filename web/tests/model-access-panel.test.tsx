@@ -55,7 +55,7 @@ describe("ModelAccessPanel", () => {
     );
     const input = screen.getByLabelText("Anthropic API Key");
     await fireEvent.input(input, { target: { value: "secret-api-key" } });
-    await fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    await fireEvent.click(screen.getByRole("button", { name: "保存 API Key" }));
 
     expect(bridge.setProviderApiKey).toHaveBeenCalledWith({
       providerId: "anthropic",

@@ -26,17 +26,16 @@ import type {
   AgentModel,
   ThinkingLevel,
 } from "../../../bridge/agent-contract";
+import { useI18n } from "../../../i18n/i18n";
 
 type ConversationRunStatus = "running" | "completed" | "error";
 
-const conversationStatusLabels: Record<ConversationRunStatus, string> = {
-  running: "执行中",
-  completed: "已完成",
-  error: "出现错误",
-};
-
 function ConversationStatusLight(props: { status: ConversationRunStatus }) {
-  const label = () => `运行状态：${conversationStatusLabels[props.status]}`;
+  const { t } = useI18n();
+  const label = () =>
+    t("conversation.statusAria", {
+      status: t(`conversation.status.${props.status}`),
+    });
 
   return (
     <div
@@ -72,6 +71,7 @@ export type ConversationViewProps = {
 };
 
 export function ConversationView(props: ConversationViewProps) {
+  const { t } = useI18n();
   const initialPrompt = () => props.session.prompt;
   const initialMessages = createLiveConversation(
     initialPrompt(),
@@ -155,16 +155,15 @@ export function ConversationView(props: ConversationViewProps) {
                     {
                       id: thinkingStepId,
                       kind: "thinking" as const,
-                      label: "Pi 思考",
+                      label: t("conversation.piThinking"),
                       detail: event.delta,
                     },
                     ...message.execution.steps,
                   ];
                 })(),
-                summary: `正在执行 · ${Math.max(
-                  message.execution.steps.length,
-                  1,
-                )} 个步骤`,
+                summary: t("conversation.executionSummary.running", {
+                  count: Math.max(message.execution.steps.length, 1),
+                }),
               },
             }
           : message,
@@ -182,7 +181,9 @@ export function ConversationView(props: ConversationViewProps) {
               execution: {
                 ...message.execution,
                 status: "running",
-                summary: `正在执行 · ${message.execution.steps.length} 个步骤`,
+                summary: t("conversation.executionSummary.running", {
+                  count: message.execution.steps.length,
+                }),
               },
             }
           : message,
@@ -203,10 +204,12 @@ export function ConversationView(props: ConversationViewProps) {
                     id: event.toolCallId,
                     kind: "tool",
                     label: event.toolName,
-                    detail: "正在运行",
+                    detail: t("conversation.stepRunning"),
                   },
                 ],
-                summary: `正在执行 · ${message.execution.steps.length + 1} 个步骤`,
+                summary: t("conversation.executionSummary.running", {
+                  count: message.execution.steps.length + 1,
+                }),
               },
             }
           : message,
@@ -225,10 +228,13 @@ export function ConversationView(props: ConversationViewProps) {
                   step.id === event.toolCallId
                     ? {
                         ...step,
-                        detail:
-                          event.type === "tool_end" && event.isError
-                            ? `执行失败：${event.output || "工具执行失败"}`
-                            : event.output || step.detail,
+                        detail: event.output || step.detail,
+                        ...(event.type === "tool_end" && event.isError
+                          ? {
+                              isError: true,
+                              error: event.output || undefined,
+                            }
+                          : {}),
                       }
                     : step,
                 ),
@@ -259,9 +265,7 @@ export function ConversationView(props: ConversationViewProps) {
         message.execution
           ? {
               ...message,
-              content: message.content
-                ? `${message.content}\n\n执行失败：${event.message}`
-                : `执行失败：${event.message}`,
+              error: event.message,
               execution: failExecution(message.execution),
             }
           : message,
@@ -313,7 +317,7 @@ export function ConversationView(props: ConversationViewProps) {
       setRunStatus("error");
       updateMessage(assistantId, (message) => ({
         ...message,
-        content: `执行失败：${error instanceof Error ? error.message : String(error)}`,
+        error: error instanceof Error ? error.message : String(error),
         execution: message.execution
           ? failExecution(message.execution)
           : message.execution,
@@ -419,7 +423,7 @@ export function ConversationView(props: ConversationViewProps) {
 
       <div class="conversation-view__body">
         <section
-          aria-label="Conversation"
+          aria-label={t("conversation.aria")}
           class="conversation-view__messages"
           ref={(element) => {
             messageList = element;
@@ -443,17 +447,17 @@ export function ConversationView(props: ConversationViewProps) {
               type="button"
               onClick={abortLiveSession}
             >
-              停止执行
+              {t("conversation.stop")}
             </button>
           </Show>
           <TaskComposer
             disabled={!liveSessionId() || conversationStatus() === "running"}
-            formLabel="Send a follow-up message"
+            formLabel={t("conversation.followupForm")}
             initialFolder={props.session.folderPath}
             initialFolderSelected
-            placeholder="继续告诉我下一步，我会接着处理"
+            placeholder={t("composer.followupPlaceholder")}
             showFolderPicker={false}
-            submitLabel="Send message"
+            submitLabel={t("composer.sendMessage")}
             models={props.models}
             onModelChange={props.onModelChange}
             onThinkingChange={props.onThinkingChange}

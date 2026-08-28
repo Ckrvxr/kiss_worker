@@ -6,6 +6,7 @@ import {
   onCleanup,
   onMount,
 } from "solid-js";
+import { useI18n } from "../../i18n/i18n";
 
 const CONTEXT_MENU_MARGIN = 8;
 
@@ -30,6 +31,7 @@ export type ContextMenuProps = {
 };
 
 export function ContextMenu(props: ContextMenuProps) {
+  const { t } = useI18n();
   let menuElement: HTMLDivElement | undefined;
   const [menuPosition, setMenuPosition] = createSignal(props.position);
 
@@ -98,7 +100,11 @@ export function ContextMenu(props: ContextMenuProps) {
       ref={(element) => {
         menuElement = element;
       }}
-      aria-label={props.mode === "confirm" ? "确认删除会话" : "会话操作菜单"}
+      aria-label={
+        props.mode === "confirm"
+          ? t("sidebar.confirmDeleteSession")
+          : t("sidebar.sessionMenu")
+      }
       class="context-menu"
       role={props.mode === "confirm" ? "alertdialog" : "menu"}
       style={{
@@ -130,9 +136,11 @@ export function ContextMenu(props: ContextMenuProps) {
         }
       >
         <div class="context-menu__confirm">
-          <p class="context-menu__title">{props.title ?? "确认操作"}</p>
+          <p class="context-menu__title">
+            {props.title ?? t("sidebar.confirmAction")}
+          </p>
           <p class="context-menu__description">
-            {props.description ?? "此操作无法撤销。"}
+            {props.description ?? t("sidebar.irreversible")}
           </p>
           <div class="context-menu__actions">
             <button
@@ -141,7 +149,7 @@ export function ContextMenu(props: ContextMenuProps) {
               type="button"
               onClick={props.onDismiss}
             >
-              {props.cancelLabel ?? "取消"}
+              {props.cancelLabel ?? t("common.cancel")}
             </button>
             <button
               class="context-menu__button context-menu__button--danger"
@@ -149,7 +157,9 @@ export function ContextMenu(props: ContextMenuProps) {
               type="button"
               onClick={() => void props.onConfirm?.()}
             >
-              {props.pending ? "删除中…" : (props.confirmLabel ?? "删除会话")}
+              {props.pending
+                ? t("sidebar.deleting")
+                : (props.confirmLabel ?? t("common.delete"))}
             </button>
           </div>
         </div>
