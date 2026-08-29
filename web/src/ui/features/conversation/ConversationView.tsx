@@ -295,29 +295,49 @@ export function ConversationView(props: ConversationViewProps) {
   });
 
   const handleModelChange = async (model: AgentModel) => {
-    props.onModelChange?.(model);
     const sessionId = liveSessionId();
-    if (sessionId && props.agentBridge.setModel) {
-      await props.agentBridge
-        .setModel({
+    try {
+      if (sessionId && props.agentBridge.setModel) {
+        await props.agentBridge.setModel({
           sessionId,
           provider: model.providerId ?? model.provider ?? "",
           model: model.id,
-        })
-        .catch(() => undefined);
+        });
+      }
+      props.onModelChange?.(model);
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      handleLiveEvent({
+        type: "agent_error",
+        sessionId: sessionId ?? props.session.id,
+        turnId: streamState().activeTurnId ?? undefined,
+        messageId: streamState().activeAssistantId ?? undefined,
+        code: "MODEL_SWITCH_FAILED",
+        message,
+      });
     }
   };
 
   const handleThinkingChange = async (level: ThinkingLevel) => {
-    props.onThinkingChange?.(level);
     const sessionId = liveSessionId();
-    if (sessionId && props.agentBridge.setThinkingLevel) {
-      await props.agentBridge
-        .setThinkingLevel({
+    try {
+      if (sessionId && props.agentBridge.setThinkingLevel) {
+        await props.agentBridge.setThinkingLevel({
           sessionId,
           level,
-        })
-        .catch(() => undefined);
+        });
+      }
+      props.onThinkingChange?.(level);
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      handleLiveEvent({
+        type: "agent_error",
+        sessionId: sessionId ?? props.session.id,
+        turnId: streamState().activeTurnId ?? undefined,
+        messageId: streamState().activeAssistantId ?? undefined,
+        code: "THINKING_LEVEL_SWITCH_FAILED",
+        message,
+      });
     }
   };
 

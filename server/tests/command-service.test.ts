@@ -11,6 +11,63 @@ import { CommandService } from "../src/application/command-service.js";
 import { SessionRegistry } from "../src/pi/session-registry.js";
 
 describe("command service idempotency and receipts", () => {
+  it("routes a runtime model update through the managed session", async () => {
+    const db = new AppDatabase(":memory:");
+    const broadcaster = new EventBroadcaster("test-server" as ServerInstanceId);
+    const setModel = async (provider: string, model: string) => {
+      selectedModel = { provider, model };
+    };
+    let selectedModel: { provider: string; model: string } | undefined;
+    const mockFactory = {
+      create: async (input: any) => ({
+        session: {
+          sessionId: input.sessionId,
+          sessionFile: "/tmp/session.jsonl",
+          bindExtensions: async () => {},
+          subscribe: () => () => {},
+          setModel,
+          getHistory: () => ({ messages: [] }),
+          getSelectedModel: () => selectedModel,
+          getThinkingLevel: () => null,
+          prompt: async () => {},
+          abort: async () => {},
+        },
+        dispose: async () => {},
+      }),
+    };
+    const registry = new SessionRegistry(mockFactory as any, () => {});
+    const sessionService = new SessionService(db, registry, broadcaster);
+    const commandService = new CommandService(db, sessionService, broadcaster);
+
+    const createReceipt = await commandService.execute({
+      clientCommandId: "cmd-model-session",
+      command: {
+        type: "session.create",
+        sessionId: "model-session-123" as SessionId,
+        title: "Model switch",
+        cwd: "/tmp/project",
+      },
+    });
+    expect(createReceipt.state).toBe("succeeded");
+
+    const updateReceipt = await commandService.execute({
+      clientCommandId: "cmd-model-update",
+      command: {
+        type: "session.runtime.update",
+        sessionId: "model-session-123" as SessionId,
+        provider: "ollama-cloud",
+        model: "nemotron-3-nano:30b",
+      },
+    });
+
+    expect(updateReceipt.state).toBe("succeeded");
+    expect(selectedModel).toEqual({
+      provider: "ollama-cloud",
+      model: "nemotron-3-nano:30b",
+    });
+    await registry.dispose();
+  });
+
   it("claims and executes command, returning idempotent receipts for duplicate IDs", async () => {
     const db = new AppDatabase(":memory:");
     const broadcaster = new EventBroadcaster("test-server" as ServerInstanceId);

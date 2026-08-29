@@ -3,7 +3,12 @@ import type { EnvironmentIntegrityResponse } from "@kiss-worker/protocol";
 
 import { createCoreApp } from "../src/app.js";
 import { createBootstrapAuthority } from "../src/auth.js";
+import { CommandService } from "../src/application/command-service.js";
+import { EventBroadcaster } from "../src/application/event-broadcaster.js";
 import type { EnvironmentIntegrityService } from "../src/application/environment-integrity-service.js";
+import { SessionService } from "../src/application/session-service.js";
+import { AppDatabase } from "../src/storage/database.js";
+import { SessionRegistry } from "../src/pi/session-registry.js";
 
 const apps: Array<Awaited<ReturnType<typeof createCoreApp>>> = [];
 
@@ -12,6 +17,111 @@ afterEach(async () => {
 });
 
 describe("Node Core app", () => {
+  it("preserves provider and model fields through runtime update transport", async () => {
+    const database = new AppDatabase(":memory:");
+    const broadcaster = new EventBroadcaster("server-model-transport");
+    let selectedModel: { provider: string; model: string } | undefined;
+    const registry = new SessionRegistry(
+      {
+        create: async (input: any) => ({
+          session: {
+            sessionId: input.sessionId,
+            sessionFile: "/tmp/model-transport.jsonl",
+            bindExtensions: async () => {},
+            subscribe: () => () => {},
+            setModel: async (provider: string, model: string) => {
+              selectedModel = { provider, model };
+            },
+            getHistory: () => ({ messages: [] }),
+            getSelectedModel: () => selectedModel,
+            getThinkingLevel: () => null,
+            prompt: async () => {},
+            abort: async () => {},
+          },
+          dispose: async () => {},
+        }),
+      } as any,
+      () => {},
+    );
+    const sessionService = new SessionService(database, registry, broadcaster);
+    const commandService = new CommandService(
+      database,
+      sessionService,
+      broadcaster,
+    );
+    const credential = createBootstrapAuthority();
+    const app = await createCoreApp({
+      bootstrapAuthority: credential.authority,
+      database,
+      broadcaster,
+      sessionRegistry: registry,
+      sessionService,
+      commandService,
+      logger: false,
+      serverInstanceId: "server-model-transport",
+    });
+    apps.push(app);
+
+    const exchange = await app.inject({
+      method: "POST",
+      url: "/api/auth/bootstrap",
+      headers: {
+        host: "127.0.0.1:4173",
+        origin: "http://127.0.0.1:4173",
+        "content-type": "application/json",
+      },
+      payload: { token: credential.token },
+    });
+    const cookie = String(exchange.headers["set-cookie"]).split(";", 1)[0];
+    const response = await app.inject({
+      method: "POST",
+      url: "/api/commands",
+      headers: {
+        host: "127.0.0.1:4173",
+        origin: "http://127.0.0.1:4173",
+        cookie,
+        "content-type": "application/json",
+      },
+      payload: {
+        clientCommandId: "model-transport-create",
+        command: {
+          type: "session.create",
+          sessionId: "model-transport-session",
+          title: "Model transport",
+          cwd: "/tmp",
+        },
+      },
+    });
+    expect(response.statusCode).toBe(200);
+
+    const update = await app.inject({
+      method: "POST",
+      url: "/api/commands",
+      headers: {
+        host: "127.0.0.1:4173",
+        origin: "http://127.0.0.1:4173",
+        cookie,
+        "content-type": "application/json",
+      },
+      payload: {
+        clientCommandId: "model-transport-update",
+        command: {
+          type: "session.runtime.update",
+          sessionId: "model-transport-session",
+          provider: "ollama-cloud",
+          model: "nemotron-3-nano:30b",
+        },
+      },
+    });
+
+    expect(update.statusCode).toBe(200);
+    expect(update.json().state).toBe("succeeded");
+    expect(selectedModel).toEqual({
+      provider: "ollama-cloud",
+      model: "nemotron-3-nano:30b",
+    });
+  });
+
   it("returns a schema-valid health response with a correlation ID", async () => {
     const app = await createCoreApp({
       logger: false,

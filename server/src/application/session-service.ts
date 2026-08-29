@@ -232,7 +232,10 @@ export class SessionService {
     thinkingLevel?: ThinkingLevel,
   ): Promise<void> {
     await this.#registry.execute(sessionId, async (runtime: any) => {
-      if (provider && model && runtime.session.setModel) {
+      if (provider && model) {
+        if (!runtime.session.setModel) {
+          throw new Error("Session does not support model switching");
+        }
         await runtime.session.setModel(provider, model);
       }
       if (thinkingLevel && runtime.session.setThinkingLevel) {

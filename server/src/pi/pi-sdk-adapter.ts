@@ -69,6 +69,17 @@ export function createTurnContext(
   };
 }
 
+export async function switchPiSessionModel(
+  session: { setModel(model: any): void | Promise<void> },
+  modelRuntime: { getModel(provider: string, modelId: string): any },
+  provider: string,
+  modelId: string,
+): Promise<void> {
+  const model = modelRuntime.getModel(provider, modelId);
+  if (!model) throw new Error("Pi model is unavailable");
+  await session.setModel(model);
+}
+
 function textValue(value: unknown): string {
   if (typeof value === "string") return value;
   if (!Array.isArray(value)) return "";
@@ -489,6 +500,7 @@ export class PiSdkAdapter implements ManagedRuntimeFactory<AgentEvent> {
     });
 
     const session = created.session;
+    const modelRuntime = this.#runtime;
     let activeTurn: TurnContext | undefined;
     const listeners = new Set<(event: AgentEvent) => void>();
 
@@ -552,11 +564,7 @@ export class PiSdkAdapter implements ManagedRuntimeFactory<AgentEvent> {
         await session.abort();
       },
       async setModel(provider: string, modelId: string) {
-        const model = this.rawSession
-          ? this.rawSession.modelRuntime?.getModel(provider, modelId)
-          : undefined;
-        if (!model) throw new Error("Pi model is unavailable");
-        await session.setModel(model);
+        await switchPiSessionModel(session, modelRuntime, provider, modelId);
       },
       async setThinkingLevel(level: ThinkingLevel) {
         session.setThinkingLevel(level);

@@ -108,6 +108,7 @@ export async function createCoreApp(
 
   const app = Fastify({
     bodyLimit: 1_024,
+    ajv: { customOptions: { removeAdditional: false } },
     logger: options.logger ?? false,
     genReqId: () => options.requestId?.() ?? randomUUID(),
   });

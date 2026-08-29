@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/dom";
 import { render } from "@solidjs/testing-library";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ConversationView } from "../src/ui/features/conversation/ConversationView";
 import { createExplicitTestBridge } from "./support/test-agent-bridge";
 
@@ -13,6 +13,99 @@ const task = {
 };
 
 describe("ConversationView", () => {
+  it("applies a selected model to the live Pi session", async () => {
+    const bridge = createExplicitTestBridge();
+    bridge.setModel = vi.fn(async () => undefined);
+    const model = {
+      providerId: "ollama-cloud",
+      id: "nemotron-3-nano:30b",
+      name: "nemotron-3-nano:30b",
+      alias: "",
+      api: "openai-completions" as const,
+      reasoning: false,
+      thinkingLevels: [],
+      defaultThinking: "off" as const,
+      input: ["text" as const],
+      contextWindow: 128000,
+      maxTokens: 16384,
+      enabled: true,
+      unavailable: false,
+      source: "remote" as const,
+    };
+    render(() => (
+      <ConversationView
+        session={task}
+        agentBridge={bridge}
+        models={[model]}
+        selectedModel={model}
+      />
+    ));
+
+    await waitFor(() =>
+      expect(screen.getByText("nemotron-3-nano:30b")).toBeTruthy(),
+    );
+    await fireEvent.click(screen.getByRole("button", { name: "选择模型" }));
+    await fireEvent.click(
+      screen.getByRole("button", { name: "ollama-cloud/nemotron-3-nano:30b" }),
+    );
+
+    await waitFor(() =>
+      expect(bridge.setModel).toHaveBeenCalledWith({
+        sessionId: task.id,
+        provider: "ollama-cloud",
+        model: "nemotron-3-nano:30b",
+      }),
+    );
+  });
+
+  it("keeps the selected model unchanged when the live switch fails", async () => {
+    const bridge = createExplicitTestBridge();
+    bridge.setModel = vi.fn(async () => {
+      throw new Error("No API key for ollama-cloud/nemotron-3-nano:30b");
+    });
+    const onModelChange = vi.fn();
+    const model = {
+      providerId: "ollama-cloud",
+      id: "nemotron-3-nano:30b",
+      name: "nemotron-3-nano:30b",
+      alias: "",
+      api: "openai-completions" as const,
+      reasoning: false,
+      thinkingLevels: [],
+      defaultThinking: "off" as const,
+      input: ["text" as const],
+      contextWindow: 128000,
+      maxTokens: 16384,
+      enabled: true,
+      unavailable: false,
+      source: "remote" as const,
+    };
+    render(() => (
+      <ConversationView
+        session={task}
+        agentBridge={bridge}
+        models={[model]}
+        selectedModel={model}
+        onModelChange={onModelChange}
+      />
+    ));
+
+    await waitFor(() =>
+      expect(screen.getByText("nemotron-3-nano:30b")).toBeTruthy(),
+    );
+    await fireEvent.click(screen.getByRole("button", { name: "选择模型" }));
+    await fireEvent.click(
+      screen.getByRole("button", { name: "ollama-cloud/nemotron-3-nano:30b" }),
+    );
+
+    await waitFor(() =>
+      expect(
+        screen.getByText("No API key for ollama-cloud/nemotron-3-nano:30b"),
+      ).toBeTruthy(),
+    );
+    expect(onModelChange).not.toHaveBeenCalled();
+  });
+
   it("separates the status light and title into two floating cards", () => {
     const bridge = createExplicitTestBridge({ completePrompt: false });
     render(() => <ConversationView session={task} agentBridge={bridge} />);
