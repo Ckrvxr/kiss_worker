@@ -1,0 +1,168 @@
+import type { SessionId } from "@kiss-worker/protocol";
+
+export interface ManagedSession<Event> {
+  readonly sessionId: string;
+  readonly sessionFile: string | undefined;
+  bindExtensions(bindings: Record<string, never>): Promise<void>;
+  subscribe(listener: (event: Event) => void): () => void;
+}
+
+export interface ManagedRuntime<Event> {
+  readonly session: ManagedSession<Event>;
+  dispose(): Promise<void>;
+}
+
+export interface OpenSessionInput {
+  sessionId: SessionId;
+  cwd: string;
+  sessionFile?: string;
+}
+
+export interface ManagedRuntimeFactory<Event> {
+  create(input: OpenSessionInput): Promise<ManagedRuntime<Event>>;
+}
+
+export interface SessionRegistrySnapshot {
+  sessionId: SessionId;
+  piSessionId: string;
+  sessionFile: string | undefined;
+}
+
+interface RegistryEntry<Event> {
+  runtime: ManagedRuntime<Event>;
+  boundSession: ManagedSession<Event>;
+  unsubscribe: () => void;
+  tail: Promise<void>;
+}
+
+export class SessionRegistry<Event> {
+  readonly #entries = new Map<SessionId, RegistryEntry<Event>>();
+  readonly #opening = new Set<SessionId>();
+  readonly #factory: ManagedRuntimeFactory<Event>;
+  readonly #onEvent: (sessionId: SessionId, event: Event) => void;
+  #disposed = false;
+
+  constructor(
+    factory: ManagedRuntimeFactory<Event>,
+    onEvent: (sessionId: SessionId, event: Event) => void,
+  ) {
+    this.#factory = factory;
+    this.#onEvent = onEvent;
+  }
+
+  async open(input: OpenSessionInput): Promise<SessionRegistrySnapshot> {
+    this.#assertActive();
+    const existing = this.#entries.get(input.sessionId);
+    if (existing) {
+      return this.#snapshot(input.sessionId, existing.runtime.session);
+    }
+    if (this.#opening.has(input.sessionId)) {
+      throw new Error(`Session is currently opening: ${input.sessionId}`);
+    }
+
+    this.#opening.add(input.sessionId);
+    let runtime: ManagedRuntime<Event> | undefined;
+    try {
+      runtime = await this.#factory.create(input);
+      const entry = await this.#createEntry(input.sessionId, runtime);
+      this.#entries.set(input.sessionId, entry);
+      return this.#snapshot(input.sessionId, runtime.session);
+    } catch (error) {
+      await runtime?.dispose();
+      throw error;
+    } finally {
+      this.#opening.delete(input.sessionId);
+    }
+  }
+
+  list(): SessionRegistrySnapshot[] {
+    return [...this.#entries].map(([sessionId, entry]) =>
+      this.#snapshot(sessionId, entry.runtime.session),
+    );
+  }
+
+  execute<Result>(
+    sessionId: SessionId,
+    operation: (runtime: ManagedRuntime<Event>) => Result | Promise<Result>,
+  ): Promise<Result> {
+    this.#assertActive();
+    const entry = this.#entries.get(sessionId);
+    if (entry === undefined)
+      throw new Error(`Session is not open: ${sessionId}`);
+
+    const execution = entry.tail.then(async () => {
+      try {
+        return await operation(entry.runtime);
+      } finally {
+        await this.#rebindIfReplaced(sessionId, entry);
+      }
+    });
+    entry.tail = execution.then(
+      () => undefined,
+      () => undefined,
+    );
+    return execution;
+  }
+
+  async close(sessionId: SessionId): Promise<void> {
+    const entry = this.#entries.get(sessionId);
+    if (entry === undefined) return;
+    this.#entries.delete(sessionId);
+    await entry.tail;
+    entry.unsubscribe();
+    await entry.runtime.dispose();
+  }
+
+  async dispose(): Promise<void> {
+    if (this.#disposed) return;
+    this.#disposed = true;
+    const sessionIds = [...this.#entries.keys()];
+    await Promise.all(sessionIds.map((sessionId) => this.close(sessionId)));
+  }
+
+  async #createEntry(
+    sessionId: SessionId,
+    runtime: ManagedRuntime<Event>,
+  ): Promise<RegistryEntry<Event>> {
+    const session = runtime.session;
+    await session.bindExtensions({});
+    return {
+      runtime,
+      boundSession: session,
+      unsubscribe: session.subscribe((event) =>
+        this.#onEvent(sessionId, event),
+      ),
+      tail: Promise.resolve(),
+    };
+  }
+
+  async #rebindIfReplaced(
+    sessionId: SessionId,
+    entry: RegistryEntry<Event>,
+  ): Promise<void> {
+    const current = entry.runtime.session;
+    if (current === entry.boundSession) return;
+
+    entry.unsubscribe();
+    await current.bindExtensions({});
+    entry.boundSession = current;
+    entry.unsubscribe = current.subscribe((event) =>
+      this.#onEvent(sessionId, event),
+    );
+  }
+
+  #snapshot(
+    sessionId: SessionId,
+    session: ManagedSession<Event>,
+  ): SessionRegistrySnapshot {
+    return {
+      sessionId,
+      piSessionId: session.sessionId,
+      sessionFile: session.sessionFile,
+    };
+  }
+
+  #assertActive(): void {
+    if (this.#disposed) throw new Error("Session registry is disposed");
+  }
+}

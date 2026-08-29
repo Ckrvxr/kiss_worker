@@ -13,6 +13,7 @@
     "build": "npm run build --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
     "lint": "npm run lint --workspaces --if-present",
+    "format": "npm run format --workspaces --if-present && prettier --write '*.md' 'docs/**/*.md' 'tasks/*.md'",
     "format:check": "npm run format:check --workspaces --if-present && prettier --check '*.md' 'docs/**/*.md' 'tasks/*.md'",
     "deps:audit": "npm audit"
   },

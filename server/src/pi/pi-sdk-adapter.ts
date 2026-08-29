@@ -1,0 +1,526 @@
+import { existsSync } from "node:fs";
+import path from "node:path";
+import {
+  createAgentSession,
+  ModelRuntime,
+  SessionManager,
+} from "@earendil-works/pi-coding-agent";
+import type {
+  AgentEvent,
+  Brand,
+  EventId,
+  MessageId,
+  ModelInput,
+  SessionHistory,
+  SessionId,
+  SessionMessage,
+  SessionSelectedModel,
+  SessionToolCall,
+  ThinkingLevel,
+  TurnId,
+} from "@kiss-worker/protocol";
+import { ModelController } from "./model-controller.js";
+import type {
+  ManagedRuntime,
+  ManagedRuntimeFactory,
+  ManagedSession,
+  OpenSessionInput,
+} from "./session-registry.js";
+
+let turnSequence = 0;
+let eventSequence = 0;
+
+export interface TurnContext {
+  sessionId: SessionId;
+  turnId: TurnId;
+  assistantSegment: number;
+  messageId: MessageId;
+  assistantMessageEnded: boolean;
+  ended: boolean;
+  lastErrorMessage?: string;
+}
+
+export function createTurnContext(
+  sessionId: SessionId,
+  requestedTurnId?: string,
+): TurnContext {
+  const turnId = (
+    typeof requestedTurnId === "string" &&
+    /^[^/\\\0]{1,128}$/.test(requestedTurnId) &&
+    requestedTurnId.trim().length > 0
+      ? requestedTurnId
+      : `turn-${++turnSequence}`
+  ) as TurnId;
+
+  return {
+    sessionId,
+    turnId,
+    assistantSegment: 0,
+    messageId: `${turnId}-assistant-0` as MessageId,
+    assistantMessageEnded: false,
+    ended: false,
+  };
+}
+
+function textValue(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (!Array.isArray(value)) return "";
+  return value
+    .map((item) => (typeof item?.text === "string" ? item.text : ""))
+    .filter(Boolean)
+    .join("\n\n");
+}
+
+type MutableToolCall = {
+  id: string;
+  name: string;
+  output: string;
+  isError: boolean;
+};
+
+type MutableMessage = {
+  role: "user" | "assistant";
+  content: string;
+  tools?: MutableToolCall[];
+  stopReason?: string;
+  errorMessage?: string;
+};
+
+export function serializeHistory(rawMessages: any[]): SessionHistory {
+  const normalized: MutableMessage[] = [];
+  let currentAssistant: MutableMessage | null = null;
+  const toolMap = new Map<string, MutableToolCall>();
+
+  for (const message of rawMessages) {
+    if (!message || typeof message.role !== "string") continue;
+
+    if (message.role === "user") {
+      currentAssistant = null;
+      normalized.push({
+        role: "user",
+        content: textValue(message.content),
+      });
+    } else if (message.role === "assistant") {
+      if (!currentAssistant) {
+        currentAssistant = {
+          role: "assistant",
+          content: "",
+          tools: [],
+          ...(message.errorMessage
+            ? { errorMessage: message.errorMessage }
+            : {}),
+        };
+        normalized.push(currentAssistant);
+      }
+
+      const text = textValue(message.content).trim();
+      if (text) {
+        currentAssistant.content = currentAssistant.content
+          ? `${currentAssistant.content}\n\n${text}`
+          : text;
+      }
+
+      if (Array.isArray(message.content)) {
+        for (const item of message.content) {
+          if (
+            item?.type === "toolCall" ||
+            item?.type === "tool_call" ||
+            item?.type === "tool_use"
+          ) {
+            const tool: MutableToolCall = {
+              id:
+                item.id || `tool-${(currentAssistant.tools?.length ?? 0) + 1}`,
+              name: item.name || "tool",
+              output: "",
+              isError: false,
+            };
+            if (!currentAssistant.tools) currentAssistant.tools = [];
+            currentAssistant.tools.push(tool);
+            toolMap.set(tool.id, tool);
+          }
+        }
+      }
+      if (message.errorMessage) {
+        currentAssistant.errorMessage = message.errorMessage;
+      }
+      if (message.stopReason) {
+        currentAssistant.stopReason = message.stopReason;
+      }
+    } else if (
+      message.role === "toolResult" ||
+      message.role === "tool_result" ||
+      message.role === "tool" ||
+      message.role === "bash"
+    ) {
+      const toolCallId = message.toolCallId;
+      const targetTool = toolCallId ? toolMap.get(toolCallId) : null;
+      const output =
+        textValue(message.content) ||
+        message.output ||
+        (message.details?.diff ? message.details.diff : "");
+      const isError =
+        Boolean(message.isError) ||
+        Boolean(message.cancelled) ||
+        (typeof message.exitCode === "number" && message.exitCode !== 0);
+
+      if (targetTool) {
+        targetTool.output = output;
+        targetTool.isError = isError;
+      } else if (currentAssistant) {
+        const tool: MutableToolCall = {
+          id: toolCallId || `tool-${(currentAssistant.tools?.length ?? 0) + 1}`,
+          name: message.toolName || message.role || "tool",
+          output,
+          isError,
+        };
+        if (!currentAssistant.tools) currentAssistant.tools = [];
+        currentAssistant.tools.push(tool);
+        if (toolCallId) toolMap.set(toolCallId, tool);
+      }
+    }
+  }
+  return { messages: normalized as SessionMessage[] };
+}
+
+export function serializeAgentEvent(
+  event: any,
+  sessionId: SessionId,
+  context?: TurnContext,
+): AgentEvent | null {
+  if (!event || typeof event.type !== "string" || !context) return null;
+  const eventId =
+    `${sessionId}:${context.turnId}:event-${++eventSequence}` as EventId;
+  const turnId = context.turnId;
+  const messageId = context.messageId;
+
+  switch (event.type) {
+    case "message_update": {
+      const messageEvent = event.assistantMessageEvent;
+      if (
+        !messageEvent ||
+        (messageEvent.type !== "text_delta" &&
+          messageEvent.type !== "thinking_delta") ||
+        typeof messageEvent.delta !== "string"
+      ) {
+        return null;
+      }
+      if (context.assistantMessageEnded) {
+        context.assistantSegment += 1;
+        context.messageId =
+          `${context.turnId}-assistant-${context.assistantSegment}` as MessageId;
+        context.assistantMessageEnded = false;
+      }
+      return {
+        type: "message_update",
+        sessionId,
+        turnId,
+        messageId: context.messageId,
+        eventId,
+        assistantMessageEvent: {
+          type: messageEvent.type,
+          delta: messageEvent.delta,
+        },
+      };
+    }
+    case "message_end": {
+      const message = event.message;
+      if (!message || message.role !== "assistant") return null;
+      context.assistantMessageEnded = true;
+      if (message.errorMessage) {
+        context.lastErrorMessage = message.errorMessage;
+        return {
+          type: "agent_error",
+          sessionId,
+          turnId,
+          messageId,
+          eventId,
+          code: "MODEL_ERROR",
+          message: message.errorMessage,
+        };
+      }
+      return {
+        type: "assistant_message_end",
+        sessionId,
+        turnId,
+        messageId,
+        eventId,
+        content: textValue(message.content),
+        stopReason: message.stopReason ?? "",
+      };
+    }
+    case "auto_retry_end": {
+      if (!event.success && event.finalError) {
+        context.lastErrorMessage = event.finalError;
+        return {
+          type: "agent_error",
+          sessionId,
+          turnId,
+          messageId,
+          eventId,
+          code: "MODEL_RETRY_EXHAUSTED",
+          message: event.finalError,
+        };
+      }
+      return null;
+    }
+    case "auto_retry_start": {
+      return {
+        type: "agent_retry",
+        sessionId,
+        turnId,
+        messageId,
+        eventId,
+        attempt: event.attempt ?? 1,
+        maxAttempts: event.maxAttempts ?? 3,
+        delayMs: event.delayMs ?? 2000,
+        errorMessage: event.errorMessage ?? "",
+      };
+    }
+    case "tool_execution_start":
+      return {
+        type: "tool_execution_start",
+        sessionId,
+        turnId,
+        messageId,
+        eventId,
+        toolCallId: event.toolCallId ?? "",
+        toolName: event.toolName ?? "",
+      };
+    case "tool_execution_update":
+      return {
+        type: "tool_execution_update",
+        sessionId,
+        turnId,
+        messageId,
+        eventId,
+        toolCallId: event.toolCallId ?? "",
+        toolName: event.toolName ?? "",
+        partialResult: textValue(event.partialResult),
+      };
+    case "tool_execution_end":
+      return {
+        type: "tool_execution_end",
+        sessionId,
+        turnId,
+        messageId,
+        eventId,
+        toolCallId: event.toolCallId ?? "",
+        toolName: event.toolName ?? "",
+        result: textValue(event.result),
+        isError: Boolean(event.isError),
+      };
+    case "agent_start":
+      return {
+        type: "agent_start",
+        sessionId,
+        turnId,
+        eventId,
+      };
+    case "agent_end":
+    case "agent_settled": {
+      if (context.ended) return null;
+      context.ended = true;
+      if (context.lastErrorMessage) {
+        return {
+          type: "agent_error",
+          sessionId,
+          turnId,
+          messageId,
+          eventId,
+          code: "MODEL_ERROR",
+          message: context.lastErrorMessage,
+        };
+      }
+      return {
+        type: "agent_end",
+        sessionId,
+        turnId,
+        eventId,
+      };
+    }
+    default:
+      return null;
+  }
+}
+
+export interface PiRuntimeOptions {
+  agentDir: string;
+  sessionDir: string;
+}
+
+export class PiSdkAdapter implements ManagedRuntimeFactory<AgentEvent> {
+  readonly #runtime: any;
+  readonly #controller: ModelController;
+  readonly #agentDir: string;
+  readonly #sessionDir: string;
+
+  private constructor(
+    runtime: any,
+    controller: ModelController,
+    agentDir: string,
+    sessionDir: string,
+  ) {
+    this.#runtime = runtime;
+    this.#controller = controller;
+    this.#agentDir = agentDir;
+    this.#sessionDir = sessionDir;
+  }
+
+  static async create(options: PiRuntimeOptions): Promise<PiSdkAdapter> {
+    const runtime = await ModelRuntime.create({
+      authPath: path.join(options.agentDir, "auth.json"),
+      modelsPath: path.join(options.agentDir, "models.json"),
+      modelsStorePath: path.join(options.agentDir, "models-store.json"),
+      allowModelNetwork: false,
+      refreshOnCreate: false,
+    });
+    const controller = new ModelController(runtime, options.agentDir);
+    await controller.initialize();
+    return new PiSdkAdapter(
+      runtime,
+      controller,
+      options.agentDir,
+      options.sessionDir,
+    );
+  }
+
+  get controller(): ModelController {
+    return this.#controller;
+  }
+
+  get runtime(): any {
+    return this.#runtime;
+  }
+
+  async create(
+    input: OpenSessionInput & {
+      provider?: string;
+      model?: string;
+      thinkingLevel?: ThinkingLevel;
+    },
+  ): Promise<ManagedRuntime<AgentEvent>> {
+    const selectedModel =
+      input.provider && input.model
+        ? this.#runtime.getModel(input.provider, input.model)
+        : undefined;
+
+    const sessionManager =
+      input.sessionFile && existsSync(input.sessionFile)
+        ? SessionManager.open(input.sessionFile, this.#sessionDir, input.cwd)
+        : SessionManager.create(input.cwd, this.#sessionDir, {
+            id: input.sessionId,
+          });
+
+    const created = await createAgentSession({
+      cwd: input.cwd,
+      agentDir: this.#agentDir,
+      modelRuntime: this.#runtime,
+      model: selectedModel,
+      ...(input.thinkingLevel && input.thinkingLevel !== "off"
+        ? { thinkingLevel: input.thinkingLevel }
+        : {}),
+      sessionManager,
+    });
+
+    const session = created.session;
+    let activeTurn: TurnContext | undefined;
+    const listeners = new Set<(event: AgentEvent) => void>();
+
+    const unsubscribe = session.subscribe((rawEvent: any) => {
+      const serialized = serializeAgentEvent(
+        rawEvent,
+        input.sessionId,
+        activeTurn,
+      );
+      if (serialized) {
+        for (const listener of listeners) listener(serialized);
+      }
+    });
+
+    const managedSession: ManagedSession<AgentEvent> & {
+      rawSession: any;
+      prompt(message: string, turnId?: string): Promise<void>;
+      abort(): Promise<void>;
+      setModel(provider: string, model: string): Promise<void>;
+      setThinkingLevel(level: ThinkingLevel): Promise<void>;
+      getHistory(): SessionHistory;
+      getSelectedModel(): SessionSelectedModel | null;
+      getThinkingLevel(): ThinkingLevel | null;
+    } = {
+      sessionId: input.sessionId,
+      sessionFile: sessionManager.getSessionFile(),
+      rawSession: session,
+      async bindExtensions() {},
+      subscribe(listener: (event: AgentEvent) => void) {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+      async prompt(message: string, turnId?: string) {
+        const context = createTurnContext(input.sessionId, turnId);
+        activeTurn = context;
+        try {
+          await session.prompt(message);
+        } catch (error) {
+          const eventId =
+            `${input.sessionId}:${context.turnId}:event-${++eventSequence}` as EventId;
+          const agentError: AgentEvent = {
+            type: "agent_error",
+            sessionId: input.sessionId,
+            turnId: context.turnId,
+            messageId: context.messageId,
+            eventId,
+            code: "PI_AGENT_ERROR",
+            message:
+              error instanceof Error ? error.message : "Pi prompt failed",
+          };
+          for (const listener of listeners) listener(agentError);
+          throw error;
+        } finally {
+          if (activeTurn === context) activeTurn = undefined;
+        }
+      },
+      async abort() {
+        await session.abort();
+      },
+      async setModel(provider: string, modelId: string) {
+        const model = this.rawSession
+          ? this.rawSession.modelRuntime?.getModel(provider, modelId)
+          : undefined;
+        if (!model) throw new Error("Pi model is unavailable");
+        await session.setModel(model);
+      },
+      async setThinkingLevel(level: ThinkingLevel) {
+        session.setThinkingLevel(level);
+      },
+      getHistory(): SessionHistory {
+        return serializeHistory(session.messages);
+      },
+      getSelectedModel(): SessionSelectedModel | null {
+        const m = session.model;
+        if (!m) return null;
+        return {
+          provider: m.provider,
+          id: m.id,
+          name: m.name || m.id,
+          reasoning: Boolean(m.reasoning),
+          thinkingLevels: (m.thinkingLevelMap
+            ? Object.keys(m.thinkingLevelMap)
+            : []) as ThinkingLevel[],
+          input: Array.isArray(m.input) ? (m.input as ModelInput[]) : ["text"],
+        };
+      },
+      getThinkingLevel(): ThinkingLevel | null {
+        return (session.thinkingLevel ?? null) as ThinkingLevel | null;
+      },
+    };
+
+    return {
+      session: managedSession,
+      async dispose() {
+        unsubscribe();
+        listeners.clear();
+        await session.dispose();
+      },
+    };
+  }
+}

@@ -11,4 +11,4 @@ test-results/
 .DS_Store
 CMakeFiles/
 qt/build/
-pi/
+/pi/

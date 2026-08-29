@@ -129,7 +129,11 @@ export function ConversationMessageCard(props: {
                               >
                                 <span class="conversation-process__step-icon">
                                   <Icon
-                                    name={stepIcons[step().kind]}
+                                    name={
+                                      stepIcons[
+                                        step().kind as ExecutionStepKind
+                                      ] ?? "spark"
+                                    }
                                     size={15}
                                   />
                                 </span>
