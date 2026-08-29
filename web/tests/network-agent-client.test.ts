@@ -115,6 +115,21 @@ describe("NetworkAgentClient", () => {
     const client = new NetworkAgentClient("http://127.0.0.1:4173");
     const dir = await client.pickProjectDirectory();
     expect(dir).toBe("/picked/directory");
-    expect(window.nativeShell.pickProjectDirectory).toHaveBeenCalled();
+    expect(window.nativeShell.pickProjectDirectory).toHaveBeenCalledWith();
+  });
+
+  it("propagates native folder picker failures for the UI fallback", async () => {
+    const error = new Error("native picker unavailable");
+    window.nativeShell = {
+      pickProjectDirectory: vi.fn().mockRejectedValue(error),
+    };
+
+    try {
+      const client = new NetworkAgentClient("http://127.0.0.1:4173");
+
+      await expect(client.pickProjectDirectory()).rejects.toThrow(error);
+    } finally {
+      delete window.nativeShell;
+    }
   });
 });

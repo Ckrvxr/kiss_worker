@@ -69,6 +69,7 @@ export function useTaskComposer(props: TaskComposerProps) {
   let promptInput: HTMLTextAreaElement | undefined;
   let promptDefaultHeight = 0;
   let toolMenu: HTMLDivElement | undefined;
+  let nativePickerInFlight = false;
 
   createEffect(() => {
     if (!folderWasPicked()) setFolder(props.initialFolder ?? null);
@@ -96,12 +97,29 @@ export function useTaskComposer(props: TaskComposerProps) {
     closeTools();
   };
 
+  const openFolderInput = () => {
+    if (!folderInput) return;
+    folderInput.value = "";
+    folderInput.click();
+  };
+
+  const isAbortError = (error: unknown) =>
+    error instanceof DOMException && error.name === "AbortError";
+
+  const handleWindowFocus = () => {
+    if (!nativePickerInFlight) return;
+    nativePickerInFlight = false;
+    setIsPicking(false);
+  };
+
   onMount(() => {
     document.addEventListener("click", handleDocumentClick);
+    window.addEventListener("focus", handleWindowFocus);
   });
 
   onCleanup(() => {
     document.removeEventListener("click", handleDocumentClick);
+    window.removeEventListener("focus", handleWindowFocus);
   });
 
   const openContextPicker = () => {
@@ -168,10 +186,19 @@ export function useTaskComposer(props: TaskComposerProps) {
     setIsPicking(true);
     try {
       if (props.picker) {
-        const selectedFolder = await props.picker.pick();
-        if (selectedFolder) {
-          setFolder(selectedFolder);
-          setFolderWasPicked(true);
+        nativePickerInFlight = true;
+        try {
+          const selectedFolder = await props.picker.pick();
+          if (selectedFolder) {
+            setFolder(selectedFolder);
+            setFolderWasPicked(true);
+          }
+        } catch (error) {
+          if (isAbortError(error)) return;
+          console.error(t("composer.openProjectFolder"), error);
+          openFolderInput();
+        } finally {
+          nativePickerInFlight = false;
         }
         return;
       }
@@ -179,18 +206,20 @@ export function useTaskComposer(props: TaskComposerProps) {
       const directoryPicker = (window as DirectoryPickerWindow)
         .showDirectoryPicker;
       if (directoryPicker) {
-        const directory = await directoryPicker();
-        setFolder(directory.name);
-        setFolderWasPicked(true);
-        return;
+        try {
+          const directory = await directoryPicker();
+          setFolder(directory.name);
+          setFolderWasPicked(true);
+          return;
+        } catch (error) {
+          if (isAbortError(error)) return;
+          console.error(t("composer.openProjectFolder"), error);
+        }
       }
 
-      if (folderInput) {
-        folderInput.value = "";
-        folderInput.click();
-      }
+      openFolderInput();
     } catch (error) {
-      if (!(error instanceof DOMException && error.name === "AbortError")) {
+      if (!isAbortError(error)) {
         console.error(t("composer.openProjectFolder"), error);
       }
     } finally {

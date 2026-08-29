@@ -35,6 +35,15 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
   const { t } = useI18n();
   return (
     <>
+      <ModelPicker
+        disabled={props.disabled}
+        models={props.models}
+        onModelChange={props.onModelChange}
+        onThinkingChange={props.onThinkingChange}
+        selectedModel={props.selectedModel}
+        thinkingLevel={props.thinkingLevel}
+      />
+
       <Show
         when={props.showFolderPicker}
         fallback={
@@ -86,15 +95,6 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
           <Icon class="folder-picker__chevron" name="chevron-down" size={16} />
         </button>
       </Show>
-
-      <ModelPicker
-        disabled={props.disabled}
-        models={props.models}
-        onModelChange={props.onModelChange}
-        onThinkingChange={props.onThinkingChange}
-        selectedModel={props.selectedModel}
-        thinkingLevel={props.thinkingLevel}
-      />
 
       <For each={props.selectedCapabilities}>
         {(capability) => (

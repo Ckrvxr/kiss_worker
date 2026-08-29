@@ -21,15 +21,13 @@ QString NativeShell::getBootstrapToken() const {
   return m_bootstrapToken;
 }
 
-void NativeShell::pickProjectDirectory(QJSValue callback) {
-  const QString path = QFileDialog::getExistingDirectory(
-      m_parentWindow, QStringLiteral("选择项目文件夹"));
-
-  if (callback.isCallable()) {
-    QJSValueList args;
-    args << QJSValue(path);
-    callback.call(args);
-  }
+QString NativeShell::pickProjectDirectory() {
+  // QWebChannel treats JavaScript callback arguments as response handlers and
+  // invokes this slot with zero C++ arguments. Returning the selected path
+  // lets the channel resolve its Promise on both Accept and Cancel, including
+  // closing the native panel with macOS window controls.
+  return QFileDialog::getExistingDirectory(
+      nullptr, QStringLiteral("选择项目文件夹"));
 }
 
 void NativeShell::minimizeWindow() {

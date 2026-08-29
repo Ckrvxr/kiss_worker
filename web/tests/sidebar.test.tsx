@@ -106,6 +106,20 @@ describe("Sidebar", () => {
     expect(screen.getByRole("button", { name: "收起侧栏" })).toBeTruthy();
   });
 
+  it("hides load more while the sidebar is collapsed", async () => {
+    renderSidebar();
+
+    expect(screen.getByRole("button", { name: "加载更多" })).toBeTruthy();
+
+    await fireEvent.click(screen.getByRole("button", { name: "收起侧栏" }));
+
+    expect(screen.queryByRole("button", { name: "加载更多" })).toBeNull();
+
+    await fireEvent.click(screen.getByRole("button", { name: "展开侧栏" }));
+
+    expect(screen.getByRole("button", { name: "加载更多" })).toBeTruthy();
+  });
+
   it("calls the new chat action", async () => {
     const onNewChat = vi.fn();
 

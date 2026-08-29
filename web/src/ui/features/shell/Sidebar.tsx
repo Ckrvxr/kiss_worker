@@ -492,7 +492,12 @@ export function Sidebar(props: SidebarProps = {}) {
                   </button>
                 )}
               </For>
-              <Show when={filteredSessions().length > sessionVisibleCount()}>
+              <Show
+                when={
+                  !isCollapsed() &&
+                  filteredSessions().length > sessionVisibleCount()
+                }
+              >
                 <button
                   aria-label={t("sidebar.loadMore")}
                   class="sidebar-load-more"

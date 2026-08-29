@@ -7,6 +7,14 @@ class NativeShellTest : public QObject {
   Q_OBJECT
 
  private slots:
+  void testProjectDirectoryPickerUsesAZeroArgumentSlot() {
+    QVERIFY(NativeShell::staticMetaObject.indexOfMethod(
+                "pickProjectDirectory()") >= 0);
+    QCOMPARE(NativeShell::staticMetaObject.indexOfMethod(
+                 "pickProjectDirectory(QJSValue)"),
+             -1);
+  }
+
   void testBootstrapToken() {
     QWidget widget;
     NativeShell shell(QStringLiteral("initial-token"), &widget);

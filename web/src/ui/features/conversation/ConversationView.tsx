@@ -319,8 +319,8 @@ export function ConversationView(props: ConversationViewProps) {
   return (
     <main class="conversation-view">
       <header class="conversation-view__header">
-        <div class="conversation-view__heading">
-          <ConversationStatusLight status={conversationStatus()} />
+        <ConversationStatusLight status={conversationStatus()} />
+        <div class="conversation-view__title-card">
           <h1>{props.session.title}</h1>
         </div>
       </header>

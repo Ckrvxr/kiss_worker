@@ -16,9 +16,13 @@ void bridgePromise
     const persistedSettings = agentBridge.loadSettings
       ? await agentBridge.loadSettings().catch(() => undefined)
       : undefined;
-    const folderPicker = agentBridge.pickProjectDirectory
-      ? { pick: () => agentBridge.pickProjectDirectory!() }
-      : undefined;
+    const hasNativeFolderPicker =
+      typeof window.nativeShell?.pickProjectDirectory === "function";
+    const folderPicker =
+      agentBridge.pickProjectDirectory &&
+      (hasNativeFolderPicker || window.location.pathname === "/e2e.html")
+        ? { pick: () => agentBridge.pickProjectDirectory!() }
+        : undefined;
     render(
       () => (
         <I18nProvider

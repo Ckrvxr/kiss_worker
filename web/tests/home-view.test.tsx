@@ -105,6 +105,36 @@ describe("HomeView", () => {
     }
   });
 
+  it("falls back to the directory input when the browser picker fails", async () => {
+    const showDirectoryPicker = vi
+      .fn()
+      .mockRejectedValue(new Error("browser picker unavailable"));
+    Object.defineProperty(window, "showDirectoryPicker", {
+      configurable: true,
+      value: showDirectoryPicker,
+    });
+    const inputClick = vi.spyOn(HTMLInputElement.prototype, "click");
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+
+    try {
+      render(() => <HomeView onSessionCreated={vi.fn()} />);
+
+      await fireEvent.click(
+        screen.getByRole("button", { name: "打开项目文件夹" }),
+      );
+
+      await waitFor(() => expect(inputClick).toHaveBeenCalledOnce());
+      expect(showDirectoryPicker).toHaveBeenCalledOnce();
+    } finally {
+      inputClick.mockRestore();
+      consoleError.mockRestore();
+      delete (window as Window & { showDirectoryPicker?: unknown })
+        .showDirectoryPicker;
+    }
+  });
+
   it("auto-grows the prompt and caps it at 50 percent of the viewport", async () => {
     const originalInnerHeight = window.innerHeight;
     Object.defineProperty(window, "innerHeight", {

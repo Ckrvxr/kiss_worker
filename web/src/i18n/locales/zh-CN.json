@@ -64,6 +64,7 @@
   "capability.study.label": "学习拆解",
   "capability.study.description": "把难题拆成可执行步骤",
   "model.select": "选择模型",
+  "model.selectConfiguration": "选择模型和思考强度",
   "model.list": "模型列表",
   "model.search": "搜索模型",
   "model.noAvailable": "请先在设置中接入可用模型",

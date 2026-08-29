@@ -26,7 +26,7 @@ export function TaskComposer(props: TaskComposerProps) {
       data-disabled={props.disabled ? "true" : "false"}
       onSubmit={composer.submit}
     >
-      <Show when={composer.showFolderPicker() && !props.picker}>
+      <Show when={composer.showFolderPicker()}>
         <label class="sr-only" for="folder-input">
           {t("composer.openProjectFolder")}
         </label>

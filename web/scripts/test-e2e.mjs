@@ -121,17 +121,48 @@ try {
   runBrowser(["click", ".model-picker__trigger"]);
   runBrowser(["click", ".model-picker__option:nth-child(2)"]);
   runBrowser(["wait", "100"]);
+  runBrowser(["click", ".model-picker__trigger--thinking"]);
   const modelChooserState = readBrowserJson(
     `JSON.stringify({
       modelButtons: [...document.querySelectorAll('.model-picker__trigger')].map((button) => button.getAttribute('aria-label')),
-      modelText: document.querySelector('.model-picker__trigger')?.textContent?.trim(),
+      modelText: document.querySelector('.model-picker__trigger:not(.model-picker__trigger--thinking)')?.textContent?.trim(),
+      thinkingText: document.querySelector('.model-picker__trigger--thinking')?.textContent?.trim(),
+      thinkingOptions: document.querySelectorAll('.model-picker__thinking-option').length,
+      popoverAboveTrigger: (() => {
+        const popover = document.querySelector('.model-picker__popover')?.getBoundingClientRect();
+        const trigger = document.querySelector('.model-picker__trigger--thinking')?.getBoundingClientRect();
+        return Boolean(popover && trigger && popover.bottom <= trigger.top + 1);
+      })(),
     })`,
   );
   if (modelChooserState.modelButtons.length < 1) {
     throw new Error("Composer should expose the Pi model selector");
   }
-  if (modelChooserState.modelButtons.length < 2) {
-    throw new Error("Reasoning models should expose the thinking selector");
+  if (modelChooserState.modelButtons.length !== 2) {
+    throw new Error(
+      "Composer should expose separate model and thinking selectors",
+    );
+  }
+  if (
+    !modelChooserState.modelText ||
+    modelChooserState.modelText.includes("/")
+  ) {
+    throw new Error("Model selector should show the selected model");
+  }
+  if (
+    !/^(off|minimal|low|medium|high|xhigh|max)$/.test(
+      modelChooserState.thinkingText,
+    )
+  ) {
+    throw new Error("Thinking selector should show the selected level");
+  }
+  if (modelChooserState.thinkingOptions < 1) {
+    throw new Error(
+      "Thinking selector should expose thinking levels when opened",
+    );
+  }
+  if (!modelChooserState.popoverAboveTrigger) {
+    throw new Error("Model picker popover should open above the composer");
   }
 
   runBrowser(["set", "viewport", "599", "600"]);
@@ -417,6 +448,33 @@ try {
     );
   }
 
+  const floatingHeaderState = readBrowserJson(
+    `JSON.stringify({
+      headerChildren: Array.from(document.querySelector('.conversation-view__header')?.children ?? []).map((child) => child.className),
+      headerHeight: document.querySelector('.conversation-view__header')?.getBoundingClientRect().height,
+      headerPosition: getComputedStyle(document.querySelector('.conversation-view__header')).position,
+      messagesPaddingTop: getComputedStyle(document.querySelector('.conversation-view__messages')).paddingTop,
+      statusCard: document.querySelector('.conversation-status-light')?.parentElement === document.querySelector('.conversation-view__header'),
+      titleCard: document.querySelector('.conversation-view h1')?.parentElement?.classList.contains('conversation-view__title-card'),
+      titleOverflow: getComputedStyle(document.querySelector('.conversation-view h1')).textOverflow,
+      titleWhitespace: getComputedStyle(document.querySelector('.conversation-view h1')).whiteSpace,
+    })`,
+  );
+  if (
+    floatingHeaderState.headerChildren.length !== 2 ||
+    floatingHeaderState.statusCard !== true ||
+    floatingHeaderState.titleCard !== true ||
+    floatingHeaderState.headerPosition !== "absolute" ||
+    floatingHeaderState.messagesPaddingTop !== "82px" ||
+    floatingHeaderState.headerHeight >= 90 ||
+    floatingHeaderState.titleOverflow !== "ellipsis" ||
+    floatingHeaderState.titleWhitespace !== "nowrap"
+  ) {
+    throw new Error(
+      `Conversation header should use two compact floating cards: ${JSON.stringify(floatingHeaderState)}`,
+    );
+  }
+
   runBrowser(["click", ".conversation-process-toggle"]);
   runBrowser(["wait", "--text", "details.diff"]);
   const structuredToolState = readBrowserJson(
@@ -452,6 +510,14 @@ try {
   const conversationResponsiveState = readBrowserJson(
     `JSON.stringify({
       mode: document.querySelector('.sidebar')?.dataset.layoutMode,
+      header: (() => {
+        const status = document.querySelector('.conversation-status-light')?.getBoundingClientRect();
+        const title = document.querySelector('.conversation-view__title-card')?.getBoundingClientRect();
+        return {
+          sameRow: Boolean(status && title && Math.abs(status.top - title.top) <= 1),
+          titleWidth: title?.width,
+        };
+      })(),
       composer: (() => {
         const rect = document.querySelector('.conversation-view__composer')?.getBoundingClientRect();
         return rect ? { left: rect.left, right: rect.right, bottom: rect.bottom } : null;
@@ -461,6 +527,14 @@ try {
   );
   if (conversationResponsiveState.mode !== "topbar") {
     throw new Error("Conversation should use topbar navigation below 500px");
+  }
+  if (
+    !conversationResponsiveState.header?.sameRow ||
+    conversationResponsiveState.header.titleWidth <= 0
+  ) {
+    throw new Error(
+      `Conversation header cards should stay in one row at 499px: ${JSON.stringify(conversationResponsiveState.header)}`,
+    );
   }
   if (
     !conversationResponsiveState.composer ||

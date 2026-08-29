@@ -64,6 +64,7 @@
   "capability.study.label": "Learning breakdown",
   "capability.study.description": "Break difficult problems into executable steps",
   "model.select": "Select model",
+  "model.selectConfiguration": "Select model and thinking level",
   "model.list": "Model list",
   "model.search": "Search models",
   "model.noAvailable": "Connect an available model in Settings first",

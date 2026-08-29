@@ -28,20 +28,26 @@ export function ModelPicker(props: ModelPickerProps) {
         .includes(normalized),
     );
   };
-  const modelLabel = () =>
-    selectedModel()?.alias || selectedModel()?.name || t("model.noAvailable");
-  const thinkingLabel = () =>
-    t(
-      `model.thinking.${props.thinkingLevel ?? "medium"}`,
-      undefined,
-      t("model.thinking"),
-    );
-
+  const modelName = (model: AgentModel) =>
+    model.alias || model.name || model.id;
+  const modelProvider = (model: AgentModel) =>
+    model.providerId ?? model.provider;
+  const modelOptionLabel = (model: AgentModel) =>
+    `${modelProvider(model)}/${modelName(model)}`;
+  const modelLabel = () => {
+    const model = selectedModel();
+    return model ? modelName(model) : t("model.noAvailable");
+  };
+  const thinkingLevel = () => {
+    const model = selectedModel();
+    if (!model?.reasoning) return "off";
+    return props.thinkingLevel ?? model.defaultThinking ?? "medium";
+  };
   const chooseModel = (model: AgentModel) => {
     props.onModelChange?.(model);
     setModelMenuOpen(false);
-    setQuery("");
     setThinkingMenuOpen(false);
+    setQuery("");
   };
 
   return (
@@ -53,9 +59,12 @@ export function ModelPicker(props: ModelPickerProps) {
           aria-label={t("model.select")}
           class="model-picker__trigger"
           disabled={props.disabled}
-          title={selectedModel()?.id ?? t("model.noAvailable")}
+          title={modelLabel()}
           type="button"
-          onClick={() => setModelMenuOpen((open) => !open)}
+          onClick={() => {
+            setThinkingMenuOpen(false);
+            setModelMenuOpen((open) => !open);
+          }}
         >
           <Icon name="spark" size={15} />
           <span>{modelLabel()}</span>
@@ -98,11 +107,7 @@ export function ModelPicker(props: ModelPickerProps) {
                       onClick={() => chooseModel(model)}
                     >
                       <span>
-                        <strong>{model.alias || model.name}</strong>
-                        <small>
-                          {model.name} · {model.providerId ?? model.provider} ·{" "}
-                          {model.id}
-                        </small>
+                        <strong>{modelOptionLabel(model)}</strong>
                       </span>
                       <Show when={model.reasoning}>
                         <em>{t("model.thinking")}</em>
@@ -120,39 +125,51 @@ export function ModelPicker(props: ModelPickerProps) {
         <div class="model-picker model-picker--thinking">
           <button
             aria-expanded={thinkingMenuOpen()}
-            aria-haspopup="menu"
+            aria-haspopup="dialog"
             aria-label={t("model.thinkingLevel")}
             class="model-picker__trigger model-picker__trigger--thinking"
             disabled={props.disabled}
-            title={t("model.thinkingLevel")}
+            title={thinkingLevel()}
             type="button"
-            onClick={() => setThinkingMenuOpen((open) => !open)}
+            onClick={() => {
+              setModelMenuOpen(false);
+              setThinkingMenuOpen((open) => !open);
+            }}
           >
-            <span>{t("model.thinkingPrefix", { level: thinkingLabel() })}</span>
+            <span>{thinkingLevel()}</span>
             <Icon name="chevron-down" size={13} />
           </button>
           <Show when={thinkingMenuOpen()}>
             <div
-              class="model-picker__popover model-picker__popover--thinking"
-              role="menu"
+              aria-label={t("model.thinkingLevel")}
+              class="model-picker__popover"
+              role="dialog"
             >
-              <For each={selectedModel()?.thinkingLevels ?? []}>
-                {(level) => (
-                  <button
-                    aria-checked={props.thinkingLevel === level}
-                    class="model-picker__thinking-option"
-                    role="menuitemradio"
-                    type="button"
-                    onClick={() => {
-                      props.onThinkingChange?.(level);
-                      setThinkingMenuOpen(false);
-                    }}
-                  >
-                    {t(`model.thinking.${level}`)}
-                    <small>{level}</small>
-                  </button>
-                )}
-              </For>
+              <div class="model-picker__thinking-panel">
+                <h3>{t("model.thinkingLevel")}</h3>
+                <div
+                  aria-label={t("model.thinkingLevel")}
+                  class="model-picker__thinking-options"
+                  role="menu"
+                >
+                  <For each={selectedModel()?.thinkingLevels ?? []}>
+                    {(level) => (
+                      <button
+                        aria-checked={thinkingLevel() === level}
+                        class="model-picker__thinking-option"
+                        role="menuitemradio"
+                        type="button"
+                        onClick={() => {
+                          props.onThinkingChange?.(level);
+                          setThinkingMenuOpen(false);
+                        }}
+                      >
+                        <span>{t(`model.thinking.${level}`)}</span>
+                      </button>
+                    )}
+                  </For>
+                </div>
+              </div>
             </div>
           </Show>
         </div>

@@ -13,6 +13,27 @@ const task = {
 };
 
 describe("ConversationView", () => {
+  it("separates the status light and title into two floating cards", () => {
+    const bridge = createExplicitTestBridge({ completePrompt: false });
+    render(() => <ConversationView session={task} agentBridge={bridge} />);
+
+    const header = screen.getByRole("banner");
+    const statusLight = screen.getByRole("status", {
+      name: "运行状态：执行中",
+    });
+    const heading = screen.getByRole("heading", {
+      name: "Polish the home experience",
+    });
+
+    expect(statusLight.parentElement).toBe(header);
+    expect(
+      heading.parentElement?.classList.contains(
+        "conversation-view__title-card",
+      ),
+    ).toBe(true);
+    expect(header.querySelector(".conversation-view__heading")).toBeNull();
+  });
+
   it("keeps the real conversation header compact", () => {
     const bridge = createExplicitTestBridge({ completePrompt: false });
     render(() => <ConversationView session={task} agentBridge={bridge} />);

@@ -1,6 +1,5 @@
 #pragma once
 
-#include <QJSValue>
 #include <QObject>
 #include <QString>
 #include <QWidget>
@@ -17,7 +16,7 @@ class NativeShell : public QObject {
 
  public slots:
   QString getBootstrapToken() const;
-  void pickProjectDirectory(QJSValue callback);
+  QString pickProjectDirectory();
   void minimizeWindow();
   void hideWindow();
   void quitApp();

@@ -17,9 +17,7 @@ export interface NativeShell {
   getBootstrapToken?: (
     callback?: (token: string) => void,
   ) => string | Promise<string>;
-  pickProjectDirectory?: (
-    callback?: (path: string) => void,
-  ) => Promise<string | null> | void;
+  pickProjectDirectory?: () => string | null | Promise<string | null>;
   minimizeWindow?: () => void;
   hideWindow?: () => void;
   quitApp?: () => void;
@@ -628,35 +626,12 @@ export class NetworkAgentClient implements AgentBridge {
 
   async pickProjectDirectory(): Promise<string | null> {
     const shell = await resolveNativeShell();
-    if (shell && typeof shell.pickProjectDirectory === "function") {
-      try {
-        return await new Promise<string | null>((resolve) => {
-          let handled = false;
-          const res = shell.pickProjectDirectory!((path: string) => {
-            if (!handled) {
-              handled = true;
-              resolve(path || null);
-            }
-          });
-          if (res && typeof (res as any).then === "function") {
-            (res as Promise<string | null>)
-              .then((p) => {
-                if (!handled) {
-                  handled = true;
-                  resolve(p || null);
-                }
-              })
-              .catch(() => resolve(null));
-          } else if (typeof res === "string") {
-            handled = true;
-            resolve(res || null);
-          }
-        });
-      } catch {
-        return null;
-      }
+    if (!shell || typeof shell.pickProjectDirectory !== "function") {
+      throw new Error("Native project directory picker is unavailable");
     }
-    return null;
+
+    const result = shell.pickProjectDirectory!();
+    return (await result) || null;
   }
 
   private async command(command: any): Promise<any> {
