@@ -677,7 +677,13 @@ describe("ConversationView with AgentBridge", () => {
     expect(screen.getByText("构建").tagName).toBe("STRONG");
     expect(screen.getByText("inline code").tagName).toBe("CODE");
     expect(screen.getByRole("table")).toBeTruthy();
-    expect(screen.getByText("const ready = true;").tagName).toBe("CODE");
+    expect(
+      screen.getByText(
+        (_, element) =>
+          element?.tagName === "CODE" &&
+          element.textContent?.includes("const ready = true;"),
+      ),
+    ).toBeTruthy();
 
     const safeLink = screen.getByRole("link", { name: "安全链接" });
     expect(safeLink.getAttribute("href")).toBe("https://example.com");

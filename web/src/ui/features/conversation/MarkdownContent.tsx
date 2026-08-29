@@ -1,5 +1,5 @@
 import DOMPurify from "dompurify";
-import { marked } from "marked";
+import { Marked } from "marked";
 import {
   createEffect,
   createMemo,
@@ -7,17 +7,25 @@ import {
   onCleanup,
   untrack,
 } from "solid-js";
+import { getHighlighterReadySignal, highlightCode } from "./shiki-highlighter";
+
+const markedRenderer = new Marked({
+  async: false,
+  breaks: true,
+  gfm: true,
+  renderer: {
+    code({ text, lang }: { text: string; lang?: string }) {
+      return highlightCode(text, lang);
+    },
+  },
+});
 
 function renderMarkdown(source: string): HTMLElement {
-  const rendered = marked.parse(source, {
-    async: false,
-    breaks: true,
-    gfm: true,
-  });
+  const rendered = markedRenderer.parse(source) as string;
   const sanitized = DOMPurify.sanitize(rendered, {
-    ALLOW_DATA_ATTR: false,
-    FORBID_ATTR: ["style"],
-    FORBID_TAGS: ["style", "iframe", "object", "embed", "form"],
+    ALLOW_DATA_ATTR: true,
+    FORBID_TAGS: ["style", "iframe", "object", "embed", "form", "script"],
+    ADD_ATTR: ["tabindex", "style"],
     SANITIZE_NAMED_PROPS: true,
     USE_PROFILES: { html: true },
   });
@@ -149,7 +157,12 @@ export function MarkdownContent(props: {
     }
   });
 
-  const markdown = createMemo(() => renderMarkdown(displayedContent()));
+  const isHighlighterReady = getHighlighterReadySignal();
+
+  const markdown = createMemo(() => {
+    isHighlighterReady();
+    return renderMarkdown(displayedContent());
+  });
 
   createEffect(() => {
     patchChildren(markdownRoot, markdown());
