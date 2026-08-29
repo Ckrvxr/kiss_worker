@@ -24,6 +24,7 @@
     sans-serif;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
+  text-autospace: normal;
   --cream: #fff8eb;
   --cream-strong: #fff1d6;
   --surface: #fffdf9;
@@ -67,6 +68,23 @@ body,
 
 body {
   overflow: hidden;
+  text-autospace: normal;
+}
+
+code,
+kbd,
+samp,
+pre,
+.code,
+pre code,
+.conversation-markdown pre,
+.conversation-markdown pre code,
+.conversation-markdown :not(pre) > code,
+.conversation-tool-result,
+.conversation-tool-result__value,
+.conversation-tool-result__value code,
+.conversation-message__error-detail {
+  text-autospace: no-autospace;
 }
 
 button,
