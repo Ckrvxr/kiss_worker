@@ -2,11 +2,18 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import {
   createAgentSession,
+  DefaultResourceLoader,
   ModelRuntime,
   SessionManager,
+  SettingsManager,
 } from "@earendil-works/pi-coding-agent";
+import {
+  getEnabledPiBuiltinTools,
+  PI_BUILTIN_TOOLS,
+} from "@kiss-worker/protocol";
 import type {
   AgentEvent,
+  AgentSettings,
   Brand,
   EventId,
   MessageId,
@@ -346,6 +353,50 @@ export function serializeAgentEvent(
 export interface PiRuntimeOptions {
   agentDir: string;
   sessionDir: string;
+  getSettings?: () => AgentSettings;
+}
+
+export function getPiSettingsOverrides(
+  settings: Readonly<Record<string, unknown>>,
+): { defaultTools: ReturnType<typeof getEnabledPiBuiltinTools> } {
+  return { defaultTools: getEnabledPiBuiltinTools(settings) };
+}
+
+const piBuiltinToolNames: ReadonlySet<string> = new Set<string>(
+  PI_BUILTIN_TOOLS.map(({ name }) => name),
+);
+
+type PiToolSession = {
+  getActiveToolNames(): string[];
+  setActiveToolsByName(toolNames: string[]): void;
+};
+
+export function mergePiBuiltinTools(
+  activeToolNames: readonly string[],
+  enabledBuiltinToolNames: readonly string[],
+): string[] {
+  const enabled = new Set(
+    enabledBuiltinToolNames.filter((name) => piBuiltinToolNames.has(name)),
+  );
+  const merged = activeToolNames.filter(
+    (name) => !piBuiltinToolNames.has(name) || enabled.has(name),
+  );
+
+  for (const name of enabledBuiltinToolNames) {
+    if (piBuiltinToolNames.has(name) && !merged.includes(name)) {
+      merged.push(name);
+    }
+  }
+  return merged;
+}
+
+export function applyPiBuiltinTools(
+  session: PiToolSession,
+  enabledBuiltinToolNames: readonly string[],
+): void {
+  session.setActiveToolsByName(
+    mergePiBuiltinTools(session.getActiveToolNames(), enabledBuiltinToolNames),
+  );
 }
 
 export class PiSdkAdapter implements ManagedRuntimeFactory<AgentEvent> {
@@ -353,17 +404,20 @@ export class PiSdkAdapter implements ManagedRuntimeFactory<AgentEvent> {
   readonly #controller: ModelController;
   readonly #agentDir: string;
   readonly #sessionDir: string;
+  readonly #getSettings: () => AgentSettings;
 
   private constructor(
     runtime: any,
     controller: ModelController,
     agentDir: string,
     sessionDir: string,
+    getSettings: () => AgentSettings,
   ) {
     this.#runtime = runtime;
     this.#controller = controller;
     this.#agentDir = agentDir;
     this.#sessionDir = sessionDir;
+    this.#getSettings = getSettings;
   }
 
   static async create(options: PiRuntimeOptions): Promise<PiSdkAdapter> {
@@ -381,6 +435,7 @@ export class PiSdkAdapter implements ManagedRuntimeFactory<AgentEvent> {
       controller,
       options.agentDir,
       options.sessionDir,
+      options.getSettings ?? (() => ({})),
     );
   }
 
@@ -411,6 +466,15 @@ export class PiSdkAdapter implements ManagedRuntimeFactory<AgentEvent> {
             id: input.sessionId,
           });
 
+    const settingsManager = SettingsManager.create(input.cwd, this.#agentDir);
+    const resourceLoader = new DefaultResourceLoader({
+      cwd: input.cwd,
+      agentDir: this.#agentDir,
+      settingsManager,
+    });
+    await resourceLoader.reload();
+    settingsManager.applyOverrides(getPiSettingsOverrides(this.#getSettings()));
+
     const created = await createAgentSession({
       cwd: input.cwd,
       agentDir: this.#agentDir,
@@ -420,6 +484,8 @@ export class PiSdkAdapter implements ManagedRuntimeFactory<AgentEvent> {
         ? { thinkingLevel: input.thinkingLevel }
         : {}),
       sessionManager,
+      settingsManager,
+      resourceLoader,
     });
 
     const session = created.session;
@@ -451,6 +517,9 @@ export class PiSdkAdapter implements ManagedRuntimeFactory<AgentEvent> {
       sessionFile: sessionManager.getSessionFile(),
       rawSession: session,
       async bindExtensions() {},
+      setBuiltinTools(toolNames: readonly string[]) {
+        applyPiBuiltinTools(session, toolNames);
+      },
       subscribe(listener: (event: AgentEvent) => void) {
         listeners.add(listener);
         return () => listeners.delete(listener);

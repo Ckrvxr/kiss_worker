@@ -12,6 +12,7 @@ type FakeEvent = { type: string };
 
 class FakeSession implements ManagedSession<FakeEvent> {
   readonly listeners = new Set<(event: FakeEvent) => void>();
+  activeToolNames = ["read", "bash"];
   bindCount = 0;
   unsubscribeCount = 0;
 
@@ -22,6 +23,10 @@ class FakeSession implements ManagedSession<FakeEvent> {
 
   async bindExtensions(): Promise<void> {
     this.bindCount += 1;
+  }
+
+  setBuiltinTools(toolNames: readonly string[]): void {
+    this.activeToolNames = [...toolNames];
   }
 
   subscribe(listener: (event: FakeEvent) => void): () => void {
@@ -169,6 +174,35 @@ describe("SessionRegistry", () => {
     expect(replacement.bindCount).toBe(1);
     expect(events).toEqual([{ type: "current" }]);
     expect(registry.list()[0]?.piSessionId).toBe("pi-replacement");
+    await registry.dispose();
+  });
+
+  it("updates built-in tools on every active session immediately", async () => {
+    const factory = new FakeFactory();
+    const registry = new SessionRegistry(factory, () => {});
+    const firstId = sessionId("session-a");
+    const secondId = sessionId("session-b");
+    await registry.open({ sessionId: firstId, cwd: "/a" });
+    await registry.open({ sessionId: secondId, cwd: "/b" });
+
+    const running = deferred();
+    const queuedWork = registry.execute(firstId, async () => {
+      await running.promise;
+    });
+    await Promise.resolve();
+
+    registry.updateBuiltinTools(["read", "grep"]);
+
+    expect(factory.runtimes.get(firstId)?.session.activeToolNames).toEqual([
+      "read",
+      "grep",
+    ]);
+    expect(factory.runtimes.get(secondId)?.session.activeToolNames).toEqual([
+      "read",
+      "grep",
+    ]);
+    running.release();
+    await queuedWork;
     await registry.dispose();
   });
 

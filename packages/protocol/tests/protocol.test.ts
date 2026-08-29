@@ -8,7 +8,9 @@ import {
   ErrorEnvelopeSchema,
   HealthResponseSchema,
   OfficialCommandSchema,
+  PI_BUILTIN_TOOLS,
   ServerEventSchema,
+  getEnabledPiBuiltinTools,
 } from "../src/index.js";
 
 const snapshot = {
@@ -27,6 +29,54 @@ const snapshot = {
 };
 
 describe("official protocol schemas", () => {
+  it("derives Pi built-in tools from independent boolean settings", () => {
+    expect(PI_BUILTIN_TOOLS.map((tool) => tool.name)).toEqual([
+      "read",
+      "bash",
+      "powershell",
+      "edit",
+      "write",
+      "grep",
+      "find",
+      "ls",
+    ]);
+    expect(getEnabledPiBuiltinTools({})).toEqual([
+      "read",
+      "bash",
+      "edit",
+      "write",
+    ]);
+    expect(
+      getEnabledPiBuiltinTools({
+        "pi-tool-read": false,
+        "pi-tool-grep": true,
+        "pi-tool-write": false,
+      }),
+    ).toEqual(["bash", "edit", "grep"]);
+  });
+
+  it("ignores malformed values and unknown tool settings", () => {
+    expect(
+      getEnabledPiBuiltinTools({
+        "pi-tool-read": "disabled",
+        "pi-tool-bash": "enabled",
+        "pi-tool-edit": 1 as never,
+        "unknown-setting": true,
+      }),
+    ).toEqual(["read", "bash", "edit", "write"]);
+  });
+
+  it("accepts legacy string booleans for persisted tool settings", () => {
+    expect(
+      getEnabledPiBuiltinTools({
+        "pi-tool-read": "false",
+        "pi-tool-bash": "true",
+        "pi-tool-edit": "false",
+        "pi-tool-grep": "true",
+      }),
+    ).toEqual(["bash", "write", "grep"]);
+  });
+
   it("accepts the minimal health and application snapshots", () => {
     expect(
       Value.Check(HealthResponseSchema, {

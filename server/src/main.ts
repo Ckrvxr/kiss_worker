@@ -91,7 +91,11 @@ async function start(): Promise<void> {
     "KISS_WORKER_PI_SESSION_DIR",
   );
 
-  const piAdapter = await PiSdkAdapter.create({ agentDir, sessionDir });
+  const piAdapter = await PiSdkAdapter.create({
+    agentDir,
+    sessionDir,
+    getSettings: () => database.getAllSettings(),
+  });
   const broadcaster = new EventBroadcaster(serverInstanceId);
 
   const sessionRegistry = new SessionRegistry(piAdapter, (sessionId, event) => {

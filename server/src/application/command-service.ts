@@ -182,10 +182,12 @@ export class CommandService {
         for (const [key, value] of Object.entries(command.settings)) {
           this.#database.setSetting(key, value, now);
         }
+        const settings = this.#database.getAllSettings();
+        this.#sessionService.updateBuiltinTools(settings);
         this.#broadcaster.incrementRevision();
         this.#broadcaster.broadcast({
           type: "settings.updated",
-          payload: this.#database.getAllSettings(),
+          payload: settings,
         });
         return { ok: true };
       }

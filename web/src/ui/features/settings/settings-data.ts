@@ -1,4 +1,8 @@
 import type { Translate } from "../../../i18n/i18n";
+import {
+  PI_BUILTIN_TOOLS,
+  type PiBuiltinToolName,
+} from "@kiss-worker/protocol";
 
 export type SettingsGroupId = "ui" | "model" | "power" | "environment";
 
@@ -89,6 +93,17 @@ const settingsControls = {
       defaultValue,
     };
   },
+};
+
+const piBuiltinToolLabels: Record<PiBuiltinToolName, string> = {
+  read: "读取文件",
+  bash: "执行 Bash 命令",
+  powershell: "执行 PowerShell 命令",
+  edit: "编辑文件",
+  write: "写入文件",
+  grep: "搜索文件内容",
+  find: "查找文件",
+  ls: "列出目录",
 };
 
 export const settingsGroups: readonly SettingsGroup[] = [
@@ -247,15 +262,15 @@ export const settingsGroups: readonly SettingsGroup[] = [
       {
         id: "mcp",
         label: "工具",
-        description: "预览 MCP server 的连接状态。",
+        description: "管理 Pi 提供给模型使用的内置工具，切换后立即生效。",
         group: "power",
-        controls: [
-          settingsControls.select("mcp-status", "连接状态", [
-            "未配置",
-            "演示在线",
-          ]),
-          settingsControls.action("mcp-manage", "MCP 管理", "查看 MCP 演示"),
-        ],
+        controls: PI_BUILTIN_TOOLS.map((tool) =>
+          settingsControls.toggle(
+            tool.settingKey,
+            piBuiltinToolLabels[tool.name],
+            tool.defaultEnabled,
+          ),
+        ),
       },
       {
         id: "skills",

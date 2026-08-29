@@ -125,4 +125,62 @@ describe("command service idempotency and receipts", () => {
     expect(openReceipt.state).toBe("succeeded");
     expect((openReceipt as any).result.id).toBe("custom-session-123");
   });
+
+  it("applies tool settings to active sessions immediately", async () => {
+    const db = new AppDatabase(":memory:");
+    const broadcaster = new EventBroadcaster("test-server" as ServerInstanceId);
+    let activeToolNames = ["read", "bash", "edit", "write"];
+    const mockFactory = {
+      create: async (input: any) => ({
+        session: {
+          sessionId: input.sessionId,
+          sessionFile: "/tmp/session.jsonl",
+          bindExtensions: async () => {},
+          setBuiltinTools: (toolNames: readonly string[]) => {
+            activeToolNames = [...toolNames];
+          },
+          subscribe: () => () => {},
+          getHistory: () => ({ messages: [] }),
+          getSelectedModel: () => null,
+          getThinkingLevel: () => null,
+          prompt: async () => {},
+          abort: async () => {},
+        },
+        dispose: async () => {},
+      }),
+    };
+    const registry = new SessionRegistry(mockFactory as any, () => {});
+    const sessionService = new SessionService(db, registry, broadcaster);
+    const commandService = new CommandService(db, sessionService, broadcaster);
+
+    const createReceipt = await commandService.execute({
+      clientCommandId: "cmd-tool-session",
+      command: {
+        type: "session.create",
+        sessionId: "tool-session-123" as SessionId,
+        title: "Tool Settings",
+        cwd: "/tmp/project",
+      },
+    });
+
+    expect(createReceipt.state).toBe("succeeded");
+
+    const settingsReceipt = await commandService.execute({
+      clientCommandId: "cmd-tool-settings",
+      command: {
+        type: "settings.update",
+        settings: {
+          "pi-tool-read": true,
+          "pi-tool-bash": false,
+          "pi-tool-edit": false,
+          "pi-tool-write": false,
+          "pi-tool-grep": true,
+        },
+      },
+    });
+
+    expect(settingsReceipt.state).toBe("succeeded");
+    expect(activeToolNames).toEqual(["read", "grep"]);
+    await registry.dispose();
+  });
 });

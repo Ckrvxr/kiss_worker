@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import type {
+  AgentSettings,
   SessionHistory,
   SessionId,
   SessionSnapshot,
@@ -10,6 +11,7 @@ import type {
   ThinkingLevel,
   TurnId,
 } from "@kiss-worker/protocol";
+import { getEnabledPiBuiltinTools } from "@kiss-worker/protocol";
 import type { AppDatabase, TaskRecord } from "../storage/database.js";
 import type { EventBroadcaster } from "./event-broadcaster.js";
 import type { SessionRegistry } from "../pi/session-registry.js";
@@ -237,6 +239,10 @@ export class SessionService {
         await runtime.session.setThinkingLevel(thinkingLevel);
       }
     });
+  }
+
+  updateBuiltinTools(settings: Readonly<AgentSettings>): void {
+    this.#registry.updateBuiltinTools(getEnabledPiBuiltinTools(settings));
   }
 
   async deleteSession(sessionId: SessionId): Promise<void> {

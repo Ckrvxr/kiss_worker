@@ -120,6 +120,17 @@ function isValidControlValue(
   return false;
 }
 
+function normalizePersistedValue(
+  control: SettingsControl,
+  value: SettingsValue,
+): SettingsValue {
+  if (control.kind === "toggle") {
+    if (value === "true") return true;
+    if (value === "false") return false;
+  }
+  return value;
+}
+
 export function createSettingsValues(
   groups: readonly SettingsGroup[],
   persisted: unknown,
@@ -133,7 +144,12 @@ export function createSettingsValues(
   for (const [id, value] of Object.entries(persisted)) {
     if (!isSettingsValue(value)) continue;
     const control = controls.get(id);
-    if (control && isValidControlValue(control, value)) values[id] = value;
+    const normalizedValue = control
+      ? normalizePersistedValue(control, value)
+      : value;
+    if (control && isValidControlValue(control, normalizedValue)) {
+      values[id] = normalizedValue;
+    }
     if (!control && id in values && typeof values[id] === typeof value) {
       values[id] = value;
     }

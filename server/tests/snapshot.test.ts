@@ -98,6 +98,37 @@ describe("application snapshot transport", () => {
     });
   });
 
+  it("preserves boolean settings through the command transport", async () => {
+    const { app, cookie } = await authenticatedApp(new AppDatabase(":memory:"));
+
+    const update = await app.inject({
+      method: "POST",
+      url: "/api/commands",
+      headers: {
+        host: HOST,
+        origin: ORIGIN,
+        cookie,
+        "content-type": "application/json",
+      },
+      payload: {
+        clientCommandId: "settings-bool-1",
+        command: {
+          type: "settings.update",
+          settings: { "pi-tool-grep": true },
+        },
+      },
+    });
+
+    const snapshot = await app.inject({
+      method: "GET",
+      url: "/api/snapshot",
+      headers: { host: HOST, cookie },
+    });
+
+    expect(update.statusCode).toBe(200);
+    expect(snapshot.json().settings["pi-tool-grep"]).toBe(true);
+  });
+
   it("serves the built official Web entry without exposing the filesystem", async () => {
     const webRoot = await mkdtemp(join(tmpdir(), "kiss-worker-web-"));
     await writeFile(

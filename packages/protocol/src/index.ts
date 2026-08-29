@@ -84,8 +84,40 @@ export const PaginatedSessionSummarySchema = strictObject({
 
 export const AgentSettingsSchema = Type.Record(
   Type.String({ minLength: 1, maxLength: 256 }),
-  Type.Union([Type.String({ maxLength: 4096 }), Type.Boolean()]),
+  Type.Union([Type.Boolean(), Type.String({ maxLength: 4096 })]),
 );
+
+export const PI_BUILTIN_TOOLS = [
+  { name: "read", settingKey: "pi-tool-read", defaultEnabled: true },
+  { name: "bash", settingKey: "pi-tool-bash", defaultEnabled: true },
+  {
+    name: "powershell",
+    settingKey: "pi-tool-powershell",
+    defaultEnabled: false,
+  },
+  { name: "edit", settingKey: "pi-tool-edit", defaultEnabled: true },
+  { name: "write", settingKey: "pi-tool-write", defaultEnabled: true },
+  { name: "grep", settingKey: "pi-tool-grep", defaultEnabled: false },
+  { name: "find", settingKey: "pi-tool-find", defaultEnabled: false },
+  { name: "ls", settingKey: "pi-tool-ls", defaultEnabled: false },
+] as const;
+
+export type PiBuiltinToolName = (typeof PI_BUILTIN_TOOLS)[number]["name"];
+
+function readBooleanSetting(value: unknown, fallback: boolean): boolean {
+  if (typeof value === "boolean") return value;
+  if (value === "true") return true;
+  if (value === "false") return false;
+  return fallback;
+}
+
+export function getEnabledPiBuiltinTools(
+  settings: Readonly<Record<string, unknown>>,
+): PiBuiltinToolName[] {
+  return PI_BUILTIN_TOOLS.filter(({ settingKey, defaultEnabled }) => {
+    return readBooleanSetting(settings[settingKey], defaultEnabled);
+  }).map(({ name }) => name);
+}
 
 export const AgentProviderAuthSchema = strictObject({
   apiKey: Type.Boolean(),

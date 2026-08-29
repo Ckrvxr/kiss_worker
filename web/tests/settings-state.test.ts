@@ -144,6 +144,33 @@ describe("settings data", () => {
     ]);
   });
 
+  it("lists every Pi built-in tool with Pi's default enabled state", () => {
+    const tools = findSettingsEntry("mcp");
+
+    expect(tools?.controls.map((control) => control.id)).toEqual([
+      "pi-tool-read",
+      "pi-tool-bash",
+      "pi-tool-powershell",
+      "pi-tool-edit",
+      "pi-tool-write",
+      "pi-tool-grep",
+      "pi-tool-find",
+      "pi-tool-ls",
+    ]);
+
+    const defaults = createDefaultSettingsValues(settingsGroups);
+    expect(tools?.controls.map((control) => defaults[control.id])).toEqual([
+      true,
+      true,
+      false,
+      true,
+      true,
+      false,
+      false,
+      false,
+    ]);
+  });
+
   it("returns all groups and entries for an empty query", () => {
     expect(filterSettingsGroups(settingsGroups, "")).toEqual(settingsGroups);
   });
@@ -164,6 +191,16 @@ describe("settings data", () => {
     expect(values["browser-use"]).toBe(true);
     expect(values["unknown-setting"]).toBeUndefined();
     expect(values["debug-mode"]).toBe(false);
+  });
+
+  it("restores legacy string booleans for toggle controls", () => {
+    const values = createSettingsValues(settingsGroups, {
+      "pi-tool-grep": "true",
+      "pi-tool-bash": "false",
+    });
+
+    expect(values["pi-tool-grep"]).toBe(true);
+    expect(values["pi-tool-bash"]).toBe(false);
   });
 
   it("extracts the saved language for app startup", () => {

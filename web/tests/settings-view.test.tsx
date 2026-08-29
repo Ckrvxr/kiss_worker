@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "../src/i18n/i18n";
 import type { AgentBridge, AgentSettings } from "../src/bridge/agent-contract";
 import { SettingsView } from "../src/ui/features/settings/SettingsView";
+import { createExplicitTestBridge } from "./support/test-agent-bridge";
 
 function renderSettings(
   entryId: string,
@@ -112,6 +113,72 @@ describe("SettingsView", () => {
     ]) {
       expect(screen.queryByText(label)).toBeNull();
     }
+  });
+
+  it("renders Pi built-in tool toggles instead of the MCP placeholder", async () => {
+    renderSettings("mcp");
+
+    expect(screen.getByRole("heading", { name: "设置 · 工具" })).toBeTruthy();
+    expect(screen.queryByRole("combobox", { name: "连接状态" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "MCP 管理" })).toBeNull();
+
+    expect(screen.getByRole("checkbox", { name: "读取文件" })).toHaveProperty(
+      "checked",
+      true,
+    );
+    expect(
+      screen.getByRole("checkbox", { name: "执行 Bash 命令" }),
+    ).toHaveProperty("checked", true);
+    expect(
+      screen.getByRole("checkbox", { name: "执行 PowerShell 命令" }),
+    ).toHaveProperty("checked", false);
+    expect(screen.getByRole("checkbox", { name: "编辑文件" })).toHaveProperty(
+      "checked",
+      true,
+    );
+    expect(screen.getByRole("checkbox", { name: "写入文件" })).toHaveProperty(
+      "checked",
+      true,
+    );
+    expect(
+      screen.getByRole("checkbox", { name: "搜索文件内容" }),
+    ).toHaveProperty("checked", false);
+    expect(screen.getByRole("checkbox", { name: "查找文件" })).toHaveProperty(
+      "checked",
+      false,
+    );
+    expect(screen.getByRole("checkbox", { name: "列出目录" })).toHaveProperty(
+      "checked",
+      false,
+    );
+
+    await fireEvent.click(
+      screen.getByRole("checkbox", { name: "执行 Bash 命令" }),
+    );
+    expect(
+      screen.getByRole("checkbox", { name: "执行 Bash 命令" }),
+    ).toHaveProperty("checked", false);
+    expect(
+      screen.getByRole("status", { name: "设置反馈" }).textContent,
+    ).toContain("执行 Bash 命令：已关闭");
+  });
+
+  it("persists Pi built-in tool changes through the runtime bridge", async () => {
+    const bridge = createExplicitTestBridge({
+      settings: { "pi-tool-bash": true },
+    });
+
+    renderSettings("mcp", vi.fn(), bridge);
+    const bash = screen.getByRole("checkbox", { name: "执行 Bash 命令" });
+    await waitFor(() => expect(bash).toHaveProperty("checked", true));
+
+    await fireEvent.click(bash);
+
+    await waitFor(() =>
+      expect(bridge.saveSettings).toHaveBeenCalledWith(
+        expect.objectContaining({ "pi-tool-bash": false }),
+      ),
+    );
   });
 
   it("shows deferred pages as being in development without their old controls", () => {
