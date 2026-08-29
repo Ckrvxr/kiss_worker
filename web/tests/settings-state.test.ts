@@ -4,6 +4,7 @@ import {
   filterSettingsGroups,
   flattenSettingsEntries,
   findSettingsEntry,
+  getVisiblePiBuiltinTools,
   settingsGroups,
 } from "../src/ui/features/settings/settings-data";
 import {
@@ -149,26 +150,35 @@ describe("settings data", () => {
 
     expect(tools?.controls.map((control) => control.id)).toEqual([
       "pi-tool-read",
-      "pi-tool-bash",
-      "pi-tool-powershell",
-      "pi-tool-edit",
       "pi-tool-write",
+      "pi-tool-edit",
+      "pi-tool-bash",
+      "pi-tool-ls",
       "pi-tool-grep",
       "pi-tool-find",
-      "pi-tool-ls",
+      "pi-tool-powershell",
     ]);
 
     const defaults = createDefaultSettingsValues(settingsGroups);
     expect(tools?.controls.map((control) => defaults[control.id])).toEqual([
       true,
       true,
+      true,
+      true,
       false,
-      true,
-      true,
       false,
       false,
       false,
     ]);
+  });
+
+  it("hides PowerShell from the tools page on macOS", () => {
+    expect(
+      getVisiblePiBuiltinTools("MacIntel Macintosh").map((tool) => tool.name),
+    ).toEqual(["read", "write", "edit", "bash", "ls", "grep", "find"]);
+    expect(
+      getVisiblePiBuiltinTools("Linux x86_64").map((tool) => tool.name),
+    ).toContain("powershell");
   });
 
   it("returns all groups and entries for an empty query", () => {

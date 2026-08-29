@@ -346,12 +346,12 @@ describe("Kiss Worker app shell", () => {
     await fireEvent.click(screen.getByRole("button", { name: "设置" }));
 
     expect(window.location.pathname).toBe("/settings/general");
-    expect(screen.getByRole("heading", { name: "设置 · 常规" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "常规" })).toBeTruthy();
 
     await fireEvent.click(screen.getByRole("button", { name: "外观" }));
 
     expect(window.location.pathname).toBe("/settings/appearance");
-    expect(screen.getByRole("heading", { name: "设置 · 外观" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "外观" })).toBeTruthy();
   });
 
   it("keeps persisted session order stable when switching sessions", async () => {

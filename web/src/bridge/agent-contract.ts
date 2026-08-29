@@ -1,3 +1,17 @@
+import type {
+  EnvironmentCheckFailureCode,
+  EnvironmentCheckId,
+  EnvironmentCheckResult,
+  EnvironmentIntegrityResponse,
+} from "@kiss-worker/protocol";
+
+export type {
+  EnvironmentCheckFailureCode,
+  EnvironmentCheckId,
+  EnvironmentCheckResult,
+  EnvironmentIntegrityResponse,
+};
+
 export type AgentSessionState = "ready" | "running" | "stopped" | "error";
 
 export type AgentHistoryTool = {
@@ -233,6 +247,7 @@ export interface AgentBridge {
   saveSession(session: AgentSessionRecord): Promise<void>;
   loadSettings?(): Promise<AgentSettings>;
   saveSettings?(settings: AgentSettings): Promise<void>;
+  getEnvironmentIntegrity?(): Promise<EnvironmentIntegrityResponse>;
   deleteSession(sessionId: string): Promise<void>;
   openSession(input: {
     sessionId: string;

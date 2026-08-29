@@ -87,6 +87,44 @@ export const AgentSettingsSchema = Type.Record(
   Type.Union([Type.Boolean(), Type.String({ maxLength: 4096 })]),
 );
 
+export const EnvironmentCheckIdSchema = Type.Union([
+  Type.Literal("node"),
+  Type.Literal("pi"),
+  Type.Literal("rg"),
+  Type.Literal("fd"),
+]);
+
+export const EnvironmentCheckFailureCodeSchema = Type.Union([
+  Type.Literal("not-found"),
+  Type.Literal("non-zero-exit"),
+  Type.Literal("timeout"),
+  Type.Literal("version-too-old"),
+  Type.Literal("invalid-version"),
+  Type.Literal("execution-error"),
+]);
+
+export const EnvironmentCheckResultSchema = Type.Union([
+  strictObject({
+    id: EnvironmentCheckIdSchema,
+    status: Type.Literal("available"),
+    version: Type.String({ minLength: 1, maxLength: 64 }),
+  }),
+  strictObject({
+    id: EnvironmentCheckIdSchema,
+    status: Type.Literal("invalid"),
+    reasonCode: EnvironmentCheckFailureCodeSchema,
+    version: Type.Optional(Type.String({ minLength: 1, maxLength: 64 })),
+  }),
+]);
+
+export const EnvironmentIntegrityResponseSchema = strictObject({
+  checkedAt: Type.String({ minLength: 1, maxLength: 64 }),
+  items: Type.Array(EnvironmentCheckResultSchema, {
+    minItems: 4,
+    maxItems: 4,
+  }),
+});
+
 export const PI_BUILTIN_TOOLS = [
   { name: "read", settingKey: "pi-tool-read", defaultEnabled: true },
   { name: "bash", settingKey: "pi-tool-bash", defaultEnabled: true },
@@ -595,6 +633,16 @@ export type PaginatedSessionSummary = Static<
   typeof PaginatedSessionSummarySchema
 >;
 export type AgentSettings = Static<typeof AgentSettingsSchema>;
+export type EnvironmentCheckId = Static<typeof EnvironmentCheckIdSchema>;
+export type EnvironmentCheckFailureCode = Static<
+  typeof EnvironmentCheckFailureCodeSchema
+>;
+export type EnvironmentCheckResult = Static<
+  typeof EnvironmentCheckResultSchema
+>;
+export type EnvironmentIntegrityResponse = Static<
+  typeof EnvironmentIntegrityResponseSchema
+>;
 export type AgentProviderAuth = Static<typeof AgentProviderAuthSchema>;
 export type AgentProviderConfig = Static<typeof AgentProviderConfigSchema>;
 export type AgentProviderPreset = Static<typeof AgentProviderPresetSchema>;

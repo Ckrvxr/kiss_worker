@@ -23,6 +23,7 @@ import {
 import { SettingsSelect } from "./SettingsSelect";
 import { ModelAccessPanel } from "./ModelAccessPanel";
 import { AppUpdatePanel } from "./AppUpdatePanel";
+import { EnvironmentIntegrityPanel } from "./EnvironmentIntegrityPanel";
 import type {
   AgentBridge,
   AgentModelCatalog,
@@ -238,6 +239,34 @@ function SettingsDevelopmentPanel() {
   );
 }
 
+function SettingsDefaultPanel(props: {
+  entry: SettingsEntry;
+  values: SettingsValues;
+  onChange: (control: SettingsControl, value: SettingsValue) => void;
+  onAction: (control: SettingsControl) => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <>
+      <div class="settings-control-list">
+        <For each={props.entry.controls}>
+          {(control) => (
+            <SettingsControlRow
+              control={control}
+              value={props.values[control.id] ?? ""}
+              onAction={() => props.onAction(control)}
+              onChange={(value) => props.onChange(control, value)}
+            />
+          )}
+        </For>
+      </div>
+      <Show when={props.entry.panel === "app-update"}>
+        <AppUpdatePanel />
+      </Show>
+    </>
+  );
+}
+
 export function SettingsView(props: SettingsViewProps) {
   const { setPreference, t } = useI18n();
   const localizedGroups = () => localizeSettingsGroups(settingsGroups, t);
@@ -343,7 +372,6 @@ export function SettingsView(props: SettingsViewProps) {
     <main class="settings-view">
       <header class="settings-view__header">
         <div>
-          <p class="eyebrow">{t("settings.eyebrow")}</p>
           <h1>{t("settings.title")}</h1>
           <Show
             when={entry()?.id === "oauth-api"}
@@ -354,7 +382,18 @@ export function SettingsView(props: SettingsViewProps) {
             <p class="settings-view__subtitle">{t("settings.modelSubtitle")}</p>
           </Show>
         </div>
-        <span class="settings-view__badge">{t("settings.badge")}</span>
+        <Show when={feedback()}>
+          {(message) => (
+            <p
+              aria-label={t("settings.feedback")}
+              aria-live="polite"
+              class="settings-view__feedback"
+              role="status"
+            >
+              {message()}
+            </p>
+          )}
+        </Show>
       </header>
 
       <div class="settings-view__layout">
@@ -407,14 +446,7 @@ export function SettingsView(props: SettingsViewProps) {
               {(activeEntry) => (
                 <>
                   <Show when={activeEntry().id !== "oauth-api"}>
-                    <p class="settings-detail__eyebrow">
-                      {t("settings.current")}
-                    </p>
-                    <h2 id="settings-detail-title">
-                      {t("settings.detailTitle", {
-                        label: activeEntry().label,
-                      })}
-                    </h2>
+                    <h2 id="settings-detail-title">{activeEntry().label}</h2>
                     <p class="settings-detail__description">
                       {activeEntry().description}
                     </p>
@@ -423,36 +455,29 @@ export function SettingsView(props: SettingsViewProps) {
                     when={activeEntry().status === "development"}
                     fallback={
                       <>
-                        <Show
-                          when={activeEntry().id === "oauth-api"}
-                          fallback={
-                            <>
-                              <p class="settings-detail__notice" role="note">
-                                {t("settings.savedNotice")}
-                              </p>
-                              <div class="settings-control-list">
-                                <For each={activeEntry().controls}>
-                                  {(control) => (
-                                    <SettingsControlRow
-                                      control={control}
-                                      value={values()[control.id] ?? ""}
-                                      onAction={() => triggerAction(control)}
-                                      onChange={(value) =>
-                                        updateControl(control, value)
-                                      }
-                                    />
-                                  )}
-                                </For>
-                              </div>
-                              <Show when={activeEntry().panel === "app-update"}>
-                                <AppUpdatePanel />
-                              </Show>
-                            </>
-                          }
-                        >
+                        <Show when={activeEntry().id === "oauth-api"}>
                           <ModelAccessPanel
                             agentBridge={props.agentBridge}
                             onCatalogChange={props.onModelCatalogChange}
+                            onFeedback={setFeedback}
+                          />
+                        </Show>
+                        <Show when={activeEntry().id === "integrity"}>
+                          <EnvironmentIntegrityPanel
+                            agentBridge={props.agentBridge}
+                          />
+                        </Show>
+                        <Show
+                          when={
+                            activeEntry().id !== "oauth-api" &&
+                            activeEntry().id !== "integrity"
+                          }
+                        >
+                          <SettingsDefaultPanel
+                            entry={activeEntry()}
+                            onAction={triggerAction}
+                            onChange={updateControl}
+                            values={values()}
                           />
                         </Show>
                         <Show when={activeEntry().presets?.length}>
@@ -499,18 +524,6 @@ export function SettingsView(props: SettingsViewProps) {
                     }
                   >
                     <SettingsDevelopmentPanel />
-                  </Show>
-                  <Show when={feedback()}>
-                    {(message) => (
-                      <p
-                        aria-label={t("settings.feedback")}
-                        aria-live="polite"
-                        class="settings-detail__feedback"
-                        role="status"
-                      >
-                        {message()}
-                      </p>
-                    )}
                   </Show>
                 </>
               )}

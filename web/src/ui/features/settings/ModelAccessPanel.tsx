@@ -3,6 +3,7 @@ import {
   Show,
   createMemo,
   createSignal,
+  createEffect,
   onCleanup,
   onMount,
 } from "solid-js";
@@ -20,6 +21,7 @@ import { useI18n, type Translate } from "../../../i18n/i18n";
 export type ModelAccessPanelProps = {
   agentBridge?: AgentBridge;
   onCatalogChange?: (catalog: AgentModelCatalog) => void;
+  onFeedback?: (message: string | undefined) => void;
 };
 
 const emptyCatalog: AgentModelCatalog = {
@@ -66,6 +68,10 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
   const [editingModel, setEditingModel] = createSignal<AgentModel>();
   let apiKeySaveTimer: number | undefined;
   let apiKeySaveVersion = 0;
+
+  createEffect(() => {
+    props.onFeedback?.(feedback());
+  });
 
   const selectedProvider = createMemo(() =>
     catalog().providers.find(
@@ -816,13 +822,6 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
         </Show>
       </Show>
 
-      <Show when={feedback()}>
-        {(message) => (
-          <p aria-live="polite" class="settings-detail__feedback" role="status">
-            {message()}
-          </p>
-        )}
-      </Show>
       <Show when={providerPresetDialogOpen()}>
         <ProviderPresetDialog
           busy={busy()}

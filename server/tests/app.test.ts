@@ -1,6 +1,9 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { EnvironmentIntegrityResponse } from "@kiss-worker/protocol";
 
 import { createCoreApp } from "../src/app.js";
+import { createBootstrapAuthority } from "../src/auth.js";
+import type { EnvironmentIntegrityService } from "../src/application/environment-integrity-service.js";
 
 const apps: Array<Awaited<ReturnType<typeof createCoreApp>>> = [];
 
@@ -52,5 +55,68 @@ describe("Node Core app", () => {
     });
     expect(response.body).not.toContain("/missing");
     expect(response.body).not.toContain("stack");
+  });
+
+  it("protects the environment integrity endpoint and returns live check results", async () => {
+    const unauthenticatedApp = await createCoreApp({ logger: false });
+    apps.push(unauthenticatedApp);
+
+    const unauthorized = await unauthenticatedApp.inject({
+      method: "GET",
+      url: "/api/environment/integrity",
+      headers: { host: "127.0.0.1:4173" },
+    });
+
+    expect(unauthorized.statusCode).toBe(401);
+
+    const credential = createBootstrapAuthority();
+    const checkResult: EnvironmentIntegrityResponse = {
+      checkedAt: "2026-08-29T00:00:00.000Z",
+      items: [
+        { id: "node", status: "available", version: "v24.0.1" },
+        { id: "pi", status: "invalid", reasonCode: "not-found" },
+        { id: "rg", status: "available", version: "v15.2.0" },
+        { id: "fd", status: "invalid", reasonCode: "non-zero-exit" },
+      ],
+    };
+    const service: Pick<EnvironmentIntegrityService, "check"> = {
+      check: vi.fn(async () => checkResult),
+    };
+    const app = await createCoreApp({
+      bootstrapAuthority: credential.authority,
+      environmentIntegrityService: service,
+      logger: false,
+    });
+    apps.push(app);
+
+    const exchange = await app.inject({
+      method: "POST",
+      url: "/api/auth/bootstrap",
+      headers: {
+        host: "127.0.0.1:4173",
+        origin: "http://127.0.0.1:4173",
+        "content-type": "application/json",
+      },
+      payload: { token: credential.token },
+    });
+    const cookie = String(exchange.headers["set-cookie"]).split(";", 1)[0];
+
+    const response = await app.inject({
+      method: "GET",
+      url: "/api/environment/integrity",
+      headers: { host: "127.0.0.1:4173", cookie },
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({
+      checkedAt: "2026-08-29T00:00:00.000Z",
+      items: [
+        { id: "node", status: "available", version: "v24.0.1" },
+        { id: "pi", status: "invalid", reasonCode: "not-found" },
+        { id: "rg", status: "available", version: "v15.2.0" },
+        { id: "fd", status: "invalid", reasonCode: "non-zero-exit" },
+      ],
+    });
+    expect(service.check).toHaveBeenCalledOnce();
   });
 });

@@ -6,6 +6,7 @@ import {
   CommandEnvelopeSchema,
   CommandReceiptSchema,
   ErrorEnvelopeSchema,
+  EnvironmentIntegrityResponseSchema,
   HealthResponseSchema,
   PaginatedSessionSummarySchema,
   RequestIdSchema,
@@ -31,6 +32,7 @@ import { SnapshotService } from "./application/snapshot.js";
 import { SessionService } from "./application/session-service.js";
 import { CommandService } from "./application/command-service.js";
 import { EventBroadcaster } from "./application/event-broadcaster.js";
+import { EnvironmentIntegrityService } from "./application/environment-integrity-service.js";
 import { AppDatabase } from "./storage/database.js";
 import { SessionRegistry } from "./pi/session-registry.js";
 import type { ModelController } from "./pi/model-controller.js";
@@ -44,6 +46,7 @@ export interface CoreAppOptions {
   commandService?: CommandService;
   modelController?: ModelController;
   snapshotService?: SnapshotService;
+  environmentIntegrityService?: Pick<EnvironmentIntegrityService, "check">;
   logger?: FastifyServerOptions["logger"];
   requestId?: () => string;
   serverInstanceId?: string;
@@ -100,6 +103,8 @@ export async function createCoreApp(
       options.modelController,
       sessionRegistry,
     );
+  const environmentIntegrityService =
+    options.environmentIntegrityService ?? new EnvironmentIntegrityService();
 
   const app = Fastify({
     bodyLimit: 1_024,
@@ -146,6 +151,15 @@ export async function createCoreApp(
       schema: { response: { 200: AppSnapshotSchema } },
     },
     async () => snapshots.current(),
+  );
+
+  app.get(
+    "/api/environment/integrity",
+    {
+      preHandler: auth.requireSession,
+      schema: { response: { 200: EnvironmentIntegrityResponseSchema } },
+    },
+    async () => environmentIntegrityService.check(),
   );
 
   app.get(

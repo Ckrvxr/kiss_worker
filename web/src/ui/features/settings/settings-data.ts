@@ -84,27 +84,65 @@ const settingsControls = {
       defaultValue,
     };
   },
-  toggle(id: string, label: string, defaultValue = false) {
+  toggle(
+    id: string,
+    label: string,
+    defaultValue = false,
+    description = "切换后立即保存。",
+  ) {
     return {
       id,
       label,
-      description: "切换后立即保存。",
+      description,
       kind: "toggle" as const,
       defaultValue,
     };
   },
 };
 
-const piBuiltinToolLabels: Record<PiBuiltinToolName, string> = {
-  read: "读取文件",
-  bash: "执行 Bash 命令",
-  powershell: "执行 PowerShell 命令",
-  edit: "编辑文件",
-  write: "写入文件",
-  grep: "搜索文件内容",
-  find: "查找文件",
-  ls: "列出目录",
+const piBuiltinToolDescriptions: Record<PiBuiltinToolName, string> = {
+  read: "读取文件内容。",
+  bash: "执行 Bash 命令。",
+  powershell: "执行 PowerShell 命令。",
+  edit: "编辑现有文件。",
+  write: "写入或创建文件。",
+  grep: "搜索文件内容。",
+  find: "查找文件路径。",
+  ls: "列出目录内容。",
 };
+
+const piBuiltinToolOrder: readonly PiBuiltinToolName[] = [
+  "read",
+  "write",
+  "edit",
+  "bash",
+  "ls",
+  "grep",
+  "find",
+  "powershell",
+];
+
+function browserPlatform(): string {
+  if (typeof navigator === "undefined") return "";
+  return `${navigator.platform} ${navigator.userAgent}`;
+}
+
+export function getVisiblePiBuiltinTools(
+  platform = browserPlatform(),
+): ReadonlyArray<(typeof PI_BUILTIN_TOOLS)[number]> {
+  const isMacOS = /mac/i.test(platform);
+  const visibleTools = PI_BUILTIN_TOOLS.filter(
+    (tool) => !isMacOS || tool.name !== "powershell",
+  );
+  const toolOrder = new Map(
+    piBuiltinToolOrder.map((toolName, index) => [toolName, index]),
+  );
+  return visibleTools.sort(
+    (left, right) =>
+      (toolOrder.get(left.name) ?? Number.MAX_SAFE_INTEGER) -
+      (toolOrder.get(right.name) ?? Number.MAX_SAFE_INTEGER),
+  );
+}
 
 export const settingsGroups: readonly SettingsGroup[] = [
   {
@@ -264,11 +302,12 @@ export const settingsGroups: readonly SettingsGroup[] = [
         label: "工具",
         description: "管理 Pi 提供给模型使用的内置工具，切换后立即生效。",
         group: "power",
-        controls: PI_BUILTIN_TOOLS.map((tool) =>
+        controls: getVisiblePiBuiltinTools().map((tool) =>
           settingsControls.toggle(
             tool.settingKey,
-            piBuiltinToolLabels[tool.name],
+            tool.name,
             tool.defaultEnabled,
+            piBuiltinToolDescriptions[tool.name],
           ),
         ),
       },
@@ -290,10 +329,8 @@ export const settingsGroups: readonly SettingsGroup[] = [
         label: "命令",
         description: "预览命令能力的安全开关。",
         group: "power",
-        controls: [
-          settingsControls.toggle("commands-enabled", "启用演示命令"),
-          settingsControls.action("commands-review", "命令审查"),
-        ],
+        controls: [],
+        status: "development",
       },
       {
         id: "analysis",
@@ -314,30 +351,15 @@ export const settingsGroups: readonly SettingsGroup[] = [
         label: "存储",
         description: "预览应用私有存储和 session 管理说明。",
         group: "environment",
-        controls: [
-          settingsControls.select("storage-status", "存储状态", [
-            "演示正常",
-            "未配置",
-          ]),
-          settingsControls.action("storage-details", "存储说明"),
-        ],
+        controls: [],
+        status: "development",
       },
       {
         id: "integrity",
         label: "环境完整性",
-        description: "预览本地运行环境的检查结果。",
+        description: "检查系统 PATH 中 node.js、pi、rg 和 fd 是否可用。",
         group: "environment",
-        controls: [
-          settingsControls.select("integrity-status", "检查状态", [
-            "尚未检查",
-            "演示通过",
-          ]),
-          settingsControls.action(
-            "integrity-check",
-            "完整性检查",
-            "运行检查演示",
-          ),
-        ],
+        controls: [],
       },
       {
         id: "migration-repair",
@@ -412,11 +434,14 @@ function localizeControl(
         : `settings.option.${optionKeyByValue[option] ?? option}`;
     return t(key, undefined, option);
   });
-  const description = t(
+  const defaultDescription = t(
     `settings.desc.${control.kind}`,
     undefined,
     control.description,
   );
+  const description = control.id.startsWith("pi-tool-")
+    ? t(`settings.desc.${control.id}`, undefined, defaultDescription)
+    : defaultDescription;
   const actionLabel = control.actionLabel
     ? t(`settings.action.${control.id}`, undefined, control.actionLabel)
     : undefined;

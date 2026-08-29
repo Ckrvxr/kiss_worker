@@ -74,6 +74,43 @@ try {
   runBrowser(["wait", "300"]);
   runBrowser(["click", 'button.sidebar-link[aria-label="Settings"]']);
   runBrowser(["wait", "300"]);
+  runBrowser([
+    "find",
+    "role",
+    "button",
+    "click",
+    "--name",
+    "Environment integrity",
+  ]);
+  runBrowser(["wait", "300"]);
+  const environmentIntegrityState = readBrowserJson(
+    `JSON.stringify({
+      items: document.querySelectorAll('.environment-integrity__item').length,
+      available: document.querySelectorAll('.environment-integrity__badge--available').length,
+      invalid: document.querySelectorAll('.environment-integrity__badge--invalid').length,
+      reason: document.querySelector('.environment-integrity__reason')?.textContent?.trim(),
+      versioned: document.querySelectorAll('.environment-integrity__version').length,
+      hiddenStatus: document.querySelector('.environment-integrity [role="status"]')?.classList.contains('sr-only'),
+      hasCommand: document.body.innerText.includes('node --version'),
+      overflow: document.documentElement.scrollWidth > window.innerWidth,
+    })`,
+  );
+  if (
+    environmentIntegrityState.items !== 4 ||
+    environmentIntegrityState.available !== 3 ||
+    environmentIntegrityState.invalid !== 1 ||
+    environmentIntegrityState.reason !== "Command not found" ||
+    environmentIntegrityState.versioned !== 3 ||
+    environmentIntegrityState.hiddenStatus !== true ||
+    environmentIntegrityState.hasCommand ||
+    environmentIntegrityState.overflow
+  ) {
+    throw new Error(
+      `Environment integrity should render four checked tools: ${JSON.stringify(environmentIntegrityState)}`,
+    );
+  }
+  runBrowser(["find", "role", "button", "click", "--name", "Re-check"]);
+  runBrowser(["wait", "300"]);
   runBrowser(["find", "role", "button", "click", "--name", "Model access"]);
   runBrowser(["wait", "300"]);
   const emptyModelAccessState = readBrowserJson(

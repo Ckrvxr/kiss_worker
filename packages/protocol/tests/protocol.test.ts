@@ -5,6 +5,7 @@ import {
   AppSnapshotSchema,
   CommandEnvelopeSchema,
   CommandReceiptSchema,
+  EnvironmentIntegrityResponseSchema,
   ErrorEnvelopeSchema,
   HealthResponseSchema,
   OfficialCommandSchema,
@@ -87,6 +88,55 @@ describe("official protocol schemas", () => {
       }),
     ).toBe(true);
     expect(Value.Check(AppSnapshotSchema, snapshot)).toBe(true);
+  });
+
+  it("accepts environment integrity results and rejects malformed reasons", () => {
+    expect(
+      Value.Check(EnvironmentIntegrityResponseSchema, {
+        checkedAt: "2026-08-29T00:00:00.000Z",
+        items: [
+          { id: "node", status: "available", version: "v24.0.1" },
+          { id: "pi", status: "available", version: "v0.84.3" },
+          {
+            id: "rg",
+            status: "invalid",
+            reasonCode: "not-found",
+            version: "v15.2.0",
+          },
+          { id: "fd", status: "invalid", reasonCode: "timeout" },
+        ],
+      }),
+    ).toBe(true);
+    expect(
+      Value.Check(EnvironmentIntegrityResponseSchema, {
+        checkedAt: "2026-08-29T00:00:00.000Z",
+        items: [
+          {
+            id: "node",
+            status: "invalid",
+            reasonCode: "unknown",
+          },
+          { id: "pi", status: "available", version: "v0.84.3" },
+          { id: "rg", status: "available", version: "v15.2.0" },
+          { id: "fd", status: "available", version: "v10.4.2" },
+        ],
+      }),
+    ).toBe(false);
+    expect(
+      Value.Check(EnvironmentIntegrityResponseSchema, {
+        checkedAt: "2026-08-29T00:00:00.000Z",
+        items: [
+          {
+            id: "node",
+            status: "available",
+            reasonCode: "not-found",
+          },
+          { id: "pi", status: "available", version: "v0.84.3" },
+          { id: "rg", status: "available", version: "v15.2.0" },
+          { id: "fd", status: "available", version: "v10.4.2" },
+        ],
+      }),
+    ).toBe(false);
   });
 
   it("rejects unknown fields and invalid revision counters", () => {

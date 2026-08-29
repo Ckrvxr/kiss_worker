@@ -103,6 +103,15 @@ export function createE2EAgentBridge(): RuntimeAgentBridge {
     saveSettings: async (nextSettings) => {
       settings = { ...nextSettings };
     },
+    getEnvironmentIntegrity: async () => ({
+      checkedAt: "2026-08-29T00:00:00.000Z",
+      items: [
+        { id: "node", status: "available", version: "v24.0.1" },
+        { id: "pi", status: "available", version: "v0.84.3" },
+        { id: "rg", status: "available", version: "v15.2.0" },
+        { id: "fd", status: "invalid", reasonCode: "not-found" },
+      ],
+    }),
     deleteSession: async (sessionId) => {
       const index = sessions.findIndex((session) => session.id === sessionId);
       if (index >= 0) sessions.splice(index, 1);

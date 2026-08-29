@@ -76,6 +76,15 @@ describe("ModelAccessPanel", () => {
       expect(screen.getByText("1/1 个模型已启用")).toBeTruthy(),
     );
     expect(screen.getByLabelText("Anthropic API Key")).toBeTruthy();
+    await waitFor(() =>
+      expect(
+        screen.getByRole("status", { name: "设置反馈" }).textContent,
+      ).toContain("供应商已添加"),
+    );
+    expect(
+      screen.getByRole("banner").querySelector(".settings-view__feedback"),
+    ).toBeTruthy();
+    expect(document.querySelector(".settings-detail__feedback")).toBeNull();
   });
 
   it("returns to the empty state after removing an added built-in provider", async () => {

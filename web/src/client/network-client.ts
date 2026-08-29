@@ -9,6 +9,7 @@ import type {
   AgentSessionHistory,
   AgentSessionRecord,
   AgentSettings,
+  EnvironmentIntegrityResponse,
   StartupWindowMode,
   ThinkingLevel,
 } from "../bridge/agent-contract";
@@ -419,6 +420,12 @@ export class NetworkAgentClient implements AgentBridge {
       type: "settings.update",
       settings,
     });
+  }
+
+  async getEnvironmentIntegrity(): Promise<EnvironmentIntegrityResponse> {
+    return (await this.get(
+      "/api/environment/integrity",
+    )) as EnvironmentIntegrityResponse;
   }
 
   async deleteSession(sessionId: string): Promise<void> {

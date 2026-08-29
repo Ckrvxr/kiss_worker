@@ -26,7 +26,9 @@ describe("SettingsView", () => {
   it("renders all non-collapsible groups and the default detail entry", () => {
     renderSettings("general");
 
-    expect(screen.getByRole("heading", { name: "设置 · 常规" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "常规" })).toBeTruthy();
+    expect(document.querySelector(".settings-view .eyebrow")).toBeNull();
+    expect(document.querySelector(".settings-detail__eyebrow")).toBeNull();
     expect(screen.getByRole("navigation", { name: "设置导航" })).toBeTruthy();
     expect(screen.getByRole("region", { name: "用户界面" })).toBeTruthy();
     expect(screen.getByRole("region", { name: "模型" })).toBeTruthy();
@@ -48,6 +50,7 @@ describe("SettingsView", () => {
     expect(screen.queryByRole("button", { name: "提示词" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Browser Use" })).toBeNull();
     expect(screen.getByRole("searchbox", { name: "搜索设置" })).toBeTruthy();
+    expect(screen.queryByText("Pi + 已保存")).toBeNull();
   });
 
   it("filters the internal navigation as the user types", async () => {
@@ -118,49 +121,74 @@ describe("SettingsView", () => {
   it("renders Pi built-in tool toggles instead of the MCP placeholder", async () => {
     renderSettings("mcp");
 
-    expect(screen.getByRole("heading", { name: "设置 · 工具" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "工具" })).toBeTruthy();
     expect(screen.queryByRole("combobox", { name: "连接状态" })).toBeNull();
     expect(screen.queryByRole("button", { name: "MCP 管理" })).toBeNull();
+    expect(
+      Array.from(
+        document.querySelectorAll(
+          ".settings-view__detail .settings-control-row strong",
+        ),
+      ).map((element) => element.textContent),
+    ).toEqual([
+      "read",
+      "write",
+      "edit",
+      "bash",
+      "ls",
+      "grep",
+      "find",
+      "powershell",
+    ]);
+    expect(screen.queryByText("可调整的设置会立即保存到应用配置。")).toBeNull();
 
-    expect(screen.getByRole("checkbox", { name: "读取文件" })).toHaveProperty(
+    expect(screen.getByRole("checkbox", { name: "read" })).toHaveProperty(
       "checked",
       true,
     );
-    expect(
-      screen.getByRole("checkbox", { name: "执行 Bash 命令" }),
-    ).toHaveProperty("checked", true);
-    expect(
-      screen.getByRole("checkbox", { name: "执行 PowerShell 命令" }),
-    ).toHaveProperty("checked", false);
-    expect(screen.getByRole("checkbox", { name: "编辑文件" })).toHaveProperty(
+    expect(screen.getByRole("checkbox", { name: "bash" })).toHaveProperty(
       "checked",
       true,
     );
-    expect(screen.getByRole("checkbox", { name: "写入文件" })).toHaveProperty(
-      "checked",
-      true,
-    );
-    expect(
-      screen.getByRole("checkbox", { name: "搜索文件内容" }),
-    ).toHaveProperty("checked", false);
-    expect(screen.getByRole("checkbox", { name: "查找文件" })).toHaveProperty(
+    expect(screen.getByRole("checkbox", { name: "powershell" })).toHaveProperty(
       "checked",
       false,
     );
-    expect(screen.getByRole("checkbox", { name: "列出目录" })).toHaveProperty(
+    expect(screen.getByRole("checkbox", { name: "edit" })).toHaveProperty(
+      "checked",
+      true,
+    );
+    expect(screen.getByRole("checkbox", { name: "write" })).toHaveProperty(
+      "checked",
+      true,
+    );
+    expect(screen.getByRole("checkbox", { name: "grep" })).toHaveProperty(
       "checked",
       false,
     );
-
-    await fireEvent.click(
-      screen.getByRole("checkbox", { name: "执行 Bash 命令" }),
+    expect(screen.getByRole("checkbox", { name: "find" })).toHaveProperty(
+      "checked",
+      false,
     );
-    expect(
-      screen.getByRole("checkbox", { name: "执行 Bash 命令" }),
-    ).toHaveProperty("checked", false);
+    expect(screen.getByRole("checkbox", { name: "ls" })).toHaveProperty(
+      "checked",
+      false,
+    );
+    expect(screen.getByText("读取文件内容。")).toBeTruthy();
+    expect(screen.getByText("搜索文件内容。")).toBeTruthy();
+
+    await fireEvent.click(screen.getByRole("checkbox", { name: "bash" }));
+    expect(screen.getByRole("checkbox", { name: "bash" })).toHaveProperty(
+      "checked",
+      false,
+    );
     expect(
       screen.getByRole("status", { name: "设置反馈" }).textContent,
-    ).toContain("执行 Bash 命令：已关闭");
+    ).toContain("bash：已关闭");
+    expect(
+      screen.getByRole("banner").querySelector(".settings-view__feedback"),
+    ).toBeTruthy();
+    expect(document.querySelector(".settings-detail__feedback")).toBeNull();
   });
 
   it("persists Pi built-in tool changes through the runtime bridge", async () => {
@@ -169,7 +197,7 @@ describe("SettingsView", () => {
     });
 
     renderSettings("mcp", vi.fn(), bridge);
-    const bash = screen.getByRole("checkbox", { name: "执行 Bash 命令" });
+    const bash = screen.getByRole("checkbox", { name: "bash" });
     await waitFor(() => expect(bash).toHaveProperty("checked", true));
 
     await fireEvent.click(bash);
@@ -186,6 +214,8 @@ describe("SettingsView", () => {
       "behavior",
       "tray",
       "reverse-proxy",
+      "storage",
+      "commands",
       "prompts",
       "analysis",
       "migration-repair",
@@ -225,7 +255,7 @@ describe("SettingsView", () => {
   it("renders 组合技 presets as independent mock toggles on the detail page", async () => {
     renderSettings("pack");
 
-    expect(screen.getByRole("heading", { name: "设置 · 组合技" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "组合技" })).toBeTruthy();
     expect(
       screen.getByRole("heading", { name: "内置预设组合技" }),
     ).toBeTruthy();
@@ -330,9 +360,7 @@ describe("SettingsView", () => {
     expect(
       screen.getByRole("navigation", { name: "Settings navigation" }),
     ).toBeTruthy();
-    expect(
-      screen.getByRole("heading", { name: "Settings · General" }),
-    ).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "General" })).toBeTruthy();
     expect(
       screen.getByRole("combobox", { name: "Startup window state" }),
     ).toBeTruthy();
