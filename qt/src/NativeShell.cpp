@@ -2,7 +2,35 @@
 
 #include <QCoreApplication>
 #include <QFileDialog>
+#include <QGuiApplication>
+#include <QScreen>
+#include <QSettings>
 #include <utility>
+
+namespace {
+
+constexpr auto kWindowGeometryKey = "window/geometry";
+constexpr auto kWindowStateKey = "window/state";
+constexpr int kDefaultWindowWidth = 1280;
+constexpr int kDefaultWindowHeight = 860;
+
+void centerWindow(QWidget *window) {
+  if (!window) return;
+
+  QScreen *screen = window->screen();
+  if (!screen) screen = QGuiApplication::primaryScreen();
+  if (!screen) return;
+
+  const QRect available = screen->availableGeometry();
+  const QSize size(
+      qMin(kDefaultWindowWidth, available.width()),
+      qMin(kDefaultWindowHeight, available.height()));
+  window->resize(size);
+  window->move(available.center() - QPoint(size.width() / 2,
+                                           size.height() / 2));
+}
+
+}  // namespace
 
 NativeShell::NativeShell(QString bootstrapToken, QWidget *parentWindow,
                          QObject *parent)
@@ -40,6 +68,52 @@ void NativeShell::hideWindow() {
   if (m_parentWindow) {
     m_parentWindow->hide();
   }
+}
+
+void NativeShell::applyStartupWindowMode(const QString &mode) {
+  if (!m_parentWindow) return;
+
+  if (mode == QStringLiteral("restore-last")) {
+    QSettings settings;
+    const QByteArray geometry =
+        settings.value(QString::fromUtf8(kWindowGeometryKey)).toByteArray();
+    const int state =
+        settings.value(QString::fromUtf8(kWindowStateKey),
+                       static_cast<int>(Qt::WindowNoState))
+            .toInt();
+    const bool restored = !geometry.isEmpty() &&
+                          m_parentWindow->restoreGeometry(geometry);
+    if (restored) {
+      if (state & Qt::WindowFullScreen) {
+        m_parentWindow->showFullScreen();
+      } else if (state & Qt::WindowMaximized) {
+        m_parentWindow->showMaximized();
+      } else {
+        m_parentWindow->showNormal();
+      }
+    } else {
+      m_parentWindow->showNormal();
+      centerWindow(m_parentWindow);
+    }
+  } else {
+    m_parentWindow->showNormal();
+    centerWindow(m_parentWindow);
+  }
+
+  m_parentWindow->show();
+  m_parentWindow->raise();
+  m_parentWindow->activateWindow();
+}
+
+void NativeShell::saveWindowState() const {
+  if (!m_parentWindow) return;
+
+  QSettings settings;
+  settings.setValue(QString::fromUtf8(kWindowGeometryKey),
+                   m_parentWindow->saveGeometry());
+  settings.setValue(QString::fromUtf8(kWindowStateKey),
+                   static_cast<int>(m_parentWindow->windowState()));
+  settings.sync();
 }
 
 void NativeShell::quitApp() {

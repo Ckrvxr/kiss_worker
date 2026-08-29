@@ -60,9 +60,11 @@ class MainWindow : public QWebEngineView {
   explicit MainWindow(QWidget *parent = nullptr) : QWebEngineView(parent) {}
 
   void setExplicitQuit(bool quit) { m_explicitQuit = quit; }
+  void setWindowStateSaver(NativeShell *shell) { m_windowStateSaver = shell; }
 
  protected:
   void closeEvent(QCloseEvent *event) override {
+    if (m_windowStateSaver) m_windowStateSaver->saveWindowState();
     if (!m_explicitQuit) {
       event->ignore();
       hide();
@@ -73,6 +75,7 @@ class MainWindow : public QWebEngineView {
 
  private:
   bool m_explicitQuit = false;
+  NativeShell *m_windowStateSaver = nullptr;
 };
 
 }  // namespace
@@ -104,9 +107,15 @@ int main(int argc, char *argv[]) {
   }
 
   NativeShell nativeShell(QString(), &view);
+  view.setWindowStateSaver(&nativeShell);
+  QObject::connect(&app, &QCoreApplication::aboutToQuit, [&nativeShell]() {
+    nativeShell.saveWindowState();
+  });
   QWebChannel channel(&view);
   channel.registerObject(QStringLiteral("nativeShell"), &nativeShell);
   view.page()->setWebChannel(&channel);
+  QObject::connect(&view, &QWebEngineView::loadFinished,
+                   [&view](bool) { view.show(); });
 
   NodeProcessManager nodeManager(nodeProgram, serverScript);
 
@@ -152,7 +161,6 @@ int main(int argc, char *argv[]) {
                    [&view, &nativeShell](const QUrl &url, const QString &token) {
                      nativeShell.setBootstrapToken(token);
                      view.load(url);
-                     view.show();
                    });
 
   QObject::connect(&nodeManager, &NodeProcessManager::errorOccurred,

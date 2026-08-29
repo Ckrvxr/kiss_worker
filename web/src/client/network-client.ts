@@ -9,6 +9,7 @@ import type {
   AgentSessionHistory,
   AgentSessionRecord,
   AgentSettings,
+  StartupWindowMode,
   ThinkingLevel,
 } from "../bridge/agent-contract";
 
@@ -21,6 +22,7 @@ export interface NativeShell {
   minimizeWindow?: () => void;
   hideWindow?: () => void;
   quitApp?: () => void;
+  applyStartupWindowMode?: (mode: StartupWindowMode) => void | Promise<void>;
 }
 
 declare global {

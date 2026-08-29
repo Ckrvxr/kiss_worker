@@ -33,6 +33,13 @@ class NativeShellTest : public QObject {
     shell.hideWindow();
     QVERIFY(!widget.isVisible());
   }
+
+  void testStartupWindowModeIsExposedToTheWebChannel() {
+    QVERIFY(NativeShell::staticMetaObject.indexOfMethod(
+                "applyStartupWindowMode(QString)") >= 0);
+    QVERIFY(NativeShell::staticMetaObject.indexOfMethod(
+                "saveWindowState()") >= 0);
+  }
 };
 
 QTEST_MAIN(NativeShellTest)

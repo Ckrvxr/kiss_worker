@@ -4,10 +4,49 @@ import {
   type SettingsGroup,
 } from "./settings-data";
 import type { LocalePreference } from "../../../i18n/i18n";
+import type {
+  StartupSessionPreference,
+  StartupWindowMode,
+} from "../../../bridge/agent-contract";
 
 export type SettingsValue = string | boolean;
 export type SettingsValues = Record<string, SettingsValue>;
 export const SETTINGS_STORAGE_KEY = "kiss-worker.settings";
+
+export type StartupRoute =
+  { name: "home" } | { name: "conversation"; sessionId: string };
+
+export function getStartupWindowModePreference(
+  values: unknown,
+): StartupWindowMode {
+  if (values && typeof values === "object" && !Array.isArray(values)) {
+    const mode = (values as Record<string, unknown>)["startup-window-mode"];
+    if (mode === "restore-last" || mode === "default") return mode;
+  }
+  return "default";
+}
+
+export function getStartupSessionPreference(
+  values: unknown,
+): StartupSessionPreference {
+  if (values && typeof values === "object" && !Array.isArray(values)) {
+    const preference = (values as Record<string, unknown>)["startup-session"];
+    if (preference === "new-session" || preference === "last-session") {
+      return preference;
+    }
+  }
+  return "new-session";
+}
+
+export function resolveStartupRoute(
+  preference: StartupSessionPreference,
+  sessions: readonly { id: string }[],
+): StartupRoute {
+  if (preference === "last-session" && sessions[0]?.id) {
+    return { name: "conversation", sessionId: sessions[0].id };
+  }
+  return { name: "home" };
+}
 
 export function getPersistedLocalePreference(
   values: unknown,

@@ -8,6 +8,10 @@ import {
   defaultSettingsEntryId,
   findSettingsEntry,
 } from "../features/settings/settings-data";
+import {
+  getStartupSessionPreference,
+  resolveStartupRoute,
+} from "../features/settings/settings-state";
 import { SettingsView } from "../features/settings/SettingsView";
 import { createAppRouter } from "./app-router";
 import { useI18n } from "../../i18n/i18n";
@@ -15,12 +19,14 @@ import type {
   AgentBridge,
   AgentModel,
   AgentModelCatalog,
+  AgentSettings,
   ThinkingLevel,
 } from "../../bridge/agent-contract";
 
 type AppProps = {
   folderPicker?: FolderPicker;
   agentBridge: AgentBridge;
+  initialSettings?: AgentSettings;
 };
 
 export function App(props: AppProps) {
@@ -41,6 +47,19 @@ export function App(props: AppProps) {
   const [selectedModelKey, setSelectedModelKey] = createSignal<string>();
   const [thinkingLevel, setThinkingLevel] =
     createSignal<ThinkingLevel>("medium");
+  const [startupRestoreSessionId, setStartupRestoreSessionId] =
+    createSignal<string>();
+  const [startupSessionDecisionPending, setStartupSessionDecisionPending] =
+    createSignal(true);
+  const initialRoute = router.route();
+
+  const navigateFromUser = (
+    route: Parameters<typeof router.navigate>[0],
+    mode: Parameters<typeof router.navigate>[1] = "push",
+  ) => {
+    setStartupSessionDecisionPending(false);
+    router.navigate(route, mode);
+  };
 
   const modelKey = (model: AgentModel) =>
     `${model.providerId ?? model.provider}:${model.id}`;
@@ -98,7 +117,7 @@ export function App(props: AppProps) {
       await props.agentBridge.saveSession(session);
       setStorageError(undefined);
       setNewSessionFolder(session.folderPath);
-      router.navigate({ name: "conversation", sessionId: session.id });
+      navigateFromUser({ name: "conversation", sessionId: session.id });
     } catch (error: unknown) {
       setStorageError(
         t("app.sessionSaveFailed", {
@@ -109,7 +128,7 @@ export function App(props: AppProps) {
   };
 
   const openPersistedSession = (session: SessionRecord) => {
-    router.navigate({ name: "conversation", sessionId: session.id });
+    navigateFromUser({ name: "conversation", sessionId: session.id });
   };
 
   onMount(() => {
@@ -122,6 +141,21 @@ export function App(props: AppProps) {
       .then((loadedSessions) => {
         setSessions(loadedSessions);
         setStorageError(undefined);
+
+        if (
+          initialRoute.name === "home" &&
+          router.route().name === "home" &&
+          startupSessionDecisionPending()
+        ) {
+          const startupRoute = resolveStartupRoute(
+            getStartupSessionPreference(props.initialSettings),
+            loadedSessions,
+          );
+          if (startupRoute.name === "conversation") {
+            setStartupRestoreSessionId(startupRoute.sessionId);
+            router.navigate(startupRoute, "replace");
+          }
+        }
       })
       .catch((error: unknown) => {
         setStorageError(
@@ -130,7 +164,10 @@ export function App(props: AppProps) {
           }),
         );
       })
-      .finally(() => setSessionsLoaded(true));
+      .finally(() => {
+        setSessionsLoaded(true);
+        setStartupSessionDecisionPending(false);
+      });
     if (props.agentBridge.getModelCatalog) {
       void props.agentBridge
         .getModelCatalog()
@@ -143,7 +180,14 @@ export function App(props: AppProps) {
     }
   });
 
-  const goHome = () => router.navigate({ name: "home" }, "replace");
+  const goHome = () => navigateFromUser({ name: "home" }, "replace");
+
+  const handleStartupSessionUnavailable = (sessionId: string) => {
+    if (startupRestoreSessionId() !== sessionId) return false;
+    setStartupRestoreSessionId(undefined);
+    goHome();
+    return true;
+  };
 
   const deleteSession = async (session: SessionRecord) => {
     const currentSessions = sessions();
@@ -173,7 +217,7 @@ export function App(props: AppProps) {
 
       if (!isActiveSession) return;
       if (nextSession) {
-        router.navigate(
+        navigateFromUser(
           { name: "conversation", sessionId: nextSession.id },
           "replace",
         );
@@ -191,10 +235,10 @@ export function App(props: AppProps) {
   };
 
   const goSettings = () =>
-    router.navigate({ name: "settings", entryId: defaultSettingsEntryId });
+    navigateFromUser({ name: "settings", entryId: defaultSettingsEntryId });
 
   const openSettingsEntry = (entryId: string) =>
-    router.navigate({ name: "settings", entryId });
+    navigateFromUser({ name: "settings", entryId });
 
   const activeSession = () => {
     const route = router.route();
@@ -267,6 +311,7 @@ export function App(props: AppProps) {
               thinkingLevel={thinkingLevel()}
               onModelChange={chooseModel}
               onThinkingChange={setThinkingLevel}
+              onOpenFailed={handleStartupSessionUnavailable}
             />
           )}
         </Show>

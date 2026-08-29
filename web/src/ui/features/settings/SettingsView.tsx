@@ -22,6 +22,7 @@ import {
 } from "./settings-state";
 import { SettingsSelect } from "./SettingsSelect";
 import { ModelAccessPanel } from "./ModelAccessPanel";
+import { AppUpdatePanel } from "./AppUpdatePanel";
 import type {
   AgentBridge,
   AgentModelCatalog,
@@ -217,6 +218,26 @@ function SettingsDetailSection(props: {
   );
 }
 
+function SettingsDevelopmentPanel() {
+  const { t } = useI18n();
+  return (
+    <section
+      aria-labelledby="settings-development-title"
+      class="settings-development"
+    >
+      <div aria-hidden="true" class="settings-development__mark">
+        …
+      </div>
+      <div>
+        <h3 id="settings-development-title">
+          {t("settings.development.title")}
+        </h3>
+        <p>{t("settings.development.description")}</p>
+      </div>
+    </section>
+  );
+}
+
 export function SettingsView(props: SettingsViewProps) {
   const { setPreference, t } = useI18n();
   const localizedGroups = () => localizeSettingsGroups(settingsGroups, t);
@@ -399,73 +420,85 @@ export function SettingsView(props: SettingsViewProps) {
                     </p>
                   </Show>
                   <Show
-                    when={activeEntry().id === "oauth-api"}
+                    when={activeEntry().status === "development"}
                     fallback={
                       <>
-                        <p class="settings-detail__notice" role="note">
-                          {t("settings.savedNotice")}
-                        </p>
-                        <div class="settings-control-list">
-                          <For each={activeEntry().controls}>
-                            {(control) => (
-                              <SettingsControlRow
-                                control={control}
-                                value={values()[control.id] ?? ""}
-                                onAction={() => triggerAction(control)}
-                                onChange={(value) =>
-                                  updateControl(control, value)
-                                }
-                              />
-                            )}
-                          </For>
-                        </div>
+                        <Show
+                          when={activeEntry().id === "oauth-api"}
+                          fallback={
+                            <>
+                              <p class="settings-detail__notice" role="note">
+                                {t("settings.savedNotice")}
+                              </p>
+                              <div class="settings-control-list">
+                                <For each={activeEntry().controls}>
+                                  {(control) => (
+                                    <SettingsControlRow
+                                      control={control}
+                                      value={values()[control.id] ?? ""}
+                                      onAction={() => triggerAction(control)}
+                                      onChange={(value) =>
+                                        updateControl(control, value)
+                                      }
+                                    />
+                                  )}
+                                </For>
+                              </div>
+                              <Show when={activeEntry().panel === "app-update"}>
+                                <AppUpdatePanel />
+                              </Show>
+                            </>
+                          }
+                        >
+                          <ModelAccessPanel
+                            agentBridge={props.agentBridge}
+                            onCatalogChange={props.onModelCatalogChange}
+                          />
+                        </Show>
+                        <Show when={activeEntry().presets?.length}>
+                          <section
+                            aria-labelledby="settings-presets-title"
+                            class="settings-preset-section"
+                          >
+                            <div class="settings-preset-section__header">
+                              <h3 id="settings-presets-title">
+                                {t("settings.presetsTitle")}
+                              </h3>
+                              <p>{t("settings.presetsDescription")}</p>
+                            </div>
+                            <div class="settings-control-list">
+                              <For each={activeEntry().presets ?? []}>
+                                {(preset) => (
+                                  <SettingsPresetRow
+                                    enabled={values()[preset.id] === true}
+                                    onChange={(enabled) =>
+                                      updatePreset(preset, enabled)
+                                    }
+                                    preset={preset}
+                                  />
+                                )}
+                              </For>
+                            </div>
+                          </section>
+                        </Show>
+                        <Show when={activeEntry().sections?.length}>
+                          <div class="settings-detail-section-list">
+                            <For each={activeEntry().sections ?? []}>
+                              {(section) => (
+                                <SettingsDetailSection
+                                  onAction={triggerAction}
+                                  onChange={updateControl}
+                                  section={section}
+                                  values={values()}
+                                />
+                              )}
+                            </For>
+                          </div>
+                        </Show>
                       </>
                     }
                   >
-                    <ModelAccessPanel
-                      agentBridge={props.agentBridge}
-                      onCatalogChange={props.onModelCatalogChange}
-                    />
-                  </Show>
-                  <Show when={activeEntry().presets?.length}>
-                    <section
-                      aria-labelledby="settings-presets-title"
-                      class="settings-preset-section"
-                    >
-                      <div class="settings-preset-section__header">
-                        <h3 id="settings-presets-title">
-                          {t("settings.presetsTitle")}
-                        </h3>
-                        <p>{t("settings.presetsDescription")}</p>
-                      </div>
-                      <div class="settings-control-list">
-                        <For each={activeEntry().presets ?? []}>
-                          {(preset) => (
-                            <SettingsPresetRow
-                              enabled={values()[preset.id] === true}
-                              onChange={(enabled) =>
-                                updatePreset(preset, enabled)
-                              }
-                              preset={preset}
-                            />
-                          )}
-                        </For>
-                      </div>
-                    </section>
-                  </Show>
-                  <Show when={activeEntry().sections?.length}>
-                    <div class="settings-detail-section-list">
-                      <For each={activeEntry().sections ?? []}>
-                        {(section) => (
-                          <SettingsDetailSection
-                            onAction={triggerAction}
-                            onChange={updateControl}
-                            section={section}
-                            values={values()}
-                          />
-                        )}
-                      </For>
-                    </div>
+                    <SettingsDevelopmentPanel />
                   </Show>
                   <Show when={feedback()}>
                     {(message) => (

@@ -10,6 +10,9 @@ import {
   createDefaultSettingsValues,
   createSettingsValues,
   getPersistedLocalePreference,
+  getStartupSessionPreference,
+  getStartupWindowModePreference,
+  resolveStartupRoute,
 } from "../src/ui/features/settings/settings-state";
 
 describe("settings data", () => {
@@ -83,6 +86,48 @@ describe("settings data", () => {
     expect(appearance?.children).toBeUndefined();
   });
 
+  it("keeps only the planned general and appearance controls", () => {
+    const uiEntries = settingsGroups.find(
+      (group) => group.id === "ui",
+    )?.entries;
+    const general = uiEntries?.find((entry) => entry.id === "general");
+    const appearance = uiEntries?.find((entry) => entry.id === "appearance");
+
+    expect(general?.controls.map((control) => control.id)).toEqual([
+      "language",
+      "startup-window-mode",
+      "startup-session",
+    ]);
+    expect(general?.panel).toBe("app-update");
+    expect(appearance?.controls.map((control) => control.id)).toEqual([
+      "theme",
+      "show-tips",
+    ]);
+    expect(
+      appearance?.sections?.flatMap((section) =>
+        section.controls.map((control) => control.id),
+      ),
+    ).toEqual(["message-density"]);
+  });
+
+  it("marks deferred settings entries as development placeholders", () => {
+    const deferredIds = [
+      "behavior",
+      "tray",
+      "reverse-proxy",
+      "prompts",
+      "analysis",
+      "migration-repair",
+      "feedback",
+    ];
+
+    for (const id of deferredIds) {
+      expect(findSettingsEntry(id)).toEqual(
+        expect.objectContaining({ status: "development" }),
+      );
+    }
+  });
+
   it("keeps 组合技 presets on the 组合技 page instead of the navigation tree", () => {
     const pack = settingsGroups
       .find((group) => group.id === "power")
@@ -128,5 +173,29 @@ describe("settings data", () => {
       undefined,
     );
     expect(getPersistedLocalePreference(undefined)).toBeUndefined();
+  });
+
+  it("uses safe cold-start defaults and resolves the last session to Home when needed", () => {
+    const defaults = createDefaultSettingsValues(settingsGroups);
+
+    expect(defaults["startup-window-mode"]).toBe("default");
+    expect(defaults["startup-session"]).toBe("new-session");
+    expect(getStartupWindowModePreference(defaults)).toBe("default");
+    expect(getStartupWindowModePreference({})).toBe("default");
+    expect(
+      getStartupWindowModePreference({ "startup-window-mode": "bad" }),
+    ).toBe("default");
+    expect(
+      getStartupSessionPreference({ "startup-session": "last-session" }),
+    ).toBe("last-session");
+    expect(getStartupSessionPreference({})).toBe("new-session");
+
+    expect(
+      resolveStartupRoute("last-session", [{ id: "recent-session" }]),
+    ).toEqual({ name: "conversation", sessionId: "recent-session" });
+    expect(resolveStartupRoute("last-session", [])).toEqual({ name: "home" });
+    expect(
+      resolveStartupRoute("new-session", [{ id: "recent-session" }]),
+    ).toEqual({ name: "home" });
   });
 });

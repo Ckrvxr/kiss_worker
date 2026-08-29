@@ -70,6 +70,7 @@ export type ConversationViewProps = {
   thinkingLevel?: ThinkingLevel;
   onModelChange?: (model: AgentModel) => void;
   onThinkingChange?: (level: ThinkingLevel) => void;
+  onOpenFailed?: (sessionId: string) => boolean;
 };
 
 export function ConversationView(props: ConversationViewProps) {
@@ -236,6 +237,9 @@ export function ConversationView(props: ConversationViewProps) {
           : {}),
       })
       .then(async (session) => {
+        if (session.state === "error") {
+          throw new Error("Session could not be restored");
+        }
         if (disposed) {
           await props.agentBridge.close({ sessionId: session.sessionId });
           return;
@@ -263,6 +267,7 @@ export function ConversationView(props: ConversationViewProps) {
       })
       .catch((error: unknown) => {
         if (disposed) return;
+        if (props.onOpenFailed?.(props.session.id) === true) return;
         handleLiveEvent({
           type: "agent_error",
           sessionId: "",

@@ -37,6 +37,8 @@ export type AgentSessionRecord = {
 
 export type AgentSettingsValue = string | boolean;
 export type AgentSettings = Record<string, AgentSettingsValue>;
+export type StartupWindowMode = "restore-last" | "default";
+export type StartupSessionPreference = "new-session" | "last-session";
 
 export type ThinkingLevel =
   "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";

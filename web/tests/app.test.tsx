@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/dom";
 import { render } from "@solidjs/testing-library";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/ui/app/App";
 import { createExplicitTestBridge } from "./support/test-agent-bridge";
 
@@ -134,6 +134,65 @@ describe("Kiss Worker app shell", () => {
     expect(
       screen.getByRole("heading", { name: persistedSession.title }),
     ).toBeTruthy();
+  });
+
+  it("restores the most recent session only when cold-start settings request it", async () => {
+    const bridge = createExplicitTestBridge({ sessions: [persistedSession] });
+    render(() => (
+      <App
+        agentBridge={bridge}
+        initialSettings={{ "startup-session": "last-session" }}
+      />
+    ));
+
+    await waitFor(() => {
+      expect(window.location.pathname).toBe("/conversation/persisted-session");
+      expect(
+        screen.getByRole("heading", { name: persistedSession.title }),
+      ).toBeTruthy();
+    });
+    expect(bridge.openSession).toHaveBeenCalledWith({
+      projectPath: persistedSession.folderPath,
+      sessionId: persistedSession.id,
+    });
+  });
+
+  it("keeps cold-start new session on Home without fabricating a session", async () => {
+    const bridge = createExplicitTestBridge({ sessions: [persistedSession] });
+    render(() => (
+      <App
+        agentBridge={bridge}
+        initialSettings={{ "startup-session": "new-session" }}
+      />
+    ));
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole("heading", { name: "下午好，准备开始吗？" }),
+      ).toBeTruthy(),
+    );
+    expect(window.location.pathname).toBe("/");
+    expect(bridge.openSession).not.toHaveBeenCalled();
+    expect(bridge.saveSession).not.toHaveBeenCalled();
+  });
+
+  it("falls back to Home when the selected recent session cannot be opened", async () => {
+    const bridge = createExplicitTestBridge({ sessions: [persistedSession] });
+    vi.mocked(bridge.openSession).mockRejectedValue(new Error("missing file"));
+    render(() => (
+      <App
+        agentBridge={bridge}
+        initialSettings={{ "startup-session": "last-session" }}
+      />
+    ));
+
+    await waitFor(() => expect(bridge.openSession).toHaveBeenCalledOnce());
+    await waitFor(() => {
+      expect(window.location.pathname).toBe("/");
+      expect(
+        screen.getByRole("heading", { name: "下午好，准备开始吗？" }),
+      ).toBeTruthy();
+    });
   });
 
   it("silently suppresses native context menus outside registered actions", () => {

@@ -33,6 +33,8 @@ export type SettingsEntry = {
   description: string;
   group: SettingsGroupId;
   controls: readonly SettingsControl[];
+  status?: "development";
+  panel?: "app-update";
   children?: readonly SettingsEntry[];
   presets?: readonly SettingsPreset[];
   sections?: readonly SettingsSection[];
@@ -97,7 +99,7 @@ export const settingsGroups: readonly SettingsGroup[] = [
       {
         id: "general",
         label: "常规",
-        description: "管理语言和基础界面行为。",
+        description: "管理语言、启动状态和应用更新。",
         group: "ui",
         controls: [
           settingsControls.select(
@@ -106,56 +108,50 @@ export const settingsGroups: readonly SettingsGroup[] = [
             ["system", "zh-CN", "en-US"],
             "system",
           ),
-          settingsControls.toggle("show-tips", "显示操作提示", true),
+          settingsControls.select(
+            "startup-window-mode",
+            "启动时窗口形态",
+            ["restore-last", "default"],
+            "default",
+          ),
+          settingsControls.select(
+            "startup-session",
+            "启动时默认会话",
+            ["new-session", "last-session"],
+            "new-session",
+          ),
         ],
+        panel: "app-update",
       },
       {
         id: "behavior",
         label: "行为",
         description: "调整应用在日常操作中的响应方式。",
         group: "ui",
-        controls: [
-          settingsControls.select("confirmation", "确认方式", [
-            "需要确认",
-            "直接执行",
-          ]),
-          settingsControls.toggle("smart-suggestions", "显示智能建议"),
-        ],
+        controls: [],
+        status: "development",
       },
       {
         id: "appearance",
         label: "外观",
-        description: "预览主题、密度和视觉偏好。",
+        description: "管理主题和引导提示。",
         group: "ui",
         controls: [
           settingsControls.select("theme", "主题", ["奶油绿", "跟随系统"]),
-          settingsControls.select("density", "内容密度", ["舒适", "紧凑"]),
-          settingsControls.toggle("animations", "启用短动效", true),
+          settingsControls.toggle("show-tips", "显示操作提示", true),
         ],
         sections: [
           {
             id: "home",
             label: "主页",
             description: "设置打开应用时的起始页面。",
-            controls: [
-              settingsControls.select("start-page", "启动页", [
-                "Home",
-                "上次会话",
-              ]),
-              settingsControls.toggle("welcome-message", "显示欢迎语", true),
-            ],
+            controls: [],
           },
           {
             id: "sidebar",
             label: "侧栏",
             description: "预览侧栏显示和导航偏好。",
-            controls: [
-              settingsControls.select("sidebar-width", "默认宽度", [
-                "标准",
-                "宽",
-              ]),
-              settingsControls.toggle("sidebar-search", "显示搜索入口", true),
-            ],
+            controls: [],
           },
           {
             id: "conversation",
@@ -166,7 +162,6 @@ export const settingsGroups: readonly SettingsGroup[] = [
                 "舒适",
                 "紧凑",
               ]),
-              settingsControls.toggle("auto-scroll", "自动滚动", true),
             ],
           },
         ],
@@ -176,10 +171,8 @@ export const settingsGroups: readonly SettingsGroup[] = [
         label: "托盘",
         description: "预览桌面托盘入口的显示方式。",
         group: "ui",
-        controls: [
-          settingsControls.toggle("tray-icon", "显示托盘图标"),
-          settingsControls.action("tray-preview", "托盘菜单", "预览托盘菜单"),
-        ],
+        controls: [],
+        status: "development",
       },
     ],
   },
@@ -200,11 +193,8 @@ export const settingsGroups: readonly SettingsGroup[] = [
         label: "反向代理",
         description: "预览 OpenAI-compatible 反向代理入口。",
         group: "model",
-        controls: [
-          settingsControls.text("proxy-url", "代理地址"),
-          settingsControls.toggle("proxy-enabled", "启用反向代理"),
-          settingsControls.action("proxy-check", "代理检查", "演示代理检查"),
-        ],
+        controls: [],
+        status: "development",
       },
     ],
   },
@@ -217,10 +207,8 @@ export const settingsGroups: readonly SettingsGroup[] = [
         label: "上下文管理",
         description: "预览默认提示词和项目上下文偏好。",
         group: "power",
-        controls: [
-          settingsControls.text("default-prompt", "默认提示词"),
-          settingsControls.toggle("project-context", "启用项目上下文", true),
-        ],
+        controls: [],
+        status: "development",
       },
       {
         id: "pack",
@@ -297,14 +285,8 @@ export const settingsGroups: readonly SettingsGroup[] = [
         label: "分析",
         description: "预览分析和思考强度偏好。",
         group: "power",
-        controls: [
-          settingsControls.select("thinking-level", "思考强度", [
-            "low",
-            "medium",
-            "high",
-          ]),
-          settingsControls.toggle("analysis-summary", "显示分析摘要", true),
-        ],
+        controls: [],
+        status: "development",
       },
     ],
   },
@@ -347,23 +329,8 @@ export const settingsGroups: readonly SettingsGroup[] = [
         label: "迁移与修复",
         description: "预览配置迁移和运行环境修复入口。",
         group: "environment",
-        controls: [
-          settingsControls.select("migration-status", "迁移状态", [
-            "尚未检查",
-            "无需迁移",
-            "待处理",
-          ]),
-          settingsControls.action(
-            "migration-check",
-            "检查迁移",
-            "运行迁移检查演示",
-          ),
-          settingsControls.action(
-            "environment-repair",
-            "环境修复",
-            "运行环境修复演示",
-          ),
-        ],
+        controls: [],
+        status: "development",
       },
       {
         id: "debug",
@@ -380,14 +347,8 @@ export const settingsGroups: readonly SettingsGroup[] = [
         label: "反馈",
         description: "预览反馈入口和问题描述。",
         group: "environment",
-        controls: [
-          settingsControls.text("feedback-topic", "反馈主题"),
-          settingsControls.action(
-            "feedback-submit",
-            "反馈入口",
-            "提交反馈演示",
-          ),
-        ],
+        controls: [],
+        status: "development",
       },
     ],
   },
@@ -407,6 +368,10 @@ const optionKeyByValue: Record<string, string> = {
   上次会话: "lastSession",
   标准: "standard",
   宽: "wide",
+  "restore-last": "restoreLast",
+  default: "default",
+  "new-session": "newSession",
+  "last-session": "lastSession",
   未配置: "unconfigured",
   演示在线: "demoOnline",
   演示可用: "demoAvailable",

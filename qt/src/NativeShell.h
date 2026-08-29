@@ -19,6 +19,8 @@ class NativeShell : public QObject {
   QString pickProjectDirectory();
   void minimizeWindow();
   void hideWindow();
+  void applyStartupWindowMode(const QString &mode);
+  void saveWindowState() const;
   void quitApp();
 
  signals:

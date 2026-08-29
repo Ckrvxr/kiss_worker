@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from "@testing-library/dom";
+import { fireEvent, screen, waitFor, within } from "@testing-library/dom";
 import { render } from "@solidjs/testing-library";
 import { describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "../src/i18n/i18n";
@@ -79,6 +79,64 @@ describe("SettingsView", () => {
     }
   });
 
+  it("renders the planned general controls and keeps tips under appearance", async () => {
+    renderSettings("general");
+
+    expect(screen.getByRole("combobox", { name: "语言" })).toBeTruthy();
+    expect(
+      screen.getByRole("combobox", { name: "启动时窗口形态" }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("combobox", { name: "启动时默认会话" }),
+    ).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "应用更新" })).toBeTruthy();
+    expect(screen.getByText("当前版本 v0.1.0")).toBeTruthy();
+    await fireEvent.click(screen.getByRole("button", { name: "检查更新" }));
+    await waitFor(() =>
+      expect(screen.getByRole("status").textContent).toContain(
+        "更新检查服务暂未接入",
+      ),
+    );
+    expect(screen.queryByRole("checkbox", { name: "显示操作提示" })).toBeNull();
+
+    renderSettings("appearance");
+    expect(screen.getByRole("checkbox", { name: "显示操作提示" })).toBeTruthy();
+    for (const label of [
+      "内容密度",
+      "启用短动效",
+      "启动页",
+      "显示欢迎语",
+      "默认宽度",
+      "显示搜索入口",
+      "自动滚动",
+    ]) {
+      expect(screen.queryByText(label)).toBeNull();
+    }
+  });
+
+  it("shows deferred pages as being in development without their old controls", () => {
+    for (const entryId of [
+      "behavior",
+      "tray",
+      "reverse-proxy",
+      "prompts",
+      "analysis",
+      "migration-repair",
+      "feedback",
+    ]) {
+      const view = renderSettings(entryId);
+      expect(
+        within(view.container).getByRole("heading", { name: "开发中" }),
+      ).toBeTruthy();
+      expect(
+        within(view.container).getByText(
+          "该设置页面正在开发中，当前没有可用设置。",
+        ),
+      ).toBeTruthy();
+      view.unmount();
+    }
+  });
+
   it("keeps each setting row's control inside one dedicated layout area", () => {
     const view = renderSettings("appearance");
 
@@ -140,10 +198,10 @@ describe("SettingsView", () => {
 
   it("reports entry selection and gives immediate mock feedback for controls", async () => {
     const onEntrySelect = vi.fn();
-    renderSettings("general", onEntrySelect);
+    renderSettings("appearance", onEntrySelect);
 
-    await fireEvent.click(screen.getByRole("button", { name: "外观" }));
-    expect(onEntrySelect).toHaveBeenCalledWith("appearance");
+    await fireEvent.click(screen.getByRole("button", { name: "常规" }));
+    expect(onEntrySelect).toHaveBeenCalledWith("general");
 
     await fireEvent.click(
       screen.getByRole("checkbox", { name: "显示操作提示" }),
@@ -209,7 +267,7 @@ describe("SettingsView", () => {
       screen.getByRole("heading", { name: "Settings · General" }),
     ).toBeTruthy();
     expect(
-      screen.getByRole("checkbox", { name: "Show operation tips" }),
+      screen.getByRole("combobox", { name: "Startup window state" }),
     ).toBeTruthy();
     expect(document.documentElement.lang).toBe("en-US");
   });
@@ -237,7 +295,7 @@ describe("SettingsView", () => {
     const saveSettings = vi.spyOn(bridge, "saveSettings");
     const agentBridge = bridge as unknown as AgentBridge;
 
-    const firstView = renderSettings("general", vi.fn(), agentBridge);
+    const firstView = renderSettings("appearance", vi.fn(), agentBridge);
     const tips = screen.getByRole("checkbox", { name: "显示操作提示" });
     await waitFor(() => expect((tips as HTMLInputElement).checked).toBe(false));
 

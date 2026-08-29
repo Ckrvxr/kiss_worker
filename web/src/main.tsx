@@ -3,7 +3,10 @@ import { createRuntimeAgentBridge } from "./bridge/agent-bridge";
 import { createE2EAgentBridge } from "./bridge/e2e-agent-bridge";
 import { App } from "./ui/app/App";
 import { createI18nStore, I18nProvider } from "./i18n/i18n";
-import { getPersistedLocalePreference } from "./ui/features/settings/settings-state";
+import {
+  getPersistedLocalePreference,
+  getStartupWindowModePreference,
+} from "./ui/features/settings/settings-state";
 import "./ui/styles/global.css";
 
 const bridgePromise =
@@ -16,6 +19,12 @@ void bridgePromise
     const persistedSettings = agentBridge.loadSettings
       ? await agentBridge.loadSettings().catch(() => undefined)
       : undefined;
+    const startupWindowMode = getStartupWindowModePreference(persistedSettings);
+    try {
+      await window.nativeShell?.applyStartupWindowMode?.(startupWindowMode);
+    } catch {
+      // A web-only or older native host can ignore the window preference.
+    }
     const hasNativeFolderPicker =
       typeof window.nativeShell?.pickProjectDirectory === "function";
     const folderPicker =
@@ -28,7 +37,11 @@ void bridgePromise
         <I18nProvider
           initialPreference={getPersistedLocalePreference(persistedSettings)}
         >
-          <App agentBridge={agentBridge} folderPicker={folderPicker} />
+          <App
+            agentBridge={agentBridge}
+            folderPicker={folderPicker}
+            initialSettings={persistedSettings}
+          />
         </I18nProvider>
       ),
       document.getElementById("app")!,
