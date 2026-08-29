@@ -29,6 +29,27 @@ type AppProps = {
   initialSettings?: AgentSettings;
 };
 
+const WINDOW_DRAG_HEIGHT = 44;
+
+function isWindowMoveExcludedTarget(target: EventTarget | null): boolean {
+  return (
+    target instanceof Element &&
+    Boolean(
+      target.closest(
+        "button, input, textarea, select, a, [role='button'], [contenteditable='true'], .sidebar__resizer, .context-menu",
+      ),
+    )
+  );
+}
+
+function isMacOSPlatform(): boolean {
+  if (typeof navigator === "undefined") return false;
+  return (
+    /Mac/i.test(navigator.platform) ||
+    /Macintosh|Mac OS X/i.test(navigator.userAgent)
+  );
+}
+
 export function App(props: AppProps) {
   const { t } = useI18n();
   const router = createAppRouter();
@@ -98,6 +119,18 @@ export function App(props: AppProps) {
 
   const suppressUnboundContextMenu = (event: MouseEvent) => {
     if (!event.defaultPrevented) event.preventDefault();
+  };
+
+  const beginWindowMove = (event: PointerEvent) => {
+    if (
+      event.button !== 0 ||
+      event.clientY > WINDOW_DRAG_HEIGHT ||
+      isWindowMoveExcludedTarget(event.target)
+    ) {
+      return;
+    }
+
+    void window.nativeShell?.beginWindowMove?.();
   };
 
   onCleanup(router.dispose);
@@ -260,7 +293,11 @@ export function App(props: AppProps) {
   };
 
   return (
-    <div class="app-shell" onContextMenu={suppressUnboundContextMenu}>
+    <div
+      class={`app-shell${isMacOSPlatform() ? " app-shell--macos" : ""}`}
+      onContextMenu={suppressUnboundContextMenu}
+      onPointerDown={beginWindowMove}
+    >
       <Sidebar
         sessions={sessions()}
         activeSessionId={activeSessionId()}

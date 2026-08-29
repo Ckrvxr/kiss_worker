@@ -15,6 +15,87 @@ const persistedSession = {
 describe("Kiss Worker app shell", () => {
   afterEach(() => {
     window.history.replaceState({}, "", "/");
+    delete window.nativeShell;
+  });
+
+  it("starts a native window move from an empty top content area", async () => {
+    const beginWindowMove = vi.fn();
+    window.nativeShell = { beginWindowMove };
+    const bridge = createExplicitTestBridge();
+    const { container } = render(() => <App agentBridge={bridge} />);
+
+    await fireEvent.pointerDown(container.querySelector(".app-shell")!, {
+      button: 0,
+      clientY: 12,
+    });
+
+    expect(beginWindowMove).toHaveBeenCalledOnce();
+  });
+
+  it("does not start a native window move from an interactive top control", async () => {
+    const beginWindowMove = vi.fn();
+    window.nativeShell = { beginWindowMove };
+    const bridge = createExplicitTestBridge();
+    render(() => <App agentBridge={bridge} />);
+
+    await fireEvent.pointerDown(
+      screen.getByRole("button", { name: "新对话" }),
+      { button: 0, clientY: 12 },
+    );
+
+    expect(beginWindowMove).not.toHaveBeenCalled();
+  });
+
+  it("marks the app shell for macOS titlebar spacing", () => {
+    const originalPlatform = window.navigator.platform;
+    Object.defineProperty(window.navigator, "platform", {
+      configurable: true,
+      value: "MacIntel",
+    });
+
+    try {
+      const bridge = createExplicitTestBridge();
+      const { container } = render(() => <App agentBridge={bridge} />);
+
+      expect(
+        container
+          .querySelector(".app-shell")
+          ?.classList.contains("app-shell--macos"),
+      ).toBe(true);
+    } finally {
+      Object.defineProperty(window.navigator, "platform", {
+        configurable: true,
+        value: originalPlatform,
+      });
+    }
+  });
+
+  it("keeps the default shell spacing off macOS", () => {
+    const originalPlatform = window.navigator.platform;
+    const originalUserAgent = window.navigator.userAgent;
+    Object.defineProperties(window.navigator, {
+      platform: { configurable: true, value: "Linux x86_64" },
+      userAgent: {
+        configurable: true,
+        value: "Mozilla/5.0 (X11; Linux x86_64)",
+      },
+    });
+
+    try {
+      const bridge = createExplicitTestBridge();
+      const { container } = render(() => <App agentBridge={bridge} />);
+
+      expect(
+        container
+          .querySelector(".app-shell")
+          ?.classList.contains("app-shell--macos"),
+      ).toBe(false);
+    } finally {
+      Object.defineProperties(window.navigator, {
+        platform: { configurable: true, value: originalPlatform },
+        userAgent: { configurable: true, value: originalUserAgent },
+      });
+    }
   });
 
   it("persists a submitted session before opening its real conversation", async () => {

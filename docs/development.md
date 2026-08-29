@@ -4,7 +4,7 @@
 
 - macOS
 - Node.js。通过官方 npm 包安装 Pi 时，需要 Node.js `>=22.19.0`
-- npm、CMake 和 Qt 6
+- npm、CMake 和 Qt 6.9+
 - Go Task
 - 系统中可执行的真实 Pi 程序（用于定位对应的 Pi SDK，PATH 提供或由环境变量指定）
 

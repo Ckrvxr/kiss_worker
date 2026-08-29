@@ -40,6 +40,24 @@ class NativeShellTest : public QObject {
     QVERIFY(NativeShell::staticMetaObject.indexOfMethod(
                 "saveWindowState()") >= 0);
   }
+
+  void testMacOSWindowChromeUsesNativeTitleBar() {
+    QWidget widget;
+    NativeShell shell(QStringLiteral("token"), &widget);
+
+    shell.configureWindowChrome();
+
+#if defined(Q_OS_MACOS)
+    QVERIFY(widget.windowFlags().testFlag(Qt::ExpandedClientAreaHint));
+    QVERIFY(widget.windowFlags().testFlag(Qt::NoTitleBarBackgroundHint));
+    QVERIFY(!widget.windowFlags().testFlag(Qt::FramelessWindowHint));
+#endif
+  }
+
+  void testWindowMoveIsExposedToTheWebChannel() {
+    QVERIFY(NativeShell::staticMetaObject.indexOfMethod(
+                "beginWindowMove()") >= 0);
+  }
 };
 
 QTEST_MAIN(NativeShellTest)

@@ -234,6 +234,10 @@ button:disabled {
   padding-inline: 10px;
 }
 
+.app-shell--macos .sidebar:not(.sidebar--topbar) {
+  padding-top: 44px;
+}
+
 .sidebar[data-resizing="true"] {
   user-select: none;
   transition: none;

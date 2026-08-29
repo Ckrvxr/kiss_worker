@@ -20,6 +20,7 @@ export interface NativeShell {
     callback?: (token: string) => void,
   ) => string | Promise<string>;
   pickProjectDirectory?: () => string | null | Promise<string | null>;
+  beginWindowMove?: () => void | Promise<void>;
   minimizeWindow?: () => void;
   hideWindow?: () => void;
   quitApp?: () => void;

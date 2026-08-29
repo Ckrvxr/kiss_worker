@@ -1,10 +1,15 @@
 #include "NativeShell.h"
 
+#if defined(Q_OS_MACOS)
+#include "MacWindowChrome.h"
+#endif
+
 #include <QCoreApplication>
 #include <QFileDialog>
 #include <QGuiApplication>
 #include <QScreen>
 #include <QSettings>
+#include <QWindow>
 #include <utility>
 
 namespace {
@@ -38,6 +43,20 @@ NativeShell::NativeShell(QString bootstrapToken, QWidget *parentWindow,
       m_bootstrapToken(std::move(bootstrapToken)),
       m_parentWindow(parentWindow) {}
 
+void NativeShell::configureWindowChrome() {
+#if defined(Q_OS_MACOS)
+  if (!m_parentWindow) return;
+
+  // Extend the WebEngine content into the native titlebar without replacing
+  // AppKit's traffic-light controls with a frameless custom titlebar.
+  m_parentWindow->setAttribute(Qt::WA_ContentsMarginsRespectsSafeArea, false);
+  m_parentWindow->setContentsMargins(0, 0, 0, 0);
+  m_parentWindow->setWindowFlag(Qt::ExpandedClientAreaHint, true);
+  m_parentWindow->setWindowFlag(Qt::NoTitleBarBackgroundHint, true);
+  applyMacOSWindowChrome(m_parentWindow);
+#endif
+}
+
 void NativeShell::setBootstrapToken(const QString &token) {
   if (m_bootstrapToken != token) {
     m_bootstrapToken = token;
@@ -56,6 +75,15 @@ QString NativeShell::pickProjectDirectory() {
   // closing the native panel with macOS window controls.
   return QFileDialog::getExistingDirectory(
       nullptr, QStringLiteral("选择项目文件夹"));
+}
+
+void NativeShell::beginWindowMove() {
+#if defined(Q_OS_MACOS)
+  if (!m_parentWindow) return;
+
+  QWindow *window = m_parentWindow->windowHandle();
+  if (window) window->startSystemMove();
+#endif
 }
 
 void NativeShell::minimizeWindow() {
@@ -103,6 +131,9 @@ void NativeShell::applyStartupWindowMode(const QString &mode) {
   m_parentWindow->show();
   m_parentWindow->raise();
   m_parentWindow->activateWindow();
+  // Showing/restoring a QWidget can rebuild the native window style mask on
+  // macOS, so apply the chrome after the final visibility transition too.
+  configureWindowChrome();
 }
 
 void NativeShell::saveWindowState() const {

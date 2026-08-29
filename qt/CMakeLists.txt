@@ -2,12 +2,16 @@ cmake_minimum_required(VERSION 3.21)
 
 project(kiss_worker_qt LANGUAGES CXX)
 
+if(APPLE)
+  enable_language(OBJCXX)
+endif()
+
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_AUTOMOC ON)
 
-find_package(Qt6 REQUIRED COMPONENTS Core Network Test Widgets WebChannel WebEngineWidgets)
+find_package(Qt6 6.9 REQUIRED COMPONENTS Core Network Test Widgets WebChannel WebEngineWidgets)
 
 find_file(QT_WEBCHANNEL_JS qwebchannel.js
   PATHS "${Qt6_DIR}/../../../share/qt6/webchannel"
@@ -20,13 +24,24 @@ set_source_files_properties("${CMAKE_CURRENT_BINARY_DIR}/qwebchannel.js"
 
 enable_testing()
 
-add_library(kiss_worker_shell STATIC
+set(KISS_WORKER_SHELL_SOURCES
   src/NativeShell.cpp
   src/NativeShell.h
   src/NodeProcessManager.cpp
   src/NodeProcessManager.h
 )
+if(APPLE)
+  list(APPEND KISS_WORKER_SHELL_SOURCES
+    src/MacWindowChrome.mm
+    src/MacWindowChrome.h
+  )
+endif()
+
+add_library(kiss_worker_shell STATIC ${KISS_WORKER_SHELL_SOURCES})
 target_link_libraries(kiss_worker_shell PUBLIC Qt6::Core Qt6::Widgets Qt6::Network Qt6::WebChannel)
+if(APPLE)
+  target_link_libraries(kiss_worker_shell PUBLIC "-framework AppKit")
+endif()
 target_include_directories(kiss_worker_shell PUBLIC src)
 
 add_executable(kiss_worker_qt

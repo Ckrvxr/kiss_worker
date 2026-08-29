@@ -13,10 +13,12 @@ class NativeShell : public QObject {
                        QObject *parent = nullptr);
 
   void setBootstrapToken(const QString &token);
+  void configureWindowChrome();
 
  public slots:
   QString getBootstrapToken() const;
   QString pickProjectDirectory();
+  void beginWindowMove();
   void minimizeWindow();
   void hideWindow();
   void applyStartupWindowMode(const QString &mode);

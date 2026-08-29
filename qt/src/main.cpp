@@ -97,6 +97,8 @@ int main(int argc, char *argv[]) {
   const QString serverScript = resolveServerScript();
 
   MainWindow view;
+  NativeShell nativeShell(QString(), &view);
+  nativeShell.configureWindowChrome();
   view.setWindowTitle(QStringLiteral("Kiss Worker"));
   view.setMinimumSize(400, 400);
   view.resize(1280, 860);
@@ -106,7 +108,6 @@ int main(int argc, char *argv[]) {
     return 2;
   }
 
-  NativeShell nativeShell(QString(), &view);
   view.setWindowStateSaver(&nativeShell);
   QObject::connect(&app, &QCoreApplication::aboutToQuit, [&nativeShell]() {
     nativeShell.saveWindowState();
@@ -115,7 +116,10 @@ int main(int argc, char *argv[]) {
   channel.registerObject(QStringLiteral("nativeShell"), &nativeShell);
   view.page()->setWebChannel(&channel);
   QObject::connect(&view, &QWebEngineView::loadFinished,
-                   [&view](bool) { view.show(); });
+                   [&view, &nativeShell](bool) {
+                     view.show();
+                     nativeShell.configureWindowChrome();
+                   });
 
   NodeProcessManager nodeManager(nodeProgram, serverScript);
 
