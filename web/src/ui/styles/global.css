@@ -2248,6 +2248,128 @@ kbd {
   animation: streaming-caret 900ms ease-in-out infinite;
 }
 
+.conversation-generating-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+  padding: 10px 16px;
+  background: rgba(255, 253, 249, 0.88);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 4px 14px rgba(32, 68, 58, 0.05);
+}
+
+.conversation-generating-indicator__dots {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.generating-dot {
+  width: 6px;
+  height: 6px;
+  background: var(--green);
+  border-radius: 50%;
+  animation: generating-pulse 1.4s infinite ease-in-out both;
+}
+
+.generating-dot:nth-child(1) {
+  animation-delay: -0.32s;
+}
+
+.generating-dot:nth-child(2) {
+  animation-delay: -0.16s;
+}
+
+@keyframes generating-pulse {
+  0%,
+  80%,
+  100% {
+    transform: scale(0.6);
+    opacity: 0.4;
+  }
+  40% {
+    transform: scale(1.1);
+    opacity: 1;
+    background: var(--green-dark);
+  }
+}
+
+.conversation-generating-indicator__text {
+  color: var(--ink-soft);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.conversation-message__error {
+  margin-top: 12px;
+  padding: 14px 18px;
+  background: rgba(221, 119, 104, 0.08);
+  border: 1px solid var(--coral);
+  border-radius: 14px;
+  font-size: 13px;
+  line-height: 1.55;
+  word-break: break-word;
+  box-shadow: 0 6px 18px rgba(221, 119, 104, 0.08);
+}
+
+.conversation-message__error--quota,
+.conversation-message__error--cooldown {
+  border-color: #e58b68;
+  background: rgba(245, 166, 35, 0.08);
+}
+
+.conversation-message__error-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.conversation-message__error-title {
+  color: #a82e1d;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.conversation-message__error--quota .conversation-message__error-title,
+.conversation-message__error--cooldown .conversation-message__error-title {
+  color: #b3561a;
+}
+
+.conversation-message__error-detail {
+  margin-bottom: 8px;
+  color: var(--ink);
+  font-family: var(--font-mono, monospace);
+  font-size: 12px;
+  background: rgba(255, 255, 255, 0.65);
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(0, 0, 0, 0.06);
+}
+
+.conversation-message__error-tip {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--ink-soft);
+  padding-top: 4px;
+  border-top: 1px dashed rgba(0, 0, 0, 0.08);
+}
+
+.conversation-message__error-tip-label {
+  font-weight: 700;
+  color: var(--ink);
+  flex-shrink: 0;
+}
+
+.conversation-message__error p {
+  margin: 0;
+}
+
 .conversation-view__composer {
   flex: 0 0 auto;
   width: min(100%, 900px);

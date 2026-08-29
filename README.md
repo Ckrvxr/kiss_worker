@@ -8,7 +8,6 @@
 - 用点击代替大部分重复的文本输入。少一点准备，多一点直接操作。打开软件后，用户从一个目录和一句话开始，不需要先学习各种复杂 Agent 的命令行交互。
 - 本项目不会攀比其他项目，
 
-
 ## 架构要素
 
 Kiss Worker 采用“Web UI + 原生桌面宿主 + 本地 Agent runtime”的分层结构：
@@ -20,9 +19,8 @@ C++20 + Qt 6 macOS 桌面宿主
             ↕ QProcess / JSONL sidecar protocol
 系统 Node.js + Pi SDK runtime
 ```
+
 Kiss Worker 会把自己的配置、会话索引和 Pi 会话保存在应用专用目录中，与系统中已有的 Pi、Codex 或 CLIProxyAPI 数据分开。项目本身仍在用户选择的原目录中工作。
-
-
 
 ## 当前状态
 

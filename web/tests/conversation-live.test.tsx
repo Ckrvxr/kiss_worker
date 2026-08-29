@@ -458,9 +458,7 @@ describe("ConversationView with AgentBridge", () => {
     render(() => <ConversationView session={task} agentBridge={bridge} />);
 
     await waitFor(() => {
-      expect(
-        screen.getByText("执行失败：模型请求失败", { exact: false }),
-      ).toBeTruthy();
+      expect(screen.getByText("模型请求失败", { exact: false })).toBeTruthy();
     });
     expect(
       screen.getByRole("status", { name: "运行状态：出现错误" }),
@@ -476,7 +474,7 @@ describe("ConversationView with AgentBridge", () => {
 
     await waitFor(() => {
       expect(
-        screen.getByText("执行失败：QWebChannel unavailable", { exact: false }),
+        screen.getByText("QWebChannel unavailable", { exact: false }),
       ).toBeTruthy();
     });
     expect(
@@ -706,7 +704,7 @@ describe("ConversationView with AgentBridge", () => {
     render(() => <ConversationView session={task} agentBridge={bridge} />);
 
     await waitFor(() => {
-      expect(screen.getByText("执行失败：历史错误")).toBeTruthy();
+      expect(screen.getByText("历史错误", { exact: false })).toBeTruthy();
     });
     expect(
       screen.getByRole("status", { name: "运行状态：已完成" }),

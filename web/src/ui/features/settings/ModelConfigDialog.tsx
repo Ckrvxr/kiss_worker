@@ -94,7 +94,7 @@ export function ModelConfigDialog(props: ModelConfigDialogProps) {
       ? defaultThinking()
       : (levels[0] ?? "off");
     props.onSave({
-      providerId: model()?.provider ?? props.providerId,
+      providerId: model()?.providerId ?? model()?.provider ?? props.providerId,
       modelId: modelId().trim(),
       alias: alias().trim(),
       contextWindow: parsedContext,

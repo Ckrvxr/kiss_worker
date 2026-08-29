@@ -8,6 +8,7 @@ import type {
 import { useI18n } from "../../../i18n/i18n";
 import { MarkdownContent } from "./MarkdownContent";
 import { ToolResultDetail } from "./ToolResultDetail";
+import { parseAgentError } from "./error-formatter";
 
 const stepIcons: Record<ExecutionStepKind, IconName> = {
   thinking: "spark",
@@ -30,6 +31,12 @@ export function ConversationMessageCard(props: {
   const executionSummary = () => {
     const process = execution();
     if (!process) return "";
+    if (process.retry) {
+      return t("conversation.retrying", {
+        attempt: process.retry.attempt,
+        max: process.retry.maxAttempts,
+      });
+    }
     return t(`conversation.executionSummary.${process.status}`, {
       count: process.steps.length,
     });
@@ -108,7 +115,7 @@ export function ConversationMessageCard(props: {
                         <Show when={process().steps.length === 0}>
                           <p class="conversation-process__empty">
                             {isRunning()
-                              ? t("conversation.waiting")
+                              ? t("conversation.waitingResponse")
                               : t("conversation.noTools")}
                           </p>
                         </Show>
@@ -163,18 +170,64 @@ export function ConversationMessageCard(props: {
                 </>
               )}
             </Show>
+
+            <Show when={isRunning() && !props.message.content}>
+              <div
+                aria-live="polite"
+                class="conversation-generating-indicator"
+                role="status"
+              >
+                <div class="conversation-generating-indicator__dots">
+                  <span class="generating-dot" />
+                  <span class="generating-dot" />
+                  <span class="generating-dot" />
+                </div>
+                <span class="conversation-generating-indicator__text">
+                  {execution()?.retry
+                    ? t("conversation.retrying", {
+                        attempt: execution()!.retry!.attempt,
+                        max: execution()!.retry!.maxAttempts,
+                      })
+                    : t("conversation.generating")}
+                </span>
+              </div>
+            </Show>
+
             <Show when={props.message.content}>
               <MarkdownContent
                 content={props.message.content}
                 isStreaming={isRunning()}
               />
             </Show>
+
             <Show when={props.message.error}>
-              {(error) => (
-                <p aria-live="assertive">
-                  {t("conversation.agentFailed", { message: error() })}
-                </p>
-              )}
+              {(error) => {
+                const formatted = parseAgentError(error(), t);
+                return (
+                  <div
+                    aria-live="assertive"
+                    class={`conversation-message__error conversation-message__error--${formatted.category}`}
+                    role="alert"
+                  >
+                    <div class="conversation-message__error-header">
+                      <strong class="conversation-message__error-title">
+                        {formatted.title}
+                      </strong>
+                    </div>
+                    <div class="conversation-message__error-detail">
+                      {formatted.detail}
+                    </div>
+                    <Show when={formatted.tip}>
+                      <div class="conversation-message__error-tip">
+                        <span class="conversation-message__error-tip-label">
+                          {t("conversation.errorTipLabel")}
+                        </span>
+                        <span>{formatted.tip}</span>
+                      </div>
+                    </Show>
+                  </div>
+                );
+              }}
             </Show>
           </Show>
         </div>

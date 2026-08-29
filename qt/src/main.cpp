@@ -1,9 +1,15 @@
 #include <QApplication>
+#include <QCloseEvent>
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QIcon>
+#include <QMenu>
+#include <QMessageBox>
 #include <QStandardPaths>
+#include <QStyle>
+#include <QSystemTrayIcon>
 #include <QUrl>
 #include <QWebChannel>
 #include <QWebEnginePage>
@@ -11,24 +17,28 @@
 #include <QWebEngineScriptCollection>
 #include <QWebEngineView>
 
-#include "AgentBridge.h"
-#include "StoragePaths.h"
+#include "NativeShell.h"
+#include "NodeProcessManager.h"
 
 namespace {
 
-QString resolvePiProgram() {
-  const QString configured = qEnvironmentVariable("KISS_WORKER_PI_PROGRAM");
+QString resolveNodeProgram() {
+  const QString configured = qEnvironmentVariable("KISS_WORKER_NODE_PROGRAM");
   if (!configured.isEmpty()) return configured;
-
-  // Pi is an external runtime dependency. Use the system installation so the
-  // CLI and Node SDK resolve from the same installation.
-  return QStandardPaths::findExecutable(QStringLiteral("pi"));
+  return QStandardPaths::findExecutable(QStringLiteral("node"));
 }
 
-QString uiUrl() {
-  const QString configured = qEnvironmentVariable("KISS_WORKER_UI_URL");
-  return configured.isEmpty() ? QStringLiteral("http://127.0.0.1:4173")
-                              : configured;
+QString resolveServerScript() {
+  const QString configured = qEnvironmentVariable("KISS_WORKER_SERVER_SCRIPT");
+  if (!configured.isEmpty()) return configured;
+
+  const QString candidate =
+      QDir(QCoreApplication::applicationDirPath())
+          .filePath(QStringLiteral("../../server/dist/main.js"));
+  if (QFileInfo::exists(candidate)) {
+    return QFileInfo(candidate).canonicalFilePath();
+  }
+  return QDir(QDir::currentPath()).filePath(QStringLiteral("server/dist/main.js"));
 }
 
 bool installWebChannelClient(QWebEnginePage *page) {
@@ -45,65 +55,121 @@ bool installWebChannelClient(QWebEnginePage *page) {
   return true;
 }
 
+class MainWindow : public QWebEngineView {
+ public:
+  explicit MainWindow(QWidget *parent = nullptr) : QWebEngineView(parent) {}
+
+  void setExplicitQuit(bool quit) { m_explicitQuit = quit; }
+
+ protected:
+  void closeEvent(QCloseEvent *event) override {
+    if (!m_explicitQuit) {
+      event->ignore();
+      hide();
+    } else {
+      event->accept();
+    }
+  }
+
+ private:
+  bool m_explicitQuit = false;
+};
+
 }  // namespace
 
 int main(int argc, char *argv[]) {
   QApplication app(argc, argv);
+  app.setQuitOnLastWindowClosed(false);
   QCoreApplication::setOrganizationName(QStringLiteral("Kiss Worker"));
   QCoreApplication::setApplicationName(QStringLiteral("Kiss Worker"));
 
-  const QString piProgram = resolvePiProgram();
-  if (piProgram.isEmpty()) {
-    qCritical("Cannot find the real Pi executable. Install pi or set "
-              "KISS_WORKER_PI_PROGRAM to an absolute executable path.");
-    return 2;
-  }
-  qInfo("Using Pi executable: %s", qPrintable(piProgram));
-
-  const QString homePath = QDir::homePath();
-  const KissWorkerStorage::StorageRoots storageRoots =
-      KissWorkerStorage::roots(homePath);
-  QString storageError;
-  if (!KissWorkerStorage::migrateLegacyStorage(homePath, storageRoots,
-                                               &storageError)) {
-    qCritical("Kiss Worker private storage roots are unavailable: %s",
-              qPrintable(storageError));
-    return 3;
+  const QString nodeProgram = resolveNodeProgram();
+  if (nodeProgram.isEmpty()) {
+    QMessageBox::critical(
+        nullptr, QStringLiteral("Kiss Worker 启动失败"),
+        QStringLiteral("找不到 Node.js 可执行文件。请确保系统已安装 Node >= 24。"));
+    return 1;
   }
 
-  PiLaunchOptions piLaunchOptions;
-  piLaunchOptions.provider = qEnvironmentVariable("KISS_WORKER_PI_PROVIDER");
-  piLaunchOptions.model = qEnvironmentVariable("KISS_WORKER_PI_MODEL");
-  piLaunchOptions.thinkingLevel =
-      qEnvironmentVariable("KISS_WORKER_PI_THINKING_LEVEL");
+  const QString serverScript = resolveServerScript();
 
-  QWebEngineView view;
-  if (!installWebChannelClient(view.page())) {
-    qCritical("Qt WebChannel client resource is unavailable");
-    return 4;
-  }
-
-  AgentBridge agentBridge(piProgram, storageRoots,
-                          piLaunchOptions, &view);
-  QWebChannel channel(&view);
-  channel.registerObject(QStringLiteral("agentBridge"), &agentBridge);
-  view.page()->setWebChannel(&channel);
+  MainWindow view;
   view.setWindowTitle(QStringLiteral("Kiss Worker"));
   view.setMinimumSize(400, 400);
   view.resize(1280, 860);
-  const QUrl applicationUrl(uiUrl());
-  const bool localDevelopmentUrl =
-      applicationUrl.scheme() == QStringLiteral("http") &&
-      (applicationUrl.host() == QStringLiteral("127.0.0.1") ||
-       applicationUrl.host() == QStringLiteral("localhost"));
-  const bool localBundleUrl = applicationUrl.scheme() == QStringLiteral("file") ||
-                              applicationUrl.scheme() == QStringLiteral("qrc");
-  if (!localDevelopmentUrl && !localBundleUrl) {
-    qCritical("Kiss Worker UI URL must be local");
-    return 5;
-  }
-  view.load(applicationUrl);
-  view.show();
 
-  return app.exec();
+  if (!installWebChannelClient(view.page())) {
+    qCritical("Qt WebChannel client resource is unavailable");
+    return 2;
+  }
+
+  NativeShell nativeShell(QString(), &view);
+  QWebChannel channel(&view);
+  channel.registerObject(QStringLiteral("nativeShell"), &nativeShell);
+  view.page()->setWebChannel(&channel);
+
+  NodeProcessManager nodeManager(nodeProgram, serverScript);
+
+  // System Tray Setup
+  QSystemTrayIcon trayIcon(QApplication::style()->standardIcon(QStyle::SP_ComputerIcon), &view);
+  QMenu trayMenu;
+  QAction *showAction = trayMenu.addAction(QStringLiteral("打开 Kiss Worker"));
+  QAction *quitAction = trayMenu.addAction(QStringLiteral("退出"));
+  trayIcon.setContextMenu(&trayMenu);
+
+  QObject::connect(showAction, &QAction::triggered, [&view]() {
+    view.show();
+    view.raise();
+    view.activateWindow();
+  });
+
+  QObject::connect(quitAction, &QAction::triggered, [&view, &nodeManager]() {
+    view.setExplicitQuit(true);
+    nodeManager.stop(5000);
+    QCoreApplication::quit();
+  });
+
+  QObject::connect(&nativeShell, &NativeShell::quitRequested,
+                   [&view, &nodeManager]() {
+                     view.setExplicitQuit(true);
+                     nodeManager.stop(5000);
+                   });
+
+  QObject::connect(
+      &trayIcon, &QSystemTrayIcon::activated,
+      [&view](QSystemTrayIcon::ActivationReason reason) {
+        if (reason == QSystemTrayIcon::Trigger ||
+            reason == QSystemTrayIcon::DoubleClick) {
+          view.show();
+          view.raise();
+          view.activateWindow();
+        }
+      });
+
+  trayIcon.show();
+
+  QObject::connect(&nodeManager, &NodeProcessManager::ready,
+                   [&view, &nativeShell](const QUrl &url, const QString &token) {
+                     nativeShell.setBootstrapToken(token);
+                     view.load(url);
+                     view.show();
+                   });
+
+  QObject::connect(&nodeManager, &NodeProcessManager::errorOccurred,
+                   [&view](const QString &error) {
+                     QMessageBox::warning(
+                         &view, QStringLiteral("Node Core 异常"),
+                         QStringLiteral("Kiss Worker 后台服务发生故障: %1").arg(error));
+                   });
+
+  if (!nodeManager.start()) {
+    QMessageBox::critical(
+        nullptr, QStringLiteral("Kiss Worker 启动失败"),
+        QStringLiteral("无法启动 Node Core 进程: %1").arg(serverScript));
+    return 3;
+  }
+
+  const int exitCode = app.exec();
+  nodeManager.stop(5000);
+  return exitCode;
 }

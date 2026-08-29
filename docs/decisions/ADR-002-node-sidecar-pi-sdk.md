@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Superseded by [ADR-006](ADR-006-node-core-service.md)
 
 ## Date
 

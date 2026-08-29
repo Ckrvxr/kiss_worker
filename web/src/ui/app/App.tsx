@@ -42,7 +42,8 @@ export function App(props: AppProps) {
   const [thinkingLevel, setThinkingLevel] =
     createSignal<ThinkingLevel>("medium");
 
-  const modelKey = (model: AgentModel) => `${model.provider}:${model.id}`;
+  const modelKey = (model: AgentModel) =>
+    `${model.providerId ?? model.provider}:${model.id}`;
   const selectedModel = () =>
     modelCatalog().availableModels.find(
       (model) => modelKey(model) === selectedModelKey(),
@@ -93,10 +94,10 @@ export function App(props: AppProps) {
 
   const openSession = async (session: SessionRecord) => {
     try {
+      rememberSession(session);
       await props.agentBridge.saveSession(session);
       setStorageError(undefined);
       setNewSessionFolder(session.folderPath);
-      rememberSession(session);
       router.navigate({ name: "conversation", sessionId: session.id });
     } catch (error: unknown) {
       setStorageError(
@@ -135,6 +136,10 @@ export function App(props: AppProps) {
         .getModelCatalog()
         .then(applyModelCatalog)
         .catch(() => undefined);
+    }
+    if (props.agentBridge.subscribeModelCatalog) {
+      const unsub = props.agentBridge.subscribeModelCatalog(applyModelCatalog);
+      onCleanup(unsub);
     }
   });
 

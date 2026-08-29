@@ -18,12 +18,12 @@
 └── pi/                         # Pi 原生 Session、缓存和运行数据
 ```
 
-| 类型    | 固定路径                             | 当前职责                                    |
-| ------- | ------------------------------------ | ------------------------------------------- |
-| UI 配置 | `~/.config/kiss_worker_beta/ui`      | Kiss Worker UI 配置和 `settings.jsonc`，统一使用 JSONC |
-| UI 数据 | `~/.local/share/kiss_worker_beta/ui` | 会话索引等 Kiss Worker 数据，统一使用 JSONC |
+| 类型    | 固定路径                             | 当前职责                                                   |
+| ------- | ------------------------------------ | ---------------------------------------------------------- |
+| UI 配置 | `~/.config/kiss_worker_beta/ui`      | Kiss Worker UI 配置和 `settings.jsonc`，统一使用 JSONC     |
+| UI 数据 | `~/.local/share/kiss_worker_beta/ui` | 会话索引等 Kiss Worker 数据，统一使用 JSONC                |
 | Pi 配置 | `~/.config/kiss_worker_beta/pi`      | Pi 的 `models.json`、认证，以及 Kiss Worker 的模型接入状态 |
-| Pi 数据 | `~/.local/share/kiss_worker_beta/pi` | Pi 原生 Session、缓存和运行数据             |
+| Pi 数据 | `~/.local/share/kiss_worker_beta/pi` | Pi 原生 Session、缓存和运行数据                            |
 
 Qt 启动时负责创建四个目录，并将 Pi 目录传给 Node.js sidecar：
 

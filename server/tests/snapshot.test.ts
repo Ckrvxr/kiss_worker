@@ -1,0 +1,130 @@
+import { mkdtemp, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { AppSnapshotSchema } from "@kiss-worker/protocol";
+import { Value } from "typebox/value";
+import { afterEach, describe, expect, it } from "vitest";
+
+import { createCoreApp } from "../src/app.js";
+import { createBootstrapAuthority } from "../src/auth.js";
+import { AppDatabase } from "../src/storage/database.js";
+
+const HOST = "127.0.0.1:4173";
+const ORIGIN = `http://${HOST}`;
+const apps: Array<Awaited<ReturnType<typeof createCoreApp>>> = [];
+
+afterEach(async () => {
+  await Promise.all(apps.splice(0).map((app) => app.close()));
+});
+
+async function authenticatedApp(database: AppDatabase, webRoot?: string) {
+  const credential = createBootstrapAuthority();
+  const app = await createCoreApp({
+    bootstrapAuthority: credential.authority,
+    database,
+    logger: false,
+    requestId: () => "request-snapshot",
+    serverInstanceId: "server-snapshot",
+    ...(webRoot === undefined ? {} : { webRoot }),
+  });
+  apps.push(app);
+
+  const exchange = await app.inject({
+    method: "POST",
+    url: "/api/auth/bootstrap",
+    headers: { host: HOST, origin: ORIGIN, "content-type": "application/json" },
+    payload: { token: credential.token },
+  });
+  const cookie = String(exchange.headers["set-cookie"]).split(";", 1)[0];
+  return { app, cookie };
+}
+
+describe("application snapshot transport", () => {
+  it("requires authentication", async () => {
+    const app = await createCoreApp({
+      logger: false,
+      serverInstanceId: "server-snapshot",
+    });
+    apps.push(app);
+
+    const response = await app.inject({
+      method: "GET",
+      url: "/api/snapshot",
+      headers: { host: HOST },
+    });
+
+    expect(response.statusCode).toBe(401);
+    expect(response.json().error.code).toBe("UNAUTHORIZED");
+  });
+
+  it("projects SQLite task metadata into a schema-valid authoritative snapshot", async () => {
+    const database = new AppDatabase(":memory:");
+    database.upsertTask({
+      id: "session-1",
+      title: "Node Core",
+      cwd: "/tmp/project",
+      piSessionFile: "/tmp/pi/session.jsonl",
+      createdAt: "2026-08-29T00:00:00.000Z",
+      updatedAt: "2026-08-29T01:00:00.000Z",
+    });
+    const { app, cookie } = await authenticatedApp(database);
+
+    const response = await app.inject({
+      method: "GET",
+      url: "/api/snapshot",
+      headers: { host: HOST, cookie },
+    });
+    const snapshot: unknown = response.json();
+
+    expect(response.statusCode).toBe(200);
+    expect(Value.Check(AppSnapshotSchema, snapshot)).toBe(true);
+    expect(snapshot).toMatchObject({
+      serverInstanceId: "server-snapshot",
+      stateRevision: 0,
+      eventSequence: 0,
+      recentSessions: {
+        items: [
+          {
+            id: "session-1",
+            title: "Node Core",
+            cwd: "/tmp/project",
+            updatedAt: "2026-08-29T01:00:00.000Z",
+            isStreaming: false,
+          },
+        ],
+        nextCursor: null,
+      },
+    });
+  });
+
+  it("serves the built official Web entry without exposing the filesystem", async () => {
+    const webRoot = await mkdtemp(join(tmpdir(), "kiss-worker-web-"));
+    await writeFile(
+      join(webRoot, "index.html"),
+      "<!doctype html><title>Kiss Worker</title>",
+      "utf8",
+    );
+    const { app } = await authenticatedApp(
+      new AppDatabase(":memory:"),
+      webRoot,
+    );
+
+    const index = await app.inject({
+      method: "GET",
+      url: "/",
+      headers: { host: HOST },
+    });
+    const traversal = await app.inject({
+      method: "GET",
+      url: "/..%2F..%2Fetc%2Fpasswd",
+      headers: { host: HOST },
+    });
+
+    expect(index.statusCode).toBe(200);
+    expect(index.headers["content-type"]).toContain("text/html");
+    expect(index.body).toContain("Kiss Worker");
+    expect(traversal.statusCode).toBe(404);
+    expect(traversal.body).not.toContain("root:");
+  });
+});

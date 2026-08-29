@@ -160,7 +160,10 @@ export function ConversationView(props: ConversationViewProps) {
       if (props.selectedModel && props.agentBridge.setModel) {
         await props.agentBridge.setModel({
           sessionId,
-          provider: props.selectedModel.provider,
+          provider:
+            props.selectedModel.providerId ??
+            props.selectedModel.provider ??
+            "",
           model: props.selectedModel.id,
         });
       }
@@ -223,7 +226,10 @@ export function ConversationView(props: ConversationViewProps) {
         sessionId: props.session.id,
         ...(props.selectedModel
           ? {
-              provider: props.selectedModel.provider,
+              provider:
+                props.selectedModel.providerId ??
+                props.selectedModel.provider ??
+                "",
               model: props.selectedModel.id,
               thinkingLevel: props.thinkingLevel,
             }
@@ -283,6 +289,33 @@ export function ConversationView(props: ConversationViewProps) {
     scheduleScrollToLatest();
   });
 
+  const handleModelChange = async (model: AgentModel) => {
+    props.onModelChange?.(model);
+    const sessionId = liveSessionId();
+    if (sessionId && props.agentBridge.setModel) {
+      await props.agentBridge
+        .setModel({
+          sessionId,
+          provider: model.providerId ?? model.provider ?? "",
+          model: model.id,
+        })
+        .catch(() => undefined);
+    }
+  };
+
+  const handleThinkingChange = async (level: ThinkingLevel) => {
+    props.onThinkingChange?.(level);
+    const sessionId = liveSessionId();
+    if (sessionId && props.agentBridge.setThinkingLevel) {
+      await props.agentBridge
+        .setThinkingLevel({
+          sessionId,
+          level,
+        })
+        .catch(() => undefined);
+    }
+  };
+
   return (
     <main class="conversation-view">
       <header class="conversation-view__header">
@@ -327,13 +360,13 @@ export function ConversationView(props: ConversationViewProps) {
             formLabel={t("conversation.followupForm")}
             initialFolder={props.session.folderPath}
             initialFolderSelected
+            models={props.models}
+            onModelChange={handleModelChange}
+            onThinkingChange={handleThinkingChange}
             placeholder={t("composer.followupPlaceholder")}
+            selectedModel={props.selectedModel}
             showFolderPicker={false}
             submitLabel={t("composer.sendMessage")}
-            models={props.models}
-            onModelChange={props.onModelChange}
-            onThinkingChange={props.onThinkingChange}
-            selectedModel={props.selectedModel}
             thinkingLevel={props.thinkingLevel}
             onSubmit={sendFollowUp}
           />

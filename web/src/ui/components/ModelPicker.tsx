@@ -23,7 +23,7 @@ export function ModelPicker(props: ModelPickerProps) {
     const normalized = query().trim().toLowerCase();
     if (!normalized) return models();
     return models().filter((model) =>
-      `${model.provider} ${model.id} ${model.name} ${model.alias}`
+      `${model.providerId ?? model.provider} ${model.id} ${model.name} ${model.alias}`
         .toLowerCase()
         .includes(normalized),
     );
@@ -89,7 +89,9 @@ export function ModelPicker(props: ModelPickerProps) {
                     <button
                       aria-pressed={
                         selectedModel()?.id === model.id &&
-                        selectedModel()?.provider === model.provider
+                        (selectedModel()?.providerId ??
+                          selectedModel()?.provider) ===
+                          (model.providerId ?? model.provider)
                       }
                       class="model-picker__option"
                       type="button"
@@ -98,7 +100,8 @@ export function ModelPicker(props: ModelPickerProps) {
                       <span>
                         <strong>{model.alias || model.name}</strong>
                         <small>
-                          {model.name} · {model.provider} · {model.id}
+                          {model.name} · {model.providerId ?? model.provider} ·{" "}
+                          {model.id}
                         </small>
                       </span>
                       <Show when={model.reasoning}>

@@ -1,0 +1,128 @@
+import { readFileSync } from "node:fs";
+import { mkdtemp, readFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+
+import { afterEach, describe, expect, it } from "vitest";
+
+import { AppDatabase } from "../src/storage/database.js";
+
+const databases: AppDatabase[] = [];
+
+afterEach(() => {
+  for (const database of databases.splice(0)) database.close();
+});
+
+async function databasePath() {
+  const directory = await mkdtemp(join(tmpdir(), "kiss-worker-db-"));
+  return join(directory, "app.sqlite3");
+}
+
+describe("AppDatabase", () => {
+  it("persists task metadata and JSON settings across a restart", async () => {
+    const path = await databasePath();
+    const first = new AppDatabase(path);
+    first.upsertTask({
+      id: "task-1",
+      title: "First task",
+      cwd: "/tmp/project",
+      piSessionFile: "/tmp/pi/session.jsonl",
+      createdAt: "2026-08-29T00:00:00.000Z",
+      updatedAt: "2026-08-29T00:00:00.000Z",
+    });
+    first.setSetting("ui.locale", "zh-CN", "2026-08-29T00:00:00.000Z");
+    first.close();
+
+    const reopened = new AppDatabase(path);
+    databases.push(reopened);
+
+    expect(reopened.listTasks()).toEqual([
+      {
+        id: "task-1",
+        title: "First task",
+        cwd: "/tmp/project",
+        piSessionFile: "/tmp/pi/session.jsonl",
+        createdAt: "2026-08-29T00:00:00.000Z",
+        updatedAt: "2026-08-29T00:00:00.000Z",
+      },
+    ]);
+    expect(reopened.getSetting("ui.locale")).toBe("zh-CN");
+  });
+
+  it("rolls back every write when a transaction fails", async () => {
+    const database = new AppDatabase(await databasePath());
+    databases.push(database);
+
+    expect(() =>
+      database.transaction(() => {
+        database.upsertTask({
+          id: "task-rollback",
+          title: "Must disappear",
+          cwd: "/tmp/project",
+          piSessionFile: null,
+          createdAt: "2026-08-29T00:00:00.000Z",
+          updatedAt: "2026-08-29T00:00:00.000Z",
+        });
+        throw new Error("force rollback");
+      }),
+    ).toThrow("force rollback");
+    expect(database.listTasks()).toEqual([]);
+  });
+
+  it("atomically distinguishes a new command, a retry, and an ID conflict", async () => {
+    const database = new AppDatabase(await databasePath());
+    databases.push(database);
+
+    expect(
+      database.claimCommand("command-1", "hash-a", "2026-08-29T00:00:00.000Z"),
+    ).toEqual({
+      kind: "claimed",
+      status: "accepted",
+    });
+    expect(
+      database.claimCommand("command-1", "hash-a", "2026-08-29T00:00:01.000Z"),
+    ).toEqual({
+      kind: "duplicate",
+      status: "accepted",
+    });
+    expect(
+      database.claimCommand("command-1", "hash-b", "2026-08-29T00:00:02.000Z"),
+    ).toEqual({
+      kind: "conflict",
+    });
+  });
+
+  it("rejects sensitive setting keys without writing their value", async () => {
+    const path = await databasePath();
+    const database = new AppDatabase(path);
+    const secret = "sk-secret-must-not-be-stored";
+
+    expect(() =>
+      database.setSetting(
+        "provider.apiKey",
+        secret,
+        "2026-08-29T00:00:00.000Z",
+      ),
+    ).toThrow("Sensitive settings must use the Pi credential store");
+    database.close();
+
+    const bytes = await readFile(path);
+    expect(bytes.includes(Buffer.from(secret))).toBe(false);
+  });
+
+  it("rejects an unknown schema version instead of migrating it", async () => {
+    const path = await databasePath();
+    const raw = new DatabaseSync(path);
+    raw.exec(`
+      CREATE TABLE app_schema (singleton INTEGER PRIMARY KEY, version INTEGER NOT NULL);
+      INSERT INTO app_schema (singleton, version) VALUES (1, 2);
+    `);
+    raw.close();
+
+    expect(() => new AppDatabase(path)).toThrow(
+      "Unsupported application database schema version: 2",
+    );
+    expect(readFileSync(path).byteLength).toBeGreaterThan(0);
+  });
+});

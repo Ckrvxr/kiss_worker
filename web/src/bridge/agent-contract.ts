@@ -53,7 +53,8 @@ export type AgentModelAvailability =
 export type AgentModelSource = "builtin" | "remote" | "manual";
 
 export type AgentModel = {
-  provider: string;
+  providerId?: string;
+  provider?: string;
   id: string;
   name: string;
   alias: string;
@@ -62,11 +63,12 @@ export type AgentModel = {
   thinkingLevels: ThinkingLevel[];
   defaultThinking: ThinkingLevel;
   input: AgentModelInput[];
-  output: "text"[];
+  output?: "text"[];
   contextWindow: number;
   maxTokens: number;
   enabled: boolean;
-  availability: AgentModelAvailability;
+  unavailable?: boolean;
+  availability?: AgentModelAvailability;
   source: AgentModelSource;
 };
 
@@ -210,6 +212,17 @@ export type AgentEvent =
       messageId?: string;
       code: string;
       message: string;
+    }
+  | {
+      type: "agent_retry";
+      sessionId: string;
+      eventId?: string;
+      turnId?: string;
+      messageId?: string;
+      attempt: number;
+      maxAttempts: number;
+      delayMs: number;
+      errorMessage: string;
     };
 
 export interface AgentBridge {
@@ -244,6 +257,9 @@ export interface AgentBridge {
   abort(input: { sessionId: string }): Promise<void>;
   close(input: { sessionId: string }): Promise<void>;
   subscribe(listener: (event: AgentEvent) => void): () => void;
+  subscribeModelCatalog?(
+    listener: (catalog: AgentModelCatalog) => void,
+  ): () => void;
   getModelCatalog?(providerId?: string): Promise<AgentModelCatalog>;
   /** Activates one built-in provider and returns its refreshed catalog. */
   addBuiltinProvider?(providerId: string): Promise<AgentModelCatalog>;

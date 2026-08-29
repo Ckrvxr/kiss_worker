@@ -84,9 +84,11 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
   });
   const selectedModels = createMemo(() => {
     const normalized = modelQuery().trim().toLowerCase();
+    const providerId = selectedProviderId();
     return catalog()
-      .models.filter((model) => model.provider === selectedProviderId())
-      .filter((model) => model.enabled)
+      .models.filter(
+        (model) => (model.providerId ?? model.provider) === providerId,
+      )
       .filter(
         (model) =>
           !normalized ||
@@ -285,7 +287,7 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
     try {
       applyCatalog(
         await props.agentBridge.setModelEnabled({
-          providerId: model.provider,
+          providerId: model.providerId ?? model.provider ?? "",
           modelId: model.id,
           enabled: !model.enabled,
         }),

@@ -45,13 +45,13 @@ task refresh
 
 开发期可以通过环境变量选择 provider、model 和思考强度；API Key/OAuth 请在设置页完成。模型接入首次为空，打开“添加供应商”后从 Pi 预设中一次选择一个并确认添加；自定义供应商仍通过同一对话框进入：
 
-| 环境变量                        | 默认值                     | 作用                             |
-| ------------------------------- | -------------------------- | -------------------------------- |
-| `KISS_WORKER_PI_PROGRAM`        | 自动发现                   | 覆盖自动发现的真实 Pi 可执行文件 |
-| `KISS_WORKER_UI_URL`            | `http://127.0.0.1:4173`    | 桌面宿主要加载的本地 UI 地址     |
-| `KISS_WORKER_PI_PROVIDER`       | 空；由设置页选择             | 模型 provider                    |
-| `KISS_WORKER_PI_MODEL`          | 空；由设置页选择             | 使用的模型                       |
-| `KISS_WORKER_PI_THINKING_LEVEL` | 空；由设置页选择             | 思考强度                         |
+| 环境变量                        | 默认值                  | 作用                             |
+| ------------------------------- | ----------------------- | -------------------------------- |
+| `KISS_WORKER_PI_PROGRAM`        | 自动发现                | 覆盖自动发现的真实 Pi 可执行文件 |
+| `KISS_WORKER_UI_URL`            | `http://127.0.0.1:4173` | 桌面宿主要加载的本地 UI 地址     |
+| `KISS_WORKER_PI_PROVIDER`       | 空；由设置页选择        | 模型 provider                    |
+| `KISS_WORKER_PI_MODEL`          | 空；由设置页选择        | 使用的模型                       |
+| `KISS_WORKER_PI_THINKING_LEVEL` | 空；由设置页选择        | 思考强度                         |
 
 思考强度支持 `off`、`minimal`、`low`、`medium`、`high`、`xhigh` 和 `max`。模型、认证和会话均由系统 Node.js 启动的 Pi SDK sidecar 处理。
 

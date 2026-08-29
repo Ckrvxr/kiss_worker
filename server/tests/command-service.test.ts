@@ -1,0 +1,128 @@
+import { describe, expect, it } from "vitest";
+import type {
+  ServerInstanceId,
+  SessionId,
+  TurnId,
+} from "@kiss-worker/protocol";
+import { AppDatabase } from "../src/storage/database.js";
+import { EventBroadcaster } from "../src/application/event-broadcaster.js";
+import { SessionService } from "../src/application/session-service.js";
+import { CommandService } from "../src/application/command-service.js";
+import { SessionRegistry } from "../src/pi/session-registry.js";
+
+describe("command service idempotency and receipts", () => {
+  it("claims and executes command, returning idempotent receipts for duplicate IDs", async () => {
+    const db = new AppDatabase(":memory:");
+    const broadcaster = new EventBroadcaster("test-server" as ServerInstanceId);
+    const mockFactory = {
+      create: async (input: any) => ({
+        session: {
+          sessionId: input.sessionId,
+          sessionFile: "/tmp/session.jsonl",
+          bindExtensions: async () => {},
+          subscribe: () => () => {},
+          getHistory: () => ({ messages: [] }),
+          getSelectedModel: () => null,
+          getThinkingLevel: () => null,
+          prompt: async () => {},
+          abort: async () => {},
+        },
+        dispose: async () => {},
+      }),
+    };
+    const registry = new SessionRegistry(mockFactory as any, () => {});
+    const sessionService = new SessionService(db, registry, broadcaster);
+    const commandService = new CommandService(db, sessionService, broadcaster);
+
+    // First call
+    const receipt1 = await commandService.execute({
+      clientCommandId: "cmd-123",
+      command: {
+        type: "session.create",
+        title: "Test Task",
+        cwd: "/tmp/project",
+      },
+    });
+
+    expect(receipt1.state).toBe("succeeded");
+    expect(receipt1.clientCommandId).toBe("cmd-123");
+    const sessionId = (receipt1 as any).result.id;
+    expect(sessionId).toBeDefined();
+
+    // Duplicate call with same payload
+    const receipt2 = await commandService.execute({
+      clientCommandId: "cmd-123",
+      command: {
+        type: "session.create",
+        title: "Test Task",
+        cwd: "/tmp/project",
+      },
+    });
+
+    expect(receipt2.state).toBe("succeeded");
+    expect((receipt2 as any).result.id).toBe(sessionId);
+
+    // Call with same commandId but differing payload -> conflict
+    const receipt3 = await commandService.execute({
+      clientCommandId: "cmd-123",
+      command: {
+        type: "session.create",
+        title: "Different Task",
+        cwd: "/tmp/project",
+      },
+    });
+
+    expect(receipt3.state).toBe("failed");
+    expect((receipt3 as any).error.code).toBe("CONFLICT");
+  });
+
+  it("creates session with explicit sessionId and allows opening already active session", async () => {
+    const db = new AppDatabase(":memory:");
+    const broadcaster = new EventBroadcaster("test-server" as ServerInstanceId);
+    const mockFactory = {
+      create: async (input: any) => ({
+        session: {
+          sessionId: input.sessionId,
+          sessionFile: "/tmp/session.jsonl",
+          bindExtensions: async () => {},
+          subscribe: () => () => {},
+          getHistory: () => ({ messages: [] }),
+          getSelectedModel: () => null,
+          getThinkingLevel: () => null,
+          prompt: async () => {},
+          abort: async () => {},
+        },
+        dispose: async () => {},
+      }),
+    };
+    const registry = new SessionRegistry(mockFactory as any, () => {});
+    const sessionService = new SessionService(db, registry, broadcaster);
+    const commandService = new CommandService(db, sessionService, broadcaster);
+
+    const createReceipt = await commandService.execute({
+      clientCommandId: "cmd-create-custom-id",
+      command: {
+        type: "session.create",
+        sessionId: "custom-session-123" as SessionId,
+        title: "Explicit Session",
+        cwd: "/tmp/project",
+      },
+    });
+
+    expect(createReceipt.state).toBe("succeeded");
+    expect((createReceipt as any).result.id).toBe("custom-session-123");
+
+    // Open the same session that is already active in registry
+    const openReceipt = await commandService.execute({
+      clientCommandId: "cmd-open-custom-id",
+      command: {
+        type: "session.open",
+        sessionId: "custom-session-123" as SessionId,
+        cwd: "/tmp/project",
+      },
+    });
+
+    expect(openReceipt.state).toBe("succeeded");
+    expect((openReceipt as any).result.id).toBe("custom-session-123");
+  });
+});

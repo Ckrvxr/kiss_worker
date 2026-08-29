@@ -11,7 +11,8 @@ export function canSubmitSession(
   return Boolean(folderPath && prompt.trim());
 }
 
-export function createSessionTitle(prompt: string): string {
+export function createSessionTitle(prompt: unknown): string {
+  if (typeof prompt !== "string") return "New session";
   const firstLine = prompt
     .split("\n")
     .map((line) => line.trim())

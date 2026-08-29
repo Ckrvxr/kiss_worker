@@ -1,0 +1,194 @@
+import { randomUUID } from "node:crypto";
+import { homedir } from "node:os";
+import { isAbsolute, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import type { ServerInstanceId } from "@kiss-worker/protocol";
+import { createCoreApp } from "./app.js";
+import { createBootstrapAuthority } from "./auth.js";
+import { CommandService } from "./application/command-service.js";
+import { EventBroadcaster } from "./application/event-broadcaster.js";
+import { SessionService } from "./application/session-service.js";
+import { SnapshotService } from "./application/snapshot.js";
+import { PiSdkAdapter } from "./pi/pi-sdk-adapter.js";
+import { SessionRegistry } from "./pi/session-registry.js";
+import { AppDatabase } from "./storage/database.js";
+
+const LOOPBACK_HOST = "127.0.0.1";
+const DEFAULT_PORT = 0;
+const MAX_PORT = 65_535;
+const SHUTDOWN_TIMEOUT_MS = 5_000;
+
+const DEFAULT_DATABASE_PATH = join(
+  homedir(),
+  ".local",
+  "share",
+  "kiss_worker_beta",
+  "ui",
+  "app.sqlite3",
+);
+const DEFAULT_PI_CONFIG_DIR = join(
+  homedir(),
+  ".config",
+  "kiss_worker_beta",
+  "pi",
+);
+const DEFAULT_PI_SESSION_DIR = join(
+  homedir(),
+  ".local",
+  "share",
+  "kiss_worker_beta",
+  "pi",
+  "sessions",
+);
+const DEFAULT_WEB_ROOT = fileURLToPath(
+  new URL("../../web/dist/", import.meta.url),
+);
+
+function readPort(value: string | undefined): number {
+  if (value === undefined) return DEFAULT_PORT;
+  if (!/^\d{1,5}$/.test(value))
+    throw new Error("KISS_WORKER_PORT must be an integer");
+
+  const port = Number(value);
+  if (!Number.isInteger(port) || port < 0 || port > MAX_PORT) {
+    throw new Error("KISS_WORKER_PORT is outside the valid range");
+  }
+  return port;
+}
+
+function readAbsolutePath(
+  value: string | undefined,
+  fallback: string,
+  variable: string,
+): string {
+  const path = value ?? fallback;
+  if (path.length === 0 || path.length > 4_096 || !isAbsolute(path)) {
+    throw new Error(`${variable} must be an absolute path`);
+  }
+  return path;
+}
+
+async function start(): Promise<void> {
+  const serverInstanceId = randomUUID() as ServerInstanceId;
+  const bootstrap = createBootstrapAuthority();
+  const database = new AppDatabase(
+    readAbsolutePath(
+      process.env.KISS_WORKER_DATABASE_PATH,
+      DEFAULT_DATABASE_PATH,
+      "KISS_WORKER_DATABASE_PATH",
+    ),
+  );
+
+  const agentDir = readAbsolutePath(
+    process.env.KISS_WORKER_PI_AGENT_DIR,
+    DEFAULT_PI_CONFIG_DIR,
+    "KISS_WORKER_PI_AGENT_DIR",
+  );
+  const sessionDir = readAbsolutePath(
+    process.env.KISS_WORKER_PI_SESSION_DIR,
+    DEFAULT_PI_SESSION_DIR,
+    "KISS_WORKER_PI_SESSION_DIR",
+  );
+
+  const piAdapter = await PiSdkAdapter.create({ agentDir, sessionDir });
+  const broadcaster = new EventBroadcaster(serverInstanceId);
+
+  const sessionRegistry = new SessionRegistry(piAdapter, (sessionId, event) => {
+    broadcaster.broadcast({
+      type: "agent.event",
+      payload: event,
+    });
+  });
+
+  const sessionService = new SessionService(
+    database,
+    sessionRegistry,
+    broadcaster,
+  );
+  const commandService = new CommandService(
+    database,
+    sessionService,
+    broadcaster,
+    piAdapter.controller,
+  );
+  const snapshotService = new SnapshotService(
+    database,
+    serverInstanceId,
+    broadcaster,
+    piAdapter.controller,
+    sessionRegistry,
+  );
+
+  const app = await createCoreApp({
+    bootstrapAuthority: bootstrap.authority,
+    database,
+    broadcaster,
+    sessionRegistry,
+    sessionService,
+    commandService,
+    modelController: piAdapter.controller,
+    snapshotService,
+    logger: { stream: process.stderr },
+    serverInstanceId,
+    webRoot: readAbsolutePath(
+      process.env.KISS_WORKER_WEB_ROOT,
+      DEFAULT_WEB_ROOT,
+      "KISS_WORKER_WEB_ROOT",
+    ),
+  });
+
+  const address = await app.listen({
+    host: LOOPBACK_HOST,
+    port: readPort(process.env.KISS_WORKER_PORT),
+  });
+  const port = new URL(address).port;
+
+  process.stdout.write(
+    `${JSON.stringify({ event: "server.bootstrap", token: bootstrap.token })}\n`,
+  );
+  process.stdout.write(
+    `${JSON.stringify({
+      event: "server.ready",
+      host: LOOPBACK_HOST,
+      port: Number(port),
+      serverInstanceId,
+    })}\n`,
+  );
+
+  let closing = false;
+  const shutdown = async (signal: NodeJS.Signals) => {
+    if (closing) return;
+    closing = true;
+
+    const timeout = setTimeout(() => {
+      process.stderr.write(
+        `${JSON.stringify({ event: "server.shutdown_timeout", signal })}\n`,
+      );
+      process.exitCode = 1;
+    }, SHUTDOWN_TIMEOUT_MS);
+    timeout.unref();
+
+    try {
+      await app.close();
+      process.stdout.write(
+        `${JSON.stringify({ event: "server.stopped", signal })}\n`,
+      );
+    } finally {
+      clearTimeout(timeout);
+    }
+  };
+
+  process.once("SIGINT", () => void shutdown("SIGINT"));
+  process.once("SIGTERM", () => void shutdown("SIGTERM"));
+}
+
+try {
+  await start();
+} catch (error) {
+  const errorName = error instanceof Error ? error.name : "UnknownError";
+  process.stderr.write(
+    `${JSON.stringify({ event: "server.start_failed", errorName })}\n`,
+  );
+  process.exitCode = 1;
+}

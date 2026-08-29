@@ -1,0 +1,369 @@
+import { chmodSync, existsSync, mkdirSync } from "node:fs";
+import { dirname } from "node:path";
+import { DatabaseSync, type StatementSync } from "node:sqlite";
+
+const SCHEMA_VERSION = 1;
+const DATABASE_TIMEOUT_MS = 5_000;
+const REQUIRED_TABLES = [
+  "app_schema",
+  "command_receipts",
+  "settings",
+  "tasks",
+] as const;
+const SENSITIVE_SETTING_KEY =
+  /(?:api.?key|credential|oauth|password|secret|token)/i;
+
+export interface TaskRecord {
+  id: string;
+  title: string;
+  cwd: string;
+  piSessionFile: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type CommandStatus = "accepted" | "succeeded" | "failed" | "unknown";
+
+export type ClaimCommandResult =
+  | { kind: "claimed" | "duplicate"; status: CommandStatus }
+  | { kind: "conflict" };
+
+function requiredString(row: Record<string, unknown>, key: string): string {
+  const value = row[key];
+  if (typeof value !== "string")
+    throw new Error(`Invalid ${key} in application database`);
+  return value;
+}
+
+function optionalString(
+  row: Record<string, unknown>,
+  key: string,
+): string | null {
+  const value = row[key];
+  if (value === null) return null;
+  if (typeof value !== "string")
+    throw new Error(`Invalid ${key} in application database`);
+  return value;
+}
+
+function changedOne(statement: StatementSync, ...values: string[]): boolean {
+  const { changes } = statement.run(...values);
+  return changes === 1 || changes === 1n;
+}
+
+export class AppDatabase {
+  readonly #database: DatabaseSync;
+  #closed = false;
+
+  constructor(path: string) {
+    if (path !== ":memory:")
+      mkdirSync(dirname(path), { mode: 0o700, recursive: true });
+    const existed = path !== ":memory:" && existsSync(path);
+    this.#database = new DatabaseSync(path, {
+      allowBareNamedParameters: false,
+      allowExtension: false,
+      allowUnknownNamedParameters: false,
+      enableDoubleQuotedStringLiterals: false,
+      enableForeignKeyConstraints: true,
+      timeout: DATABASE_TIMEOUT_MS,
+    });
+
+    try {
+      this.#initializeOrValidateSchema();
+      this.#database.exec(
+        "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;",
+      );
+      this.#database.enableDefensive(true);
+      if (!existed && path !== ":memory:") chmodSync(path, 0o600);
+    } catch (error) {
+      this.#database.close();
+      this.#closed = true;
+      throw error;
+    }
+  }
+
+  close(): void {
+    if (this.#closed) return;
+    this.#database.close();
+    this.#closed = true;
+  }
+
+  transaction<Result>(operation: () => Result): Result {
+    this.#assertOpen();
+    this.#database.exec("BEGIN IMMEDIATE");
+    try {
+      const result = operation();
+      if (result instanceof Promise) {
+        throw new Error(
+          "Application database transactions must be synchronous",
+        );
+      }
+      this.#database.exec("COMMIT");
+      return result;
+    } catch (error) {
+      this.#database.exec("ROLLBACK");
+      throw error;
+    }
+  }
+
+  upsertTask(task: TaskRecord): void {
+    this.#assertOpen();
+    this.#database
+      .prepare(
+        `INSERT INTO tasks (
+           id, title, cwd, pi_session_file, created_at, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           title = excluded.title,
+           cwd = excluded.cwd,
+           pi_session_file = excluded.pi_session_file,
+           updated_at = excluded.updated_at`,
+      )
+      .run(
+        task.id,
+        task.title,
+        task.cwd,
+        task.piSessionFile,
+        task.createdAt,
+        task.updatedAt,
+      );
+  }
+
+  listTasks(): TaskRecord[] {
+    this.#assertOpen();
+    return this.#database
+      .prepare(
+        `SELECT id, title, cwd, pi_session_file, created_at, updated_at
+         FROM tasks
+         ORDER BY updated_at DESC, id ASC`,
+      )
+      .all()
+      .map((row) => ({
+        id: requiredString(row, "id"),
+        title: requiredString(row, "title"),
+        cwd: requiredString(row, "cwd"),
+        piSessionFile: optionalString(row, "pi_session_file"),
+        createdAt: requiredString(row, "created_at"),
+        updatedAt: requiredString(row, "updated_at"),
+      }));
+  }
+
+  setSetting(key: string, value: unknown, updatedAt: string): void {
+    this.#assertOpen();
+    if (SENSITIVE_SETTING_KEY.test(key)) {
+      throw new Error("Sensitive settings must use the Pi credential store");
+    }
+    const serialized = JSON.stringify(value);
+    if (serialized === undefined)
+      throw new Error("Setting value is not JSON serializable");
+
+    this.#database
+      .prepare(
+        `INSERT INTO settings (key, value_json, updated_at) VALUES (?, ?, ?)
+         ON CONFLICT(key) DO UPDATE SET
+           value_json = excluded.value_json,
+           updated_at = excluded.updated_at`,
+      )
+      .run(key, serialized, updatedAt);
+  }
+
+  getSetting(key: string): unknown {
+    this.#assertOpen();
+    const row = this.#database
+      .prepare("SELECT value_json FROM settings WHERE key = ?")
+      .get(key);
+    if (row === undefined) return undefined;
+    return JSON.parse(requiredString(row, "value_json")) as unknown;
+  }
+
+  getTask(id: string): TaskRecord | undefined {
+    this.#assertOpen();
+    const row = this.#database
+      .prepare(
+        `SELECT id, title, cwd, pi_session_file, created_at, updated_at
+         FROM tasks WHERE id = ?`,
+      )
+      .get(id);
+    if (row === undefined) return undefined;
+    return {
+      id: requiredString(row, "id"),
+      title: requiredString(row, "title"),
+      cwd: requiredString(row, "cwd"),
+      piSessionFile: optionalString(row, "pi_session_file"),
+      createdAt: requiredString(row, "created_at"),
+      updatedAt: requiredString(row, "updated_at"),
+    };
+  }
+
+  deleteTask(id: string): boolean {
+    this.#assertOpen();
+    const statement = this.#database.prepare("DELETE FROM tasks WHERE id = ?");
+    return changedOne(statement, id);
+  }
+
+  getAllSettings(): Record<string, string | boolean> {
+    this.#assertOpen();
+    const rows = this.#database
+      .prepare("SELECT key, value_json FROM settings")
+      .all();
+    const result: Record<string, string | boolean> = {};
+    for (const row of rows) {
+      const key = requiredString(row, "key");
+      const val = JSON.parse(requiredString(row, "value_json"));
+      if (typeof val === "string" || typeof val === "boolean") {
+        result[key] = val;
+      }
+    }
+    return result;
+  }
+
+  completeCommand(
+    commandId: string,
+    status: "succeeded" | "failed" | "unknown",
+    result: unknown,
+    updatedAt: string,
+  ): void {
+    this.#assertOpen();
+    const resultJson = result !== undefined ? JSON.stringify(result) : null;
+    this.#database
+      .prepare(
+        `UPDATE command_receipts
+         SET status = ?, result_json = ?, updated_at = ?
+         WHERE client_command_id = ?`,
+      )
+      .run(status, resultJson, updatedAt, commandId);
+  }
+
+  getCommandReceipt(
+    commandId: string,
+  ):
+    | { status: CommandStatus; payloadHash: string; resultJson: string | null }
+    | undefined {
+    this.#assertOpen();
+    const row = this.#database
+      .prepare(
+        "SELECT payload_hash, status, result_json FROM command_receipts WHERE client_command_id = ?",
+      )
+      .get(commandId);
+    if (row === undefined) return undefined;
+    const status = requiredString(row, "status") as CommandStatus;
+    return {
+      status,
+      payloadHash: requiredString(row, "payload_hash"),
+      resultJson: optionalString(row, "result_json"),
+    };
+  }
+
+  claimCommand(
+    commandId: string,
+    payloadHash: string,
+    createdAt: string,
+  ): ClaimCommandResult {
+    this.#assertOpen();
+    const inserted = changedOne(
+      this.#database.prepare(
+        `INSERT INTO command_receipts (
+           client_command_id, payload_hash, status, result_json, created_at, updated_at
+         ) VALUES (?, ?, 'accepted', NULL, ?, ?)
+         ON CONFLICT(client_command_id) DO NOTHING`,
+      ),
+      commandId,
+      payloadHash,
+      createdAt,
+      createdAt,
+    );
+    if (inserted) return { kind: "claimed", status: "accepted" };
+
+    const row = this.#database
+      .prepare(
+        "SELECT payload_hash, status FROM command_receipts WHERE client_command_id = ?",
+      )
+      .get(commandId);
+    if (row === undefined)
+      throw new Error("Command receipt disappeared after conflict");
+    if (requiredString(row, "payload_hash") !== payloadHash)
+      return { kind: "conflict" };
+
+    const status = requiredString(row, "status");
+    if (
+      status !== "accepted" &&
+      status !== "succeeded" &&
+      status !== "failed" &&
+      status !== "unknown"
+    ) {
+      throw new Error("Invalid command status in application database");
+    }
+    return { kind: "duplicate", status };
+  }
+
+  #assertOpen(): void {
+    if (this.#closed) throw new Error("Application database is closed");
+  }
+
+  #initializeOrValidateSchema(): void {
+    const schemaTable = this.#database
+      .prepare(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'app_schema'",
+      )
+      .get();
+
+    if (schemaTable === undefined) {
+      this.#database.exec(`
+        BEGIN IMMEDIATE;
+        CREATE TABLE app_schema (
+          singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+          version INTEGER NOT NULL
+        ) STRICT;
+        INSERT INTO app_schema (singleton, version) VALUES (1, ${SCHEMA_VERSION});
+
+        CREATE TABLE tasks (
+          id TEXT PRIMARY KEY,
+          title TEXT NOT NULL,
+          cwd TEXT NOT NULL,
+          pi_session_file TEXT,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        ) STRICT;
+
+        CREATE TABLE settings (
+          key TEXT PRIMARY KEY,
+          value_json TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        ) STRICT;
+
+        CREATE TABLE command_receipts (
+          client_command_id TEXT PRIMARY KEY,
+          payload_hash TEXT NOT NULL,
+          status TEXT NOT NULL CHECK (status IN ('accepted', 'succeeded', 'failed', 'unknown')),
+          result_json TEXT,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        ) STRICT;
+        COMMIT;
+      `);
+      return;
+    }
+
+    const versionRow = this.#database
+      .prepare("SELECT version FROM app_schema WHERE singleton = 1")
+      .get();
+    const version = versionRow?.version;
+    if (typeof version !== "number" || !Number.isInteger(version)) {
+      throw new Error("Invalid application database schema version");
+    }
+    if (version !== SCHEMA_VERSION) {
+      throw new Error(
+        `Unsupported application database schema version: ${version}`,
+      );
+    }
+
+    const rows = this.#database
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
+      .all();
+    const names = new Set(rows.map((row) => requiredString(row, "name")));
+    for (const table of REQUIRED_TABLES) {
+      if (!names.has(table))
+        throw new Error(`Application database is missing table: ${table}`);
+    }
+  }
+}

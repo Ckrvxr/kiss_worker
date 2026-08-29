@@ -420,3 +420,111 @@ Task 4、Task 5、Task 6、Task 7 在 Task 3 完成并冻结共享设置行/状�
 - [x] 支持模型手动添加/编辑、别称、上下文窗口、最大输出 Token、输入类型和思考强度配置。
 - [x] 支持供应商/模型启用关闭；远端消失模型保留为不可用，自定义供应商可确认删除。
 - [x] 通过 Pi SDK native provider 处理自定义供应商认证和实际请求，API Key 不进入 Web UI 持久化。
+
+---
+
+# Node Core Architecture 实施任务
+
+依据：[SPEC-node-core-architecture.md](../SPEC-node-core-architecture.md) 与 [Implementation Plan](plan.md#implementation-plan-node-core-architecture)。当前版本直接 breaking change，不保留旧协议或数据迁移。
+
+## Phase 10：Headless walking skeleton
+
+### Task 28：收敛根 npm workspace 和依赖边界
+
+- [x] 根 `package.json` 统一 `web`、`packages/*`、`server` workspace 以及 build/test/lint/format 脚本。
+- [x] 现有 Web 依赖和已批准的新依赖使用 exact version，产生唯一根 lockfile；首次安装禁用 scripts 并审查需要 install script 的包。
+- [x] Node `<24` 明确拒绝，旧 `web/package-lock.json` 移入回收站。
+
+**验证：** `npm install --ignore-scripts`、`npm run build --workspace @kiss-worker/web`、`npm test --workspace @kiss-worker/web`，并检查根 lockfile 中的 install scripts。
+
+### Task 29：建立共享 protocol 包
+
+- [x] 先写失败测试，再实现 branded ID、`HealthResponse`、`AppSnapshot`、`ErrorEnvelope`、`ServerEvent` 的 TypeBox schema 和静态类型。
+- [x] 未知 variant、多余字段、非法 sequence/revision 在边界被拒绝。
+
+**验证：** `npm test --workspace @kiss-worker/protocol` 与 `npm run build --workspace @kiss-worker/protocol`。
+
+### Task 30：可注入 Node Core 与 health endpoint
+
+- [x] 先写 Fastify `inject()` 失败测试，再实现 app factory、request ID、JSON 错误包络和 `/health`。
+- [x] 默认启动仅绑定 loopback，输出一条不含 secret 的结构化 ready 记录，支持有界优雅关闭。
+
+**验证：** server 聚焦测试、build，以及随机 loopback 端口进程验证。
+
+### Task 31：一次性 bootstrap 认证和安全边界
+
+- [x] 先写滥用用例：无 token、重放 token、错 Host/Origin、过大 body 和失败过多必须拒绝。
+- [x] 实现高熵单次 bootstrap token、短时效、常量时间比较、HttpOnly/SameSite=Strict cookie、Host/Origin 校验和有界失败限流。
+- [x] token/cookie/prompt/secret 不进入日志和错误响应；安全 headers 有自动化断言。
+
+**验证：** auth 聚焦测试、server 全测试、`npm audit --omit=dev`。
+
+### Task 32：SQLite 存储基础
+
+- [x] 使用临时目录先写失败集成测试，再实现 schema version、foreign keys、prepared statements、短事务和有界关闭。
+- [x] 建立 task/session index、settings、command receipts 的最小表；唯一约束表达幂等性，不存 secret 或 Pi 消息正文。
+
+**验证：** SQLite integration tests，包括重启、回滚、唯一冲突和 secret 扫描。
+
+### Task 33：初始应用快照与 Web 静态资源
+
+- [x] 实现 application snapshot service 与受保护 `/api/snapshot`，每次启动生成 `serverInstanceId`。
+- [x] 生产模式由 Node 提供已构建 Web；Headless 浏览器登入后可读取空快照。
+
+**验证：** transport integration test 与真实浏览器 network/console 检查。
+
+## Phase 11：真实 Pi 会话
+
+### Task 34：Pi 公开 SDK adapter 与 SessionRegistry
+
+- [x] 先用可控 fake 验证每会话独立 runtime、同会话串行队列、替换 session 后重绑订阅和 dispose。
+- [x] 仅使用 Pi `0.84.3` 公开 exports 实现真实 adapter，不动态深层导入，不启动 Pi 子进程。
+
+**验证：** fake unit tests 和隔离 Pi 目录的真实 SDK session open/dispose integration test。
+
+### Task 35：会话查询、prompt、stream 和 abort
+
+- [x] 增加分页会话/历史查询和幂等命令路由；prompt 自动排队，abort 只影响目标 session。
+- [x] Pi 事件投影保留 `turnId/messageId/toolCallId/eventId`，未知 Pi 事件 fail closed 或忽略时有诊断事件。
+
+**验证：** application/transport/Pi 集成测试，普通浏览器完成真实对话。
+
+### Task 36：官方 Web network client 切片
+
+- [x] 先为 snapshot 初始化、事件缓冲、sequence 去重/缺口和重连写 client 测试。
+- [x] 用 HTTP/WS adapter 替代会话主路径的 `AgentBridge`，保持 UI component 依赖可注入客户端。
+
+**验证：** Web unit/component tests、build 和真实浏览器 E2E。
+
+## Phase 12：完整业务与多客户端一致性
+
+### Task 37：迁移模型、凭据和设置能力
+
+- [x] 将 provider/model/auth/catalog/settings 迁入 Node application services 和协议，Web 不再通过 Qt 执行业务。
+- [x] 凭据只由 Pi credential store 管理，SQLite/响应/日志仅保存无 secret 状态。
+
+**验证：** provider fake tests、真实 Pi 无凭据测试、Web settings/component tests。
+
+### Task 38：命令收据与多客户端恢复
+
+- [x] 实现 payload hash、in-flight/completed/unknown receipt，重复 ID 同 payload 返回已有结果，不同 payload 明确冲突。
+- [x] 验证两客户端可见同一状态，断线、缺口、Node 重启均通过重拉快照恢复。
+
+**验证：** 多连接 transport integration 和双浏览器 E2E。
+
+## Phase 13：Qt 薄宿主与破坏式切换
+
+### Task 39：Qt Node 生命周期与 nativeShell
+
+- [x] Qt 启动 Node Core、解析 ready 记录、加载同源 Web，QWebChannel 只注册 `nativeShell`。
+- [x] 关窗口只隐藏，托盘可恢复；明确退出优雅停止 Node，崩溃显示错误不回退 mock。
+
+**验证：** Qt lifecycle/CTest 和 Qt WebView 业务 E2E。
+
+### Task 40：功能对等门禁与旧链路移除
+
+- [x] 对照能力矩阵补齐遗漏，普通浏览器和 Qt WebView 都通过真实 Pi E2E。
+- [x] 将 C++ `AgentBridge`/`PiControlProcess`、JSONL sidecar、Web QWebChannel 业务 adapter 和专用 fixture 移入系统回收站，生产仅剩新路径。
+- [x] 更新 README、Taskfile 和决策文档，根 JS 门禁、Qt build/CTest、浏览器/Qt E2E 全绿。
+
+**验证：** 执行 SPEC 的全部 Commands 和 Success Criteria；安全扫描确认无 secret、无未认证非 loopback、无旧业务路径。

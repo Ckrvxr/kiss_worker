@@ -1,0 +1,120 @@
+import { describe, expect, it, vi, beforeEach } from "vitest";
+import { NetworkAgentClient } from "../src/client/network-client";
+
+describe("NetworkAgentClient", () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("initializes, loads snapshot, and issues commands", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockImplementation(async (url: string, init?: RequestInit) => {
+        const urlStr = url.toString();
+        if (urlStr.includes("/api/auth/session")) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({ authenticated: true }),
+          };
+        }
+        if (urlStr.includes("/api/snapshot")) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              serverInstanceId: "srv-1",
+              stateRevision: 1,
+              eventSequence: 5,
+              recentSessions: { items: [], nextCursor: null },
+              settings: { "ui.theme": "dark" },
+              modelCatalog: {
+                providers: [],
+                providerPresets: [],
+                models: [],
+                availableModels: [],
+              },
+              runtime: { activeSessionIds: [] },
+            }),
+          };
+        }
+        if (urlStr.includes("/api/sessions") && init?.method === "GET") {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              items: [
+                {
+                  id: "sess-1",
+                  title: "Test Task",
+                  cwd: "/project",
+                  updatedAt: "2026-08-29T00:00:00Z",
+                  isStreaming: false,
+                },
+              ],
+              nextCursor: null,
+            }),
+          };
+        }
+        if (urlStr.includes("/api/folder/suggest")) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({ suggestedFolder: "/suggested/path" }),
+          };
+        }
+        if (urlStr.includes("/api/commands") && init?.method === "POST") {
+          const body = JSON.parse(init.body as string);
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              clientCommandId: body.clientCommandId,
+              state: "succeeded",
+              acceptedRevision: 2,
+              result: { ok: true },
+            }),
+          };
+        }
+        return {
+          ok: false,
+          status: 404,
+          json: async () => ({ error: "Not found" }),
+        };
+      });
+
+    globalThis.fetch = fetchMock;
+
+    const client = new NetworkAgentClient("http://127.0.0.1:4173");
+    await client.initialize();
+
+    const sessions = await client.listSessions();
+    expect(sessions).toHaveLength(1);
+    expect(sessions[0].id).toBe("sess-1");
+    expect(sessions[0].title).toBe("Test Task");
+
+    const suggested = await client.suggestNewSessionFolder();
+    expect(suggested).toBe("/suggested/path");
+
+    const settings = await client.loadSettings();
+    expect(settings["ui.theme"]).toBe("dark");
+
+    await expect(
+      client.prompt({ sessionId: "sess-1", message: "hi" }),
+    ).resolves.toBeUndefined();
+    await expect(
+      client.abort({ sessionId: "sess-1" }),
+    ).resolves.toBeUndefined();
+  });
+
+  it("delegates pickProjectDirectory to nativeShell when available", async () => {
+    window.nativeShell = {
+      pickProjectDirectory: vi.fn().mockResolvedValue("/picked/directory"),
+    };
+
+    const client = new NetworkAgentClient("http://127.0.0.1:4173");
+    const dir = await client.pickProjectDirectory();
+    expect(dir).toBe("/picked/directory");
+    expect(window.nativeShell.pickProjectDirectory).toHaveBeenCalled();
+  });
+});

@@ -16,11 +16,19 @@ export type ExecutionStep = {
   error?: string;
 };
 
+export type ExecutionRetryInfo = {
+  attempt: number;
+  maxAttempts: number;
+  delayMs: number;
+  errorMessage: string;
+};
+
 export type ExecutionProcess = {
   status: ExecutionStatus;
   isExpanded: boolean;
   steps: ExecutionStep[];
   summary: string;
+  retry?: ExecutionRetryInfo;
 };
 
 export type ConversationMessage = {
@@ -227,7 +235,8 @@ function ensureAssistantForEvent(
         | "tool_start"
         | "tool_update"
         | "tool_end"
-        | "agent_error";
+        | "agent_error"
+        | "agent_retry";
     }
   >,
 ): { messages: ConversationMessage[]; assistantId: string } {
@@ -305,7 +314,8 @@ type StreamingAssistantEvent = Extract<
       | "tool_start"
       | "tool_update"
       | "tool_end"
-      | "agent_error";
+      | "agent_error"
+      | "agent_retry";
   }
 >;
 
@@ -514,6 +524,25 @@ export function reduceConversationEvent(
       activeTurnHadError: true,
       settledTurnIds,
     };
+  }
+
+  if (event.type === "agent_retry") {
+    return updateActiveAssistant(state, event, (message) => ({
+      ...message,
+      execution: message.execution
+        ? {
+            ...message.execution,
+            status: "running" as ExecutionStatus,
+            retry: {
+              attempt: event.attempt,
+              maxAttempts: event.maxAttempts,
+              delayMs: event.delayMs,
+              errorMessage: event.errorMessage,
+            },
+            summary: `正在自动重试 (${event.attempt}/${event.maxAttempts})...`,
+          }
+        : message.execution,
+    }));
   }
 
   if (event.type === "text_delta") {

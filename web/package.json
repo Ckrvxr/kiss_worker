@@ -1,6 +1,7 @@
 {
-  "name": "kiss-worker",
+  "name": "@kiss-worker/web",
   "version": "0.1.0",
+  "private": true,
   "private": true,
   "type": "module",
   "scripts": {
@@ -13,19 +14,19 @@
     "test:e2e": "node scripts/test-e2e.mjs"
   },
   "dependencies": {
-    "@tabler/icons": "^3.46.0",
-    "dompurify": "^3.4.14",
-    "marked": "^18.0.11",
-    "solid-js": "latest"
+    "@tabler/icons": "3.46.0",
+    "dompurify": "3.4.14",
+    "marked": "18.0.11",
+    "solid-js": "1.9.15"
   },
   "devDependencies": {
-    "@solidjs/testing-library": "latest",
-    "@types/node": "latest",
-    "jsdom": "latest",
-    "prettier": "latest",
-    "typescript": "latest",
-    "vite": "latest",
-    "vite-plugin-solid": "latest",
-    "vitest": "latest"
+    "@solidjs/testing-library": "0.8.10",
+    "@types/node": "26.4.0",
+    "jsdom": "30.0.1",
+    "prettier": "3.9.6",
+    "typescript": "7.0.2",
+    "vite": "8.2.2",
+    "vite-plugin-solid": "2.11.14",
+    "vitest": "4.1.11"
   }
 }

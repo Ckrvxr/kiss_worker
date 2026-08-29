@@ -461,3 +461,135 @@ Task 21 → Task 22 → Task 23/24 → Task 25 → Task 26 → Task 27。Task 23
 | API Key 泄露到浏览器持久化或日志 | High   | API Key 仅短暂存在设置组件内存，写入由 native Pi SDK 完成；响应只返回状态 |
 | sidecar 不可用                   | Medium | 设置页显示错误；不静默伪造“已连接”                                        |
 | 可用模型数量过大                 | Medium | UI 只接收 Pi 已认证的最小模型字段，并在选择器中搜索/分组                  |
+
+---
+
+# Implementation Plan: Node Core Architecture
+
+状态：待批准
+依据：[SPEC-node-core-architecture.md](../SPEC-node-core-architecture.md) 与 [ADR-006](../docs/decisions/ADR-006-node-core-service.md)
+
+## Outcome
+
+用一条 `Official Web → HTTP/WebSocket → Node Core → Pi SDK/SQLite` 业务路径替换当前 `QWebChannel → C++ → JSONL → Node` 链路。交付后，普通浏览器与 Qt WebView 共用完全相同的快照、命令和事件协议；Qt 只管窗口、托盘、Node 进程和少量原生能力。
+
+## Source-verified Stack Decisions
+
+| Decision             | Proposed lock                                                              | Reason                                                                                                     |
+| -------------------- | -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Node runtime         | `>=24`                                                                     | Pi `0.84.3` 需要 `>=22.19.0`；Node 24 同时提供稳定、无实验开关的 `node:sqlite`。开发机已是 Node `26.5.0`。 |
+| Pi SDK               | `@earendil-works/pi-coding-agent@0.84.3` 与 `@earendil-works/pi-ai@0.84.3` | 锁定已在本机验证的同版本公开 API，不依赖系统全局包或深层路径。                                             |
+| HTTP/WS              | `fastify@5.12.1`、`@fastify/websocket@11.3.0`、`@fastify/static@10.1.3`    | 一个同源服务器承载 JSON、WebSocket 和 Web 静态资源；官方插件可共用 lifecycle hook 与测试注入能力。         |
+| Runtime schema       | `typebox@1.3.7`                                                            | 用一份 schema 同时产生静态类型和边界校验；与锁定 Pi 版本已使用的版本对齐。                                 |
+| Application database | Node 内置 `node:sqlite` + 显式 SQL                                         | 不加 ORM 和原生 addon；使用 prepared statement、事务、外键和唯一约束表达持久化不变式。                     |
+| Tests                | 现有 Vitest + Fastify `inject()` + Qt CTest + 真实浏览器 E2E               | 先在进程内验证协议/应用/传输，再验证随机端口和 Qt 生命周期。                                               |
+
+上表是本计划要求批准的生产依赖与版本决策。实施时使用 exact version，不使用 `latest` 或宽泛版本范围。
+
+## Runtime Decisions
+
+- 每个已打开会话对应一个 `SessionRuntimeEntry`，内含 Pi `AgentSessionRuntime`、当前 session 订阅和该会话的命令队列。Pi 替换 session 后立即重绑订阅，不保留全局 `activeSession`。
+- SQLite 只存 Kiss Worker 元数据、设置和命令收据；Pi 会话、模型配置和凭据继续由 Pi 原生文件管理。同步 SQLite API 只用于短小元数据事务，长耗时 Pi/网络操作不持有数据库事务。
+- 本地启动认证使用 Node `crypto` 生成的一次性 bootstrap token。Qt 从 Node 就绪记录获取 token，Web 通过 `nativeShell` 取用一次并 `POST /api/auth/bootstrap`；Node 设置 `HttpOnly`/`SameSite=Strict` 会话 cookie。Headless 模式在终端显示一次性 token，由官方 Web 登入。
+- Node 默认只监听 loopback，并校验 Host/Origin。非 loopback 监听、设备身份和撤销仍属于下游 `remote-access`。
+- 本轮开发和未有安装器的运行使用系统 Node `>=24`；Qt launcher 接受可注入可执行路径，为后续安装包使用应用相对 Node 留好边界。打包 Node 可执行文件不扩入本轮架构切换。
+- 当前版本直接 breaking change：不读取旧 UI JSONC，不保留旧协议 adapter，旧文件不删除。
+
+## Dependency Graph
+
+```text
+root npm workspace + protocol schemas
+  → Node bootstrap/auth/static transport + SQLite foundation
+    → application core + Pi runtime/session adapters
+      → HTTP commands + WebSocket event projection
+        → official Web network client
+          → multi-client consistency and recovery
+            → Qt thin shell lifecycle/nativeShell
+              → parity gate and legacy-path removal
+```
+
+`remote-access` 只依赖最后稳定的协议和认证边界，不与本轮任务并行。
+
+## Vertical Delivery Slices
+
+### Slice 1: Headless walking skeleton
+
+- 建立根 npm workspace、`packages/protocol`、`server` 包和 exact dependency lock。
+- 实现可注入的 Fastify app factory、loopback 启动、就绪记录、bootstrap 认证、`/health`、初始 snapshot 与生产 Web 静态资源。
+- 普通浏览器可以不启动 Qt 登入并看到空应用快照。
+
+### Slice 2: Real conversation through Node
+
+- 实现 SQLite schema/repository、任务索引、Pi 路径边界、`SessionRegistry` 和 Pi 公开 SDK adapter。
+- 串通创建/打开会话、历史、prompt 自动排队、stream、abort 和会话列表；每个命令显式带 `sessionId`。
+- Web 改用 network client 后，普通浏览器可完成一轮真实 Pi 对话；生产还未删除旧链路。
+
+### Checkpoint A: Browser-first core
+
+- protocol、SQLite、Pi integration、HTTP/WS transport 和 Web client 测试通过。
+- 隔离的 Pi 临时目录中可执行真实 session 打开、prompt、abort 和重启恢复。
+- 用真实浏览器验证不需要 Qt/QWebChannel 业务对象。
+
+### Slice 3: Models, credentials and application settings
+
+- 把已有 provider/model/auth/catalog/settings 能力迁入 Node application service，只调用 Pi 公开 `ModelRuntime` API。
+- 凭据只进入 Pi 原生 credential store；HTTP 响应、SQLite、事件和日志只包含状态。
+- 将任务、UI 设置和当前 runtime 选择收归 Node snapshot，移除 Web 业务持久化。
+
+### Slice 4: Multi-client consistency
+
+- 实现 `serverInstanceId/stateRevision/eventSequence`、连接期间事件缓冲、序列缺口重拉快照和服务器重启恢复。
+- 实现 `clientCommandId` 收据、payload hash、SQLite 唯一约束和单会话命令串行化；重启中断的命令返回明确 `unknown` 而不自动重执行。
+- 同时连接至少两个官方 Web 客户端，验证快照、流式事件、命令结果和设置更新可见。
+
+### Checkpoint B: Authoritative server
+
+- 两客户端、断线重连、序列缺口、Node 重启和重复命令集成测试通过。
+- 传输层无直接 SQL/Pi 调用；应用层无 Fastify/Qt/Solid 导入；SQLite 不含 secret 或完整 Pi 消息。
+- 非 loopback、无凭据、错误 Origin 和非官方 schema 请求均 fail closed。
+
+### Slice 5: Qt thin shell cutover
+
+- Qt 改为启动 Node Core、解析就绪记录、加载同源页面，并仅注册 `nativeShell`。
+- 完成关窗口隐藏到托盘、恢复窗口、明确退出前有界优雅停止 Node，以及 Node 崩溃的显式错误状态。
+- Qt WebView 与普通浏览器执行同一套 HTTP/WS 业务 E2E，Qt 测试不再复制 Pi 业务 fixture。
+
+### Slice 6: Parity gate and destructive cutover
+
+- 对照现有会话、模型、设置、存储和桌面生命周期能力矩阵补齐遗漏，运行全量 JS/Qt/浏览器门禁。
+- 功能对等通过后，一次性删除 C++ `AgentBridge`/`PiControlProcess`、JSONL sidecar、Web QWebChannel 业务 adapter 及专用 fixture；删除操作移入系统回收站，不使用 `rm`。
+- 更新 README、Taskfile、开发/运行文档和 ADR 索引，确认生产只有新路径。
+
+### Final Gate
+
+- `npm install`、根工作区 build/test/lint/format、Qt build/CTest、普通浏览器 E2E 和 Qt WebView E2E 全部通过。
+- Node Core 可独立启动，Qt 不存在业务 bridge，Pi SDK 不存在子进程/RPC 路径，Web 不存在业务持久化。
+- 快照/事件、命令幂等、托盘生命周期、secret 边界和回收站删除均有自动化证据。
+
+## Detailed-task Rules
+
+计划批准后才在 `tasks/todo.md` 写详细任务。每个任务：
+
+- 一次只交付一个可验证行为，通常不超过 5 个实现文件；契约、测试、实现按 TDD 顺序完成。
+- 每个 slice 完成后运行局部门禁，Checkpoint 再运行跨包/真实运行时验证。
+- 旧生产路径在 Slice 6 前仅用于对等验证，不为它新增功能或兼容层。
+- 任何新生产依赖、非 loopback 监听、CI 修改、远程访问或已确认边界变更继续 ask first。
+
+## Risks and Mitigations
+
+| Risk                                 | Impact   | Mitigation                                                                                           |
+| ------------------------------------ | -------- | ---------------------------------------------------------------------------------------------------- |
+| Pi runtime session 替换后订阅失效    | High     | `SessionRuntimeEntry` 拥有当前订阅；`new/switch/fork/import` 后原子重绑并发 runtime snapshot。       |
+| 继续使用 Pi 私有/深层导入            | High     | 只导入 Pi 包公开 exports；把 `pi-ai` 声明为同版本直接依赖；类型和真实 SDK 集成测试同时锁定。         |
+| 同步 SQLite 阻塞事件流               | Medium   | 仅保存小元数据，prepared statement 和短事务；不存 Pi 消息/工具 payload；在集成测试中测量事件延迟。   |
+| snapshot 与 WebSocket 连接竞态       | High     | 连接后缓冲事件，快照返回 sequence 水位，应用后丢弃旧事件；缺口直接重拉。                             |
+| 命令在进程崩溃时结果不可知           | High     | 执行前持久化 receipt/payload hash，成功后持久化结果；遗留 in-flight 状态不自动重放，返回 `unknown`。 |
+| bootstrap token 泄漏或无认证本地服务 | Critical | token 高熵、单次、短时效，不写日志；cookie 为 HttpOnly/Strict；校验 Host/Origin；默认 loopback。     |
+| 对等判断过早导致删除旧路径后缺功能   | High     | 维护现有能力矩阵；普通浏览器与 Qt 各跑真实 Pi E2E；只在 Final Gate 前执行一次性切换。                |
+
+## Source Notes
+
+- Node `node:sqlite` 官方文档确认 `DatabaseSync`、prepared statements、transaction/backup 能力，且该模块已不再需要实验开关：[Node.js SQLite](https://nodejs.org/api/sqlite.html)。
+- Fastify 官方文档覆盖 TypeScript schema route、lifecycle hook、`inject()` 测试以及官方 static/WebSocket 插件：[TypeScript](https://fastify.dev/docs/latest/Reference/TypeScript/)、[Testing](https://fastify.dev/docs/latest/Guides/Testing/)。
+- TypeBox 官方文档确认 `Type.Object`、`Type.Static`、runtime compile/parse 和 discriminated union 用法：[TypeBox package](https://www.npmjs.com/package/typebox)。
+- 已安装 Pi `0.84.3` 文档明确 SDK 用于自定义 Web/桌面 UI，并公开 `createAgentSessionRuntime`、`ModelRuntime`、`SessionManager` 和事件订阅：[Pi SDK documentation](/opt/homebrew/lib/node_modules/@earendil-works/pi-coding-agent/docs/sdk.md)。

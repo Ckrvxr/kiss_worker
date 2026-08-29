@@ -31,32 +31,30 @@ tasks:
         msg: "System Pi was not found; install @earendil-works/pi-coding-agent or set KISS_WORKER_PI_PROGRAM to an executable path."
 
   test:
-    desc: Run frontend unit and Qt tests
+    desc: Run workspace and Qt unit tests
     deps:
-      - web:test
+      - npm:test
       - qt:test
 
   build:
-    desc: Build the frontend and Qt desktop host
+    desc: Build workspace packages and Qt desktop host
     deps:
-      - web:build
+      - npm:build
       - qt:build
 
-  web:build:
+  npm:build:
     internal: true
-    dir: web
     preconditions:
       - sh: command -v npm >/dev/null 2>&1
-        msg: "npm is required to build the frontend."
+        msg: "npm is required to build the workspace."
     cmds:
       - npm run build
 
-  web:test:
+  npm:test:
     internal: true
-    dir: web
     preconditions:
       - sh: command -v npm >/dev/null 2>&1
-        msg: "npm is required to run frontend tests."
+        msg: "npm is required to run workspace tests."
     cmds:
       - npm test
 

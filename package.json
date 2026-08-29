@@ -1,0 +1,26 @@
+{
+  "name": "@kiss-worker/root",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "npm@12.0.2",
+  "engines": {
+    "node": ">=24"
+  },
+  "workspaces": ["packages/*", "server", "web"],
+  "scripts": {
+    "dev": "npm run dev --workspace @kiss-worker/server",
+    "build": "npm run build --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "lint": "npm run lint --workspaces --if-present",
+    "format:check": "npm run format:check --workspaces --if-present && prettier --check '*.md' 'docs/**/*.md' 'tasks/*.md'",
+    "deps:audit": "npm audit"
+  },
+  "devDependencies": {
+    "@types/node": "26.4.0",
+    "jsdom": "30.0.1",
+    "prettier": "3.9.6",
+    "typescript": "7.0.2",
+    "vitest": "4.1.11"
+  }
+}
