@@ -57,6 +57,8 @@
   "composer.sendTask": "Send task",
   "composer.createNewTask": "Create new task",
   "composer.sendMessage": "Send message",
+  "composer.collapse": "Collapse composer",
+  "composer.expand": "Expand composer",
   "capability.build.label": "Code collaboration",
   "capability.build.description": "Write and modify local projects",
   "capability.research.label": "Research",

@@ -1,4 +1,4 @@
-import { For, Show, createSignal } from "solid-js";
+import { For, Show, createMemo, createSignal } from "solid-js";
 import type { AgentModel, ThinkingLevel } from "../../bridge/agent-contract";
 import { useI18n } from "../../i18n/i18n";
 import { Icon } from "./Icon";
@@ -42,6 +42,15 @@ export function ModelPicker(props: ModelPickerProps) {
     const model = selectedModel();
     if (!model?.reasoning) return "off";
     return props.thinkingLevel ?? model.defaultThinking ?? "medium";
+  };
+  const thinkingLevels = () => selectedModel()?.thinkingLevels ?? [];
+  const thinkingIndex = createMemo(() => {
+    const index = thinkingLevels().indexOf(thinkingLevel());
+    return Math.max(index, 0);
+  });
+  const thinkingProgress = () => {
+    const lastIndex = thinkingLevels().length - 1;
+    return lastIndex > 0 ? (thinkingIndex() / lastIndex) * 100 : 0;
   };
   const chooseModel = (model: AgentModel) => {
     props.onModelChange?.(model);
@@ -146,28 +155,39 @@ export function ModelPicker(props: ModelPickerProps) {
               role="dialog"
             >
               <div class="model-picker__thinking-panel">
-                <h3>{t("model.thinkingLevel")}</h3>
+                <div class="model-picker__thinking-heading">
+                  <h3>{t("model.thinkingLevel")}</h3>
+                  <strong>{t(`model.thinking.${thinkingLevel()}`)}</strong>
+                </div>
                 <div
-                  aria-label={t("model.thinkingLevel")}
-                  class="model-picker__thinking-options"
-                  role="menu"
+                  class="model-picker__thinking-slider"
+                  style={`--thinking-progress: ${thinkingProgress()}%`}
                 >
-                  <For each={selectedModel()?.thinkingLevels ?? []}>
-                    {(level) => (
-                      <button
-                        aria-checked={thinkingLevel() === level}
-                        class="model-picker__thinking-option"
-                        role="menuitemradio"
-                        type="button"
-                        onClick={() => {
-                          props.onThinkingChange?.(level);
-                          setThinkingMenuOpen(false);
-                        }}
-                      >
-                        <span>{t(`model.thinking.${level}`)}</span>
-                      </button>
-                    )}
-                  </For>
+                  <div aria-hidden="true" class="model-picker__thinking-steps">
+                    <For each={thinkingLevels()}>
+                      {(_, index) => (
+                        <span
+                          class="model-picker__thinking-step"
+                          data-active={index() <= thinkingIndex()}
+                        />
+                      )}
+                    </For>
+                  </div>
+                  <input
+                    aria-label={t("model.thinkingLevel")}
+                    aria-valuetext={t(`model.thinking.${thinkingLevel()}`)}
+                    disabled={props.disabled || thinkingLevels().length < 2}
+                    max={Math.max(thinkingLevels().length - 1, 0)}
+                    min="0"
+                    step="1"
+                    type="range"
+                    value={thinkingIndex()}
+                    onInput={(event) => {
+                      const level =
+                        thinkingLevels()[Number(event.currentTarget.value)];
+                      if (level) props.onThinkingChange?.(level);
+                    }}
+                  />
                 </div>
               </div>
             </div>

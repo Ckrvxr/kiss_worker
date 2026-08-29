@@ -5,6 +5,36 @@ import { TaskComposer } from "../src/ui/components/TaskComposer";
 import type { AgentModel } from "../src/bridge/agent-contract";
 
 describe("TaskComposer", () => {
+  it("collapses into a persistent expand control for the current view", async () => {
+    const { container } = render(() => (
+      <TaskComposer collapsible onSubmit={vi.fn()} />
+    ));
+
+    const form = screen.getByRole("form", { name: "创建新任务" });
+    expect(screen.queryByRole("button", { name: "展开输入框" })).toBeNull();
+
+    await fireEvent.click(screen.getByRole("button", { name: "收起输入框" }));
+
+    expect(
+      container
+        .querySelector(".task-composer-shell")
+        ?.getAttribute("data-collapsed"),
+    ).toBe("true");
+    expect(form.getAttribute("aria-hidden")).toBe("true");
+    const expandButton = screen.getByRole("button", { name: "展开输入框" });
+    expect(expandButton).toBeTruthy();
+
+    await fireEvent.click(expandButton);
+
+    expect(
+      container
+        .querySelector(".task-composer-shell")
+        ?.getAttribute("data-collapsed"),
+    ).toBe("false");
+    expect(form.getAttribute("aria-hidden")).toBeNull();
+    expect(screen.queryByRole("button", { name: "展开输入框" })).toBeNull();
+  });
+
   it("submits a prompt together with the selected project folder", async () => {
     const onSubmit = vi.fn();
     const picker = {
@@ -157,7 +187,19 @@ describe("TaskComposer", () => {
     expect(thinkingDialog).toBeTruthy();
     expect(thinkingDialog.textContent).not.toContain("low");
     expect(thinkingDialog.textContent).not.toContain("high");
-    await fireEvent.click(screen.getByRole("menuitemradio", { name: /高/ }));
+    expect(screen.queryByRole("menuitemradio")).toBeNull();
+    const thinkingSlider = screen.getByRole("slider", {
+      name: "选择思考强度",
+    }) as HTMLInputElement;
+    expect(thinkingSlider.min).toBe("0");
+    expect(thinkingSlider.max).toBe("1");
+    expect(thinkingSlider.value).toBe("0");
+    expect(thinkingSlider.getAttribute("aria-valuetext")).toBe("低");
+    expect(
+      thinkingDialog.querySelectorAll(".model-picker__thinking-step"),
+    ).toHaveLength(2);
+
+    await fireEvent.input(thinkingSlider, { target: { value: "1" } });
     expect(onThinkingChange).toHaveBeenCalledWith("high");
   });
 });

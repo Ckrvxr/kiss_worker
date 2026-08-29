@@ -361,6 +361,7 @@ export function ConversationView(props: ConversationViewProps) {
             </button>
           </Show>
           <TaskComposer
+            collapsible
             disabled={!liveSessionId() || conversationStatus() === "running"}
             formLabel={t("conversation.followupForm")}
             initialFolder={props.session.folderPath}

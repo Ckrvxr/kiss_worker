@@ -1,5 +1,6 @@
 import type { JSX } from "solid-js";
 import arrowUp from "@tabler/icons/outline/arrow-up.svg?raw";
+import arrowsMaximize from "@tabler/icons/outline/arrows-maximize.svg?raw";
 import book from "@tabler/icons/outline/book.svg?raw";
 import briefcase from "@tabler/icons/outline/briefcase.svg?raw";
 import calendar from "@tabler/icons/outline/calendar.svg?raw";
@@ -21,6 +22,7 @@ import x from "@tabler/icons/outline/x.svg?raw";
 
 export type IconName =
   | "arrow-up"
+  | "expand"
   | "briefcase"
   | "calendar"
   | "chevron-down"
@@ -42,6 +44,7 @@ export type IconName =
 
 const icons: Record<IconName, string> = {
   "arrow-up": arrowUp,
+  expand: arrowsMaximize,
   briefcase,
   calendar,
   "chevron-down": chevronDown,

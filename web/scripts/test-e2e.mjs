@@ -164,7 +164,8 @@ try {
       modelButtons: [...document.querySelectorAll('.model-picker__trigger')].map((button) => button.getAttribute('aria-label')),
       modelText: document.querySelector('.model-picker__trigger:not(.model-picker__trigger--thinking)')?.textContent?.trim(),
       thinkingText: document.querySelector('.model-picker__trigger--thinking')?.textContent?.trim(),
-      thinkingOptions: document.querySelectorAll('.model-picker__thinking-option').length,
+      thinkingSteps: document.querySelectorAll('.model-picker__thinking-step').length,
+      thinkingSlider: document.querySelector('.model-picker__thinking-slider input')?.getAttribute('type'),
       popoverAboveTrigger: (() => {
         const popover = document.querySelector('.model-picker__popover')?.getBoundingClientRect();
         const trigger = document.querySelector('.model-picker__trigger--thinking')?.getBoundingClientRect();
@@ -193,9 +194,12 @@ try {
   ) {
     throw new Error("Thinking selector should show the selected level");
   }
-  if (modelChooserState.thinkingOptions < 1) {
+  if (
+    modelChooserState.thinkingSteps < 1 ||
+    modelChooserState.thinkingSlider !== "range"
+  ) {
     throw new Error(
-      "Thinking selector should expose thinking levels when opened",
+      "Thinking selector should expose thinking levels as a stepped slider",
     );
   }
   if (!modelChooserState.popoverAboveTrigger) {
@@ -510,6 +514,50 @@ try {
     throw new Error(
       `Conversation header should use two compact floating cards: ${JSON.stringify(floatingHeaderState)}`,
     );
+  }
+
+  const composerCollapseButtonState = readBrowserJson(
+    `JSON.stringify({
+      present: Boolean(document.querySelector('.task-composer__collapse')),
+      opacity: getComputedStyle(document.querySelector('.task-composer__collapse')).opacity,
+      expandPresent: Boolean(document.querySelector('.task-composer__expand')),
+    })`,
+  );
+  if (
+    composerCollapseButtonState.present !== true ||
+    composerCollapseButtonState.opacity !== "0" ||
+    composerCollapseButtonState.expandPresent
+  ) {
+    throw new Error(
+      `Composer collapse control should stay hidden until approached: ${JSON.stringify(composerCollapseButtonState)}`,
+    );
+  }
+  runBrowser(["click", ".task-composer__collapse"]);
+  runBrowser(["wait", "300"]);
+  const collapsedComposerState = readBrowserJson(
+    `JSON.stringify({
+      collapsed: document.querySelector('.task-composer-shell')?.dataset.collapsed,
+      formHidden: document.querySelector('.task-composer')?.getAttribute('aria-hidden'),
+      expandVisible: document.querySelector('.task-composer__expand')?.getBoundingClientRect().height > 0,
+    })`,
+  );
+  if (
+    collapsedComposerState.collapsed !== "true" ||
+    collapsedComposerState.formHidden !== "true" ||
+    collapsedComposerState.expandVisible !== true
+  ) {
+    throw new Error(
+      `Composer should sink into a persistent expand control: ${JSON.stringify(collapsedComposerState)}`,
+    );
+  }
+  runBrowser(["click", ".task-composer__expand"]);
+  runBrowser(["wait", "300"]);
+  if (
+    readBrowserJson(
+      `JSON.stringify({ collapsed: document.querySelector('.task-composer-shell')?.dataset.collapsed })`,
+    ).collapsed !== "false"
+  ) {
+    throw new Error("Composer should restore when the expand control is used");
   }
 
   runBrowser(["click", ".conversation-process-toggle"]);

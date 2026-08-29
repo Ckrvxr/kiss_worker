@@ -57,6 +57,8 @@
   "composer.sendTask": "发送任务",
   "composer.createNewTask": "创建新任务",
   "composer.sendMessage": "发送消息",
+  "composer.collapse": "收起输入框",
+  "composer.expand": "展开输入框",
   "capability.build.label": "代码协作",
   "capability.build.description": "编写和修改本地项目",
   "capability.research.label": "研究整理",

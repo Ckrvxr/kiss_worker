@@ -13,6 +13,7 @@ export type ComposerSubmission = {
 };
 
 export type TaskComposerProps = {
+  collapsible?: boolean;
   picker?: FolderPicker;
   initialFolder?: string | null;
   initialFolderSelected?: boolean;
