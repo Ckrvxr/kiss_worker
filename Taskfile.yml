@@ -16,31 +16,24 @@ tasks:
       - task: qt:build
       - node web/scripts/dev.mjs
 
-  refresh:
-    desc: Incrementally rebuild and refresh the running Qt desktop host
-    cmds:
-      - task: qt:build
-      - node web/scripts/refresh.mjs
-
-  dev:check:
-    internal: true
-    preconditions:
-      - sh: command -v node >/dev/null 2>&1
-        msg: "Node.js is required to run the development server."
-      - sh: test -z "${KISS_WORKER_PI_PROGRAM:-}" && command -v pi >/dev/null 2>&1 || test -x "$KISS_WORKER_PI_PROGRAM"
-        msg: "System Pi was not found; install @earendil-works/pi-coding-agent or set KISS_WORKER_PI_PROGRAM to an executable path."
-
-  test:
-    desc: Run workspace and Qt unit tests
-    deps:
-      - npm:test
-      - qt:test
-
   build:
     desc: Build workspace packages and Qt desktop host
     deps:
       - npm:build
       - qt:build
+
+  run:
+    desc: Build workspace packages and launch the Qt desktop application
+    cmds:
+      - task: build
+      - ./{{.QT_BUILD_DIR}}/kiss_worker_qt
+
+  test:
+    desc: Build workspace packages and run unit tests
+    cmds:
+      - task: build
+      - task: npm:test
+      - task: qt:test
 
   npm:build:
     internal: true

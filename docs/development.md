@@ -35,12 +35,6 @@ task dev
 
 `task dev` 会启动前端和桌面宿主，并连接 PATH 中的系统 Pi。若需要使用其他版本，`KISS_WORKER_PI_PROGRAM` 可指定某个真实 Pi 的绝对路径；如果系统 Pi 不存在，命令会直接失败。
 
-开发过程中可以刷新桌面窗口而不重启 Vite：
-
-```sh
-task refresh
-```
-
 ## Pi 配置
 
 开发期可以通过环境变量选择 provider、model 和思考强度；API Key/OAuth 请在设置页完成。模型接入首次为空，打开“添加供应商”后从 Pi 预设中一次选择一个并确认添加；自定义供应商仍通过同一对话框进入：
@@ -81,9 +75,9 @@ qt/build/kiss_worker_qt
 | ------------------------------- | ---------------------------------------- |
 | `task`                          | 显示可用命令                             |
 | `task dev`                      | 启动 Vite 和桌面宿主                     |
-| `task refresh`                  | 增量构建并刷新运行中的桌面宿主           |
-| `task test`                     | 运行前端测试和 Qt 测试                   |
-| `task build`                    | 构建前端和 Qt 宿主                       |
+| `task build`                    | 构建工作区包和 Qt 宿主                   |
+| `task run`                      | 构建工作区并启动桌面应用                 |
+| `task test`                     | 构建工作区并运行单元测试                 |
 | `npm --prefix web run test:e2e` | 单独运行浏览器 E2E，需要 `agent-browser` |
 
 也可以分别运行前端和 Qt 命令：
