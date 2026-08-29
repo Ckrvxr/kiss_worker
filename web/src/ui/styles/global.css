@@ -10,6 +10,51 @@
     U+4E00-9FFF, U+F900-FAFF, U+FE30-FE4F, U+FF00-FFEF, U+20000-2FA1F;
 }
 
+@font-face {
+  font-family: "Sarasa Mono CL";
+  src: url("../../assets/fonts/SarasaMonoCL-TTF-Unhinted-1.0.41/SarasaMonoCL-Regular.ttf")
+    format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Sarasa Mono CL";
+  src: url("../../assets/fonts/SarasaMonoCL-TTF-Unhinted-1.0.41/SarasaMonoCL-SemiBold.ttf")
+    format("truetype");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Sarasa Mono CL";
+  src: url("../../assets/fonts/SarasaMonoCL-TTF-Unhinted-1.0.41/SarasaMonoCL-Bold.ttf")
+    format("truetype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Sarasa Mono CL";
+  src: url("../../assets/fonts/SarasaMonoCL-TTF-Unhinted-1.0.41/SarasaMonoCL-Italic.ttf")
+    format("truetype");
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Sarasa Mono CL";
+  src: url("../../assets/fonts/SarasaMonoCL-TTF-Unhinted-1.0.41/SarasaMonoCL-BoldItalic.ttf")
+    format("truetype");
+  font-weight: 700;
+  font-style: italic;
+  font-display: swap;
+}
+
 :root {
   color: #20443a;
   background: #fff8eb;
@@ -22,6 +67,14 @@
     "Segoe UI",
     "KURIYAMAKOUCHIFONT",
     sans-serif;
+  --font-mono:
+    "Sarasa Mono CL",
+    ui-monospace,
+    "SFMono-Regular",
+    Menlo,
+    Monaco,
+    Consolas,
+    monospace;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   text-autospace: normal;
@@ -84,6 +137,7 @@ pre code,
 .conversation-tool-result__value,
 .conversation-tool-result__value code,
 .conversation-message__error-detail {
+  font-family: var(--font-mono);
   text-autospace: no-autospace;
 }
 
@@ -2035,7 +2089,7 @@ kbd {
   color: var(--ink-faint);
   background: rgba(255, 253, 249, 0.7);
   border-bottom: 1px solid rgba(47, 90, 72, 0.08);
-  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 9px;
   font-weight: 800;
   letter-spacing: 0.015em;
@@ -2047,7 +2101,7 @@ kbd {
   margin: 0;
   padding: 8px 9px;
   color: #31594d;
-  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 10px;
   font-weight: 600;
   line-height: 1.55;
@@ -2173,7 +2227,7 @@ kbd {
   background: rgba(118, 214, 78, 0.14);
   border: 1px solid rgba(72, 174, 56, 0.12);
   border-radius: 5px;
-  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 0.88em;
   font-weight: 650;
 }
@@ -2191,7 +2245,7 @@ kbd {
   scrollbar-color: rgba(234, 247, 238, 0.25) transparent;
   scrollbar-width: thin;
   tab-size: 2;
-  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 12px;
   line-height: 1.65;
 }
