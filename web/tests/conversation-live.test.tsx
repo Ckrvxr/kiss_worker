@@ -266,9 +266,7 @@ describe("ConversationView with AgentBridge", () => {
       message: task.prompt,
       turnId: expect.any(String),
     });
-    expect(
-      screen.getByRole("status", { name: "运行状态：已完成" }),
-    ).toBeTruthy();
+    expect(screen.queryByRole("status")).toBeNull();
   });
 
   it("sends follow-up prompts through the same project session", async () => {
@@ -328,10 +326,9 @@ describe("ConversationView with AgentBridge", () => {
 
     finish(task.id);
     await waitFor(() =>
-      expect(
-        screen.getByRole("status", { name: "运行状态：已完成" }),
-      ).toBeTruthy(),
+      expect(screen.queryByRole("button", { name: "停止执行" })).toBeNull(),
     );
+    expect(screen.queryByRole("status")).toBeNull();
   });
 
   it("keeps the assistant card mounted while streamed frames update", async () => {
@@ -460,9 +457,7 @@ describe("ConversationView with AgentBridge", () => {
     await waitFor(() => {
       expect(screen.getByText("模型请求失败", { exact: false })).toBeTruthy();
     });
-    expect(
-      screen.getByRole("status", { name: "运行状态：出现错误" }),
-    ).toBeTruthy();
+    expect(screen.queryByRole("status")).toBeNull();
   });
 
   it("shows a session startup error instead of waiting forever", async () => {
@@ -477,9 +472,7 @@ describe("ConversationView with AgentBridge", () => {
         screen.getByText("QWebChannel unavailable", { exact: false }),
       ).toBeTruthy();
     });
-    expect(
-      screen.getByRole("status", { name: "运行状态：出现错误" }),
-    ).toBeTruthy();
+    expect(screen.queryByRole("status")).toBeNull();
   });
 
   it("shows live tool names and results in the execution process", async () => {
@@ -712,9 +705,7 @@ describe("ConversationView with AgentBridge", () => {
     await waitFor(() => {
       expect(screen.getByText("历史错误", { exact: false })).toBeTruthy();
     });
-    expect(
-      screen.getByRole("status", { name: "运行状态：已完成" }),
-    ).toBeTruthy();
+    expect(screen.queryByRole("status")).toBeNull();
 
     await fireEvent.input(screen.getByRole("textbox", { name: "任务提示" }), {
       target: { value: "继续处理" },

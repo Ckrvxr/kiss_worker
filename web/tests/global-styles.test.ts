@@ -52,43 +52,23 @@ describe("global typography", () => {
   });
 });
 
-describe("conversation header styling", () => {
-  it("keeps the header compact and styles its contents as floating cards", () => {
+describe("conversation layout styling", () => {
+  it("removes the deleted header cards while keeping content below the titlebar", () => {
     const conversationView = getCssBlock("\\.conversation-view");
-    const header = getCssBlock("\\.conversation-view__header");
     const messages = getCssBlock("\\.conversation-view__messages");
-    const titleCard = getCssBlock("\\.conversation-view__title-card");
-    const statusCard = getCssBlock("\\.conversation-status-light");
     const composer = getCssBlock(
       "\\.conversation-view__composer \\.task-composer",
     );
-    const heading = getCssBlock("\\.conversation-view h1");
 
-    expect(conversationView).toContain(
-      "--conversation-header-clearance: 82px;",
-    );
+    expect(conversationView).not.toContain("--conversation-header-clearance:");
     expect(conversationView).toContain(
       "--conversation-float-shadow: 0 8px 22px rgba(72, 108, 78, 0.07);",
     );
-    expect(header).toContain("position: absolute;");
-    expect(header).toContain("pointer-events: none;");
-    expect(header).toContain("background: transparent;");
-    expect(header).toContain("border-bottom: 0;");
-    expect(messages).toContain(
-      "padding: var(--conversation-header-clearance) 42px 24px;",
-    );
-    expect(titleCard).toContain("flex: 0 1 auto;");
-    expect(titleCard).toContain("width: fit-content;");
-    expect(titleCard).toContain("max-width: min(680px, calc(100% - 64px));");
-    expect(titleCard).toContain("background: var(--surface);");
-    expect(titleCard).toContain(
-      "box-shadow: var(--conversation-float-shadow);",
-    );
-    expect(statusCard).toContain(
-      "box-shadow: var(--conversation-float-shadow);",
-    );
+    expect(messages).toContain("padding: 44px 42px 24px;");
     expect(composer).toContain("box-shadow: var(--conversation-float-shadow);");
-    expect(heading).toContain("width: auto;");
+    expect(globalStyles).not.toContain(".conversation-view__header");
+    expect(globalStyles).not.toContain(".conversation-view__title-card");
+    expect(globalStyles).not.toContain(".conversation-status-light");
   });
 });
 
@@ -96,6 +76,7 @@ describe("model picker popover styling", () => {
   it("opens above the composer trigger", () => {
     const trigger = getCssBlock("\\.model-picker__trigger");
     const popover = getCssBlock("\\.model-picker__popover");
+    const folderIcon = getCssBlock("\\.folder-picker__icon");
 
     expect(trigger).toContain("padding: 7px 9px;");
     expect(trigger).toContain("color: var(--ink);");
@@ -103,6 +84,9 @@ describe("model picker popover styling", () => {
     expect(trigger).toContain("border-radius: 12px;");
     expect(trigger).toContain("font-size: 13px;");
     expect(trigger).toContain("font-weight: 900;");
+    expect(folderIcon).toContain("color: inherit;");
+    expect(globalStyles).not.toContain(".model-picker__trigger svg:last-child");
+    expect(globalStyles).not.toContain(".folder-picker__chevron");
     expect(popover).toContain("top: auto;");
     expect(popover).toContain("bottom: calc(100% + 9px);");
     expect(popover).toContain("width: fit-content;");

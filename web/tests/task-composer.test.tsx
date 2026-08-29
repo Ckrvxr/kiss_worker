@@ -53,6 +53,14 @@ describe("TaskComposer", () => {
         }),
       ).toBeTruthy(),
     );
+    const selectedFolderButton = screen.getByRole("button", {
+      name: "已选择项目文件夹：kiss-worker",
+    }) as HTMLButtonElement;
+    expect(selectedFolderButton.textContent).toContain("kiss-worker");
+    expect(selectedFolderButton.title).toBe("kiss-worker");
+    expect(screen.queryByText("/Users/me/kiss-worker", { exact: true })).toBe(
+      null,
+    );
 
     await fireEvent.input(screen.getByRole("textbox", { name: "任务提示" }), {
       target: { value: "Polish the home experience" },
@@ -159,8 +167,32 @@ describe("TaskComposer", () => {
     const thinkingButton = screen.getByRole("button", {
       name: "选择思考强度",
     });
+    const folderButton =
+      container.querySelector<HTMLButtonElement>(".folder-picker");
     expect(modelButton.textContent).toContain("o3-mini");
     expect(thinkingButton.textContent).toContain("low");
+    expect(modelButton.querySelectorAll("svg")).toHaveLength(1);
+    expect(thinkingButton.querySelectorAll("svg")).toHaveLength(1);
+    expect(modelButton.querySelector('[data-icon="at"]')).toBeTruthy();
+    expect(
+      modelButton.querySelector('[data-icon="at"]')?.getAttribute("width"),
+    ).toBe("15");
+    expect(
+      thinkingButton.querySelector('[data-icon="brand-walmart"]'),
+    ).toBeTruthy();
+    expect(
+      thinkingButton
+        .querySelector('[data-icon="brand-walmart"]')
+        ?.getAttribute("width"),
+    ).toBe("15");
+    expect(folderButton).toBeTruthy();
+    expect(folderButton?.querySelectorAll("svg")).toHaveLength(1);
+    expect(folderButton?.querySelector('[data-icon="folder"]')).toBeTruthy();
+    expect(
+      folderButton
+        ?.querySelector('[data-icon="folder"]')
+        ?.getAttribute("width"),
+    ).toBe("15");
 
     await fireEvent.click(modelButton);
     expect(screen.getByRole("dialog", { name: "模型列表" })).toBeTruthy();

@@ -13,6 +13,7 @@ import {
   resolveStartupRoute,
 } from "../features/settings/settings-state";
 import { SettingsView } from "../features/settings/SettingsView";
+import { DevelopmentView } from "../features/shell/DevelopmentView";
 import { createAppRouter } from "./app-router";
 import { useI18n } from "../../i18n/i18n";
 import type {
@@ -270,6 +271,9 @@ export function App(props: AppProps) {
   const goSettings = () =>
     navigateFromUser({ name: "settings", entryId: defaultSettingsEntryId });
 
+  const openDevelopmentPage = (page: "scheduled" | "plugins") =>
+    navigateFromUser({ name: "development", page });
+
   const openSettingsEntry = (entryId: string) =>
     navigateFromUser({ name: "settings", entryId });
 
@@ -292,6 +296,18 @@ export function App(props: AppProps) {
       : defaultSettingsEntryId;
   };
 
+  const activePage = () => {
+    const route = router.route();
+    if (route.name === "settings") return "settings" as const;
+    if (route.name === "development") return route.page;
+    return undefined;
+  };
+
+  const developmentPage = () => {
+    const route = router.route();
+    return route.name === "development" ? route.page : undefined;
+  };
+
   return (
     <div
       class={`app-shell${isMacOSPlatform() ? " app-shell--macos" : ""}`}
@@ -301,10 +317,12 @@ export function App(props: AppProps) {
       <Sidebar
         sessions={sessions()}
         activeSessionId={activeSessionId()}
-        activePage={router.route().name === "settings" ? "settings" : undefined}
+        activePage={activePage()}
         onSessionSelect={openPersistedSession}
         onSessionDelete={deleteSession}
         onNewChat={goHome}
+        onScheduled={() => openDevelopmentPage("scheduled")}
+        onCombos={() => openDevelopmentPage("plugins")}
         onSettings={goSettings}
       />
       <div class="app-shell__main">
@@ -334,6 +352,9 @@ export function App(props: AppProps) {
             onModelCatalogChange={applyModelCatalog}
             onEntrySelect={openSettingsEntry}
           />
+        </Show>
+        <Show when={developmentPage()}>
+          {(page) => <DevelopmentView page={page()} />}
         </Show>
         <Show
           when={router.route().name === "conversation" && activeSession()}

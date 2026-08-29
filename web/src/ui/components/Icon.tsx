@@ -1,8 +1,10 @@
 import type { JSX } from "solid-js";
 import arrowUp from "@tabler/icons/outline/arrow-up.svg?raw";
 import arrowsMaximize from "@tabler/icons/outline/arrows-maximize.svg?raw";
+import at from "@tabler/icons/outline/at.svg?raw";
 import book from "@tabler/icons/outline/book.svg?raw";
 import briefcase from "@tabler/icons/outline/briefcase.svg?raw";
+import brandWalmart from "@tabler/icons/outline/brand-walmart.svg?raw";
 import calendar from "@tabler/icons/outline/calendar.svg?raw";
 import chevronDown from "@tabler/icons/outline/chevron-down.svg?raw";
 import chevronRight from "@tabler/icons/outline/chevron-right.svg?raw";
@@ -23,7 +25,9 @@ import x from "@tabler/icons/outline/x.svg?raw";
 export type IconName =
   | "arrow-up"
   | "expand"
+  | "at"
   | "briefcase"
+  | "brand-walmart"
   | "calendar"
   | "chevron-down"
   | "chevron-right"
@@ -45,7 +49,9 @@ export type IconName =
 const icons: Record<IconName, string> = {
   "arrow-up": arrowUp,
   expand: arrowsMaximize,
+  at,
   briefcase,
+  "brand-walmart": brandWalmart,
   calendar,
   "chevron-down": chevronDown,
   "chevron-right": chevronRight,
@@ -78,6 +84,7 @@ export function Icon(props: {
     <svg
       aria-hidden="true"
       class={`tabler-icon ${props.class ?? ""}`}
+      data-icon={props.name}
       fill="none"
       height={props.size ?? 20}
       innerHTML={iconContents(icons[props.name])}

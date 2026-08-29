@@ -110,8 +110,10 @@ function SidebarSection(props: {
 export type SidebarProps = {
   sessions?: SessionRecord[];
   activeSessionId?: string;
-  activePage?: "settings";
+  activePage?: SidebarItem["id"];
   onNewChat?: () => void;
+  onScheduled?: () => void;
+  onCombos?: () => void;
   onSettings?: () => void;
   onSessionSelect?: (session: SessionRecord) => void;
   onSessionDelete?: (session: SessionRecord) => void | Promise<void>;
@@ -450,7 +452,11 @@ export function Sidebar(props: SidebarProps = {}) {
                   active={item.id === props.activePage}
                   collapsed={isCollapsed()}
                   onClick={
-                    item.id === "settings" ? props.onSettings : undefined
+                    item.id === "scheduled"
+                      ? props.onScheduled
+                      : item.id === "plugins"
+                        ? props.onCombos
+                        : props.onSettings
                   }
                 />
               )}

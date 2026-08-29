@@ -106,56 +106,39 @@ describe("ConversationView", () => {
     expect(onModelChange).not.toHaveBeenCalled();
   });
 
-  it("separates the status light and title into two floating cards", () => {
+  it("does not render status or session title cards above the conversation", () => {
     const bridge = createExplicitTestBridge({ completePrompt: false });
     render(() => <ConversationView session={task} agentBridge={bridge} />);
 
-    const header = screen.getByRole("banner");
-    const statusLight = screen.getByRole("status", {
-      name: "运行状态：执行中",
-    });
-    const heading = screen.getByRole("heading", {
-      name: "Polish the home experience",
-    });
-
-    expect(statusLight.parentElement).toBe(header);
+    expect(screen.queryByRole("banner")).toBeNull();
     expect(
-      heading.parentElement?.classList.contains(
-        "conversation-view__title-card",
-      ),
-    ).toBe(true);
-    expect(header.querySelector(".conversation-view__heading")).toBeNull();
+      screen.queryByRole("heading", {
+        name: "Polish the home experience",
+      }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("status", {
+        name: "运行状态：执行中",
+      }),
+    ).toBeNull();
+    expect(document.querySelector(".conversation-view__title-card")).toBeNull();
+    expect(document.querySelector(".conversation-status-light")).toBeNull();
   });
 
-  it("keeps the real conversation header compact", () => {
+  it("keeps the conversation content and composer available without the header", () => {
     const bridge = createExplicitTestBridge({ completePrompt: false });
     render(() => <ConversationView session={task} agentBridge={bridge} />);
-
-    const header = screen.getByRole("banner");
 
     expect(screen.queryByText("LOCAL WORKSPACE")).toBeNull();
     expect(screen.queryByText("Demo mode")).toBeNull();
-    expect(within(header).queryByText("kiss-worker")).toBeNull();
-    expect(within(header).queryByText("演示对话")).toBeNull();
+    expect(screen.getByText("Kiss Worker")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Back to Home" })).toBeNull();
-    expect(
-      screen.getByRole("heading", { name: "Polish the home experience" }),
-    ).toBeTruthy();
     expect(
       within(screen.getByRole("form", { name: "发送后续消息" })).getByText(
         "kiss-worker",
       ),
     ).toBeTruthy();
     expect(screen.queryByText("选择文件夹")).toBeNull();
-    const statusLight = screen.getByRole("status", {
-      name: "运行状态：执行中",
-    });
-    expect(
-      statusLight.querySelectorAll(".conversation-status-light__bulb"),
-    ).toHaveLength(3);
-    expect(
-      statusLight.classList.contains("conversation-status-light--running"),
-    ).toBe(true);
   });
 
   it("folds the execution process after a real bridge completion event", async () => {
@@ -168,9 +151,7 @@ describe("ConversationView", () => {
     expect(screen.getByText("真实响应")).toBeTruthy();
     expect(screen.getByText("已完成 · 0 个步骤")).toBeTruthy();
     expect(screen.queryByText("理解任务")).toBeNull();
-    expect(
-      screen.getByRole("status", { name: "运行状态：已完成" }),
-    ).toBeTruthy();
+    expect(screen.queryByRole("status")).toBeNull();
   });
 
   it("lets a user reopen a completed execution process", async () => {

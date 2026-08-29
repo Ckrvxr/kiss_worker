@@ -120,11 +120,7 @@ describe("Kiss Worker app shell", () => {
     await fireEvent.click(screen.getByRole("button", { name: "发送任务" }));
 
     await waitFor(() =>
-      expect(
-        screen.getByRole("heading", {
-          name: "Make the welcome screen friendlier",
-        }),
-      ).toBeTruthy(),
+      expect(screen.getByRole("log", { name: "对话" })).toBeTruthy(),
     );
     expect(screen.getByRole("log", { name: "对话" })).toBeTruthy();
     expect(window.location.pathname).toMatch(/^\/conversation\//);
@@ -212,9 +208,7 @@ describe("Kiss Worker app shell", () => {
     );
 
     expect(window.location.pathname).toBe("/conversation/persisted-session");
-    expect(
-      screen.getByRole("heading", { name: persistedSession.title }),
-    ).toBeTruthy();
+    expect(screen.getByRole("log", { name: "对话" })).toBeTruthy();
   });
 
   it("restores the most recent session only when cold-start settings request it", async () => {
@@ -228,9 +222,7 @@ describe("Kiss Worker app shell", () => {
 
     await waitFor(() => {
       expect(window.location.pathname).toBe("/conversation/persisted-session");
-      expect(
-        screen.getByRole("heading", { name: persistedSession.title }),
-      ).toBeTruthy();
+      expect(screen.getByRole("log", { name: "对话" })).toBeTruthy();
     });
     expect(bridge.openSession).toHaveBeenCalledWith({
       projectPath: persistedSession.folderPath,
@@ -314,9 +306,7 @@ describe("Kiss Worker app shell", () => {
     render(() => <App agentBridge={bridge} />);
 
     await waitFor(() =>
-      expect(
-        screen.getByRole("heading", { name: currentSession.title }),
-      ).toBeTruthy(),
+      expect(screen.getByRole("log", { name: "对话" })).toBeTruthy(),
     );
     await fireEvent.contextMenu(
       within(screen.getByRole("region", { name: "会话" })).getByRole("button", {
@@ -350,9 +340,7 @@ describe("Kiss Worker app shell", () => {
     render(() => <App agentBridge={bridge} />);
 
     await waitFor(() =>
-      expect(
-        screen.getByRole("heading", { name: currentSession.title }),
-      ).toBeTruthy(),
+      expect(screen.getByRole("log", { name: "对话" })).toBeTruthy(),
     );
     const sessionsRegion = screen.getByRole("region", {
       name: "会话",
@@ -372,9 +360,7 @@ describe("Kiss Worker app shell", () => {
 
     await waitFor(() => {
       expect(window.location.pathname).toBe(`/conversation/${nextSession.id}`);
-      expect(
-        screen.getByRole("heading", { name: nextSession.title }),
-      ).toBeTruthy();
+      expect(screen.getByRole("log", { name: "对话" })).toBeTruthy();
     });
     expect(bridge.deleteSession).toHaveBeenCalledWith(currentSession.id);
     expect(
@@ -397,9 +383,7 @@ describe("Kiss Worker app shell", () => {
     render(() => <App agentBridge={bridge} />);
 
     await waitFor(() =>
-      expect(
-        screen.getByRole("heading", { name: onlySession.title }),
-      ).toBeTruthy(),
+      expect(screen.getByRole("log", { name: "对话" })).toBeTruthy(),
     );
     await fireEvent.contextMenu(
       screen
@@ -433,6 +417,31 @@ describe("Kiss Worker app shell", () => {
 
     expect(window.location.pathname).toBe("/settings/appearance");
     expect(screen.getByRole("heading", { name: "外观" })).toBeTruthy();
+  });
+
+  it("opens development pages for scheduled tasks and combos", async () => {
+    const bridge = createExplicitTestBridge();
+    render(() => <App agentBridge={bridge} />);
+
+    await fireEvent.click(screen.getByRole("button", { name: "计划" }));
+
+    expect(window.location.pathname).toBe("/scheduled");
+    expect(screen.getByRole("heading", { name: "计划" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "开发中" })).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "计划" }).getAttribute("aria-current"),
+    ).toBe("page");
+
+    await fireEvent.click(screen.getByRole("button", { name: "组合技" }));
+
+    expect(window.location.pathname).toBe("/plugins");
+    expect(screen.getByRole("heading", { name: "组合技" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "开发中" })).toBeTruthy();
+    expect(
+      screen
+        .getByRole("button", { name: "组合技" })
+        .getAttribute("aria-current"),
+    ).toBe("page");
   });
 
   it("keeps persisted session order stable when switching sessions", async () => {
@@ -477,9 +486,7 @@ describe("Kiss Worker app shell", () => {
       }),
     );
     await waitFor(() =>
-      expect(
-        screen.getByRole("heading", { name: secondSession.title }),
-      ).toBeTruthy(),
+      expect(screen.getByRole("log", { name: "对话" })).toBeTruthy(),
     );
 
     expect(sessionOrder()).toEqual([firstSession.title, secondSession.title]);

@@ -3,7 +3,8 @@ import { createSignal, type Accessor } from "solid-js";
 export type AppRoute =
   | { name: "home" }
   | { name: "conversation"; sessionId: string }
-  | { name: "settings"; entryId: string };
+  | { name: "settings"; entryId: string }
+  | { name: "development"; page: "scheduled" | "plugins" };
 
 type NavigationMode = "push" | "replace";
 
@@ -18,6 +19,7 @@ export function settingsRoute(entryId: string): string {
 export function routePath(route: AppRoute): string {
   if (route.name === "home") return "/";
   if (route.name === "conversation") return conversationRoute(route.sessionId);
+  if (route.name === "development") return `/${route.page}`;
   return settingsRoute(route.entryId);
 }
 
@@ -33,6 +35,13 @@ export function parseAppRoute(pathname: string): AppRoute {
     return entryId
       ? { name: "settings", entryId }
       : { name: "settings", entryId: "general" };
+  }
+
+  if (pathname === "/scheduled" || pathname === "/scheduled/") {
+    return { name: "development", page: "scheduled" };
+  }
+  if (pathname === "/plugins" || pathname === "/plugins/") {
+    return { name: "development", page: "plugins" };
   }
 
   if (!pathname.startsWith(prefix)) return { name: "home" };

@@ -51,12 +51,12 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
             class="folder-picker folder-picker--static"
             title={
               props.folderWasPicked
-                ? (props.folderPath ?? t("composer.noProjectFolderSelected"))
+                ? props.folderName(props.folderPath)
                 : t("composer.selectFolder")
             }
           >
             <span class="folder-picker__icon">
-              <Icon name="folder" size={19} />
+              <Icon name="folder" size={15} />
             </span>
             <span class="folder-picker__name">
               {props.folderWasPicked
@@ -78,21 +78,20 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
           disabled={props.disabled || props.isPicking}
           title={
             props.folderWasPicked
-              ? (props.folderPath ?? t("composer.openProjectFolder"))
+              ? props.folderName(props.folderPath)
               : t("composer.selectFolder")
           }
           type="button"
           onClick={props.onChooseFolder}
         >
           <span class="folder-picker__icon">
-            <Icon name="folder" size={19} />
+            <Icon name="folder" size={15} />
           </span>
           <span class="folder-picker__name">
             {props.folderWasPicked
               ? props.folderName(props.folderPath)
               : t("composer.selectFolder")}
           </span>
-          <Icon class="folder-picker__chevron" name="chevron-down" size={16} />
         </button>
       </Show>
 
@@ -169,14 +168,6 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
           onQueryChange={props.onQueryChange}
         />
       </div>
-
-      <Show
-        when={
-          props.showFolderPicker && props.folderPath && props.folderWasPicked
-        }
-      >
-        <span class="folder-picker__path">{props.folderPath}</span>
-      </Show>
     </>
   );
 }

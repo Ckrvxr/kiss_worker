@@ -75,9 +75,8 @@ export function ModelPicker(props: ModelPickerProps) {
             setModelMenuOpen((open) => !open);
           }}
         >
-          <Icon name="spark" size={15} />
+          <Icon name="at" size={15} />
           <span>{modelLabel()}</span>
-          <Icon name="chevron-down" size={13} />
         </button>
         <Show when={modelMenuOpen()}>
           <div
@@ -145,8 +144,8 @@ export function ModelPicker(props: ModelPickerProps) {
               setThinkingMenuOpen((open) => !open);
             }}
           >
+            <Icon name="brand-walmart" size={15} />
             <span>{thinkingLevel()}</span>
-            <Icon name="chevron-down" size={13} />
           </button>
           <Show when={thinkingMenuOpen()}>
             <div

@@ -30,38 +30,6 @@ import type {
 } from "../../../bridge/agent-contract";
 import { useI18n } from "../../../i18n/i18n";
 
-type ConversationRunStatus = "running" | "completed" | "error";
-
-function ConversationStatusLight(props: { status: ConversationRunStatus }) {
-  const { t } = useI18n();
-  const label = () =>
-    t("conversation.statusAria", {
-      status: t(`conversation.status.${props.status}`),
-    });
-
-  return (
-    <div
-      aria-label={label()}
-      aria-live="polite"
-      class={`conversation-status-light conversation-status-light--${props.status}`}
-      role="status"
-    >
-      <span
-        aria-hidden="true"
-        class="conversation-status-light__bulb conversation-status-light__bulb--red"
-      />
-      <span
-        aria-hidden="true"
-        class="conversation-status-light__bulb conversation-status-light__bulb--yellow"
-      />
-      <span
-        aria-hidden="true"
-        class="conversation-status-light__bulb conversation-status-light__bulb--green"
-      />
-    </div>
-  );
-}
-
 export type ConversationViewProps = {
   session: SessionRecord;
   agentBridge: AgentBridge;
@@ -343,13 +311,6 @@ export function ConversationView(props: ConversationViewProps) {
 
   return (
     <main class="conversation-view">
-      <header class="conversation-view__header">
-        <ConversationStatusLight status={conversationStatus()} />
-        <div class="conversation-view__title-card">
-          <h1>{props.session.title}</h1>
-        </div>
-      </header>
-
       <div class="conversation-view__body">
         <section
           aria-label={t("conversation.aria")}

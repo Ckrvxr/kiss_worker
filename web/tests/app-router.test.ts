@@ -11,7 +11,7 @@ describe("app router", () => {
     window.history.replaceState({}, "", "/");
   });
 
-  it("parses the home, conversation, and settings routes", () => {
+  it("parses the home, conversation, settings, and development routes", () => {
     expect(parseAppRoute("/")).toEqual({ name: "home" });
     expect(parseAppRoute("/conversation/session%201")).toEqual({
       name: "conversation",
@@ -24,6 +24,14 @@ describe("app router", () => {
     expect(parseAppRoute("/settings/reverse-proxy")).toEqual({
       name: "settings",
       entryId: "reverse-proxy",
+    });
+    expect(parseAppRoute("/scheduled")).toEqual({
+      name: "development",
+      page: "scheduled",
+    });
+    expect(parseAppRoute("/plugins/")).toEqual({
+      name: "development",
+      page: "plugins",
     });
     expect(parseAppRoute("/unknown")).toEqual({ name: "home" });
   });
