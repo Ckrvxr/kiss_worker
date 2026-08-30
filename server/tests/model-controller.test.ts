@@ -134,7 +134,7 @@ describe("ModelController provider ordering", () => {
     await controller.initialize();
 
     const catalog = await controller.saveCustomProvider({
-      id: "custom",
+      providerId: "custom",
       name: "Custom provider",
       baseUrl: "https://custom.example.com/v1",
       modelsUrl: "https://custom.example.com/v1/models",

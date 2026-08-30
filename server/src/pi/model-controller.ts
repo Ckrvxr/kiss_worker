@@ -54,7 +54,7 @@ const DEFAULT_CUSTOM_THINKING_LEVELS: ThinkingLevel[] = ["max"];
 const MAX_URL_LENGTH = 2048;
 
 export interface CustomProviderConfigInput {
-  id?: string;
+  providerId?: string;
   name: string;
   alias?: string;
   baseUrl: string;
@@ -651,7 +651,9 @@ export class ModelController {
   async saveCustomProvider(
     input: CustomProviderConfigInput,
   ): Promise<AgentModelCatalog> {
-    const id = normalizeProviderId(input.id || slugifyProviderName(input.name));
+    const id = normalizeProviderId(
+      input.providerId || slugifyProviderName(input.name),
+    );
     const baseUrl = normalizeUrl(input.baseUrl, "供应商地址");
     const modelsUrl = normalizeUrl(
       input.modelsUrl || defaultModelsUrl(baseUrl),

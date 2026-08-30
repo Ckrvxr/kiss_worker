@@ -608,7 +608,7 @@ export const OfficialCommandSchema = Type.Union([
   strictObject({
     type: Type.Literal("model.provider.save_custom"),
     config: strictObject({
-      id: Type.Optional(Type.String({ minLength: 1, maxLength: 128 })),
+      providerId: Type.Optional(Type.String({ minLength: 1, maxLength: 128 })),
       name: Type.String({ minLength: 1, maxLength: 256 }),
       alias: Type.Optional(Type.String({ maxLength: 256 })),
       baseUrl: Type.String({ minLength: 1, maxLength: 2048 }),

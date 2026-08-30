@@ -141,6 +141,31 @@ describe("official protocol schemas", () => {
     ).toBe(true);
   });
 
+  it("accepts providerId when saving a custom provider", () => {
+    expect(
+      Value.Check(OfficialCommandSchema, {
+        type: "model.provider.save_custom",
+        config: {
+          providerId: "custom",
+          name: "Custom provider",
+          baseUrl: "https://custom.example.com/v1",
+          apiFormat: "openai-completions",
+        },
+      }),
+    ).toBe(true);
+    expect(
+      Value.Check(OfficialCommandSchema, {
+        type: "model.provider.save_custom",
+        config: {
+          id: "custom",
+          name: "Custom provider",
+          baseUrl: "https://custom.example.com/v1",
+          apiFormat: "openai-completions",
+        },
+      }),
+    ).toBe(false);
+  });
+
   it("accepts a complete model order command and rejects duplicate IDs", () => {
     expect(
       Value.Check(OfficialCommandSchema, {
