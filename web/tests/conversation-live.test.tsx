@@ -16,7 +16,16 @@ const task = {
   status: "recent" as const,
 };
 
+const localTimestamp = (
+  year: number,
+  month: number,
+  day: number,
+  hour: number,
+  minute: number,
+) => new Date(year, month - 1, day, hour, minute).toISOString();
+
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -285,6 +294,21 @@ describe("ConversationView with AgentBridge", () => {
       message: "继续检查一下",
       turnId: expect.any(String),
     });
+  });
+
+  it("does not render secondary message metadata", async () => {
+    const bridge = createLiveBridge();
+    render(() => <ConversationView session={task} agentBridge={bridge} />);
+    await waitFor(() => expect(bridge.prompt).toHaveBeenCalledTimes(1));
+
+    await fireEvent.input(screen.getByRole("textbox", { name: "任务提示" }), {
+      target: { value: "继续检查一下" },
+    });
+    await fireEvent.click(screen.getByRole("button", { name: "发送消息" }));
+
+    await waitFor(() => expect(bridge.prompt).toHaveBeenCalledTimes(2));
+    expect(screen.queryByText("刚刚")).toBeNull();
+    expect(screen.queryByText("AI 回复")).toBeNull();
   });
 
   it("lets the user abort a running Pi turn", async () => {
@@ -593,12 +617,15 @@ describe("ConversationView with AgentBridge", () => {
   });
 
   it("restores persisted history and does not resend the first prompt", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 7, 30, 12));
     const bridge = createLiveBridge(true, {
       messages: [
         {
           id: "old-user",
           role: "user",
           content: "之前的问题",
+          createdAt: localTimestamp(2026, 8, 29, 23, 18),
           tools: [],
           status: "completed",
         },
@@ -606,6 +633,7 @@ describe("ConversationView with AgentBridge", () => {
           id: "old-assistant",
           role: "assistant",
           content: "之前的回答",
+          createdAt: localTimestamp(2026, 8, 29, 23, 19),
           tools: [
             {
               id: "old-tool",
@@ -623,6 +651,7 @@ describe("ConversationView with AgentBridge", () => {
     await waitFor(() => {
       expect(screen.getByText("之前的问题")).toBeTruthy();
       expect(screen.getByText("之前的回答")).toBeTruthy();
+      expect(screen.getByText("昨天 23:18")).toBeTruthy();
     });
     expect(bridge.prompt).not.toHaveBeenCalled();
 

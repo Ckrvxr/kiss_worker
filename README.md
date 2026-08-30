@@ -11,6 +11,7 @@
 ## 架构要素
 
 Kiss Worker 采用“Web UI + Server + Qt + 本地 Agent runtime”的分层结构：
+
 ```text
 Solid.js + TypeScript Web UI
    ⬆️                 ⬇️
@@ -20,9 +21,10 @@ Pi Agent       ➡️      Computer
 ```
 
 三个要素：
- - **维护简单：**我们不用设计状态复杂，对接繁琐的 Agent ReAct，直接借用 Pi Agent 开发者门打磨好的最佳范式。
- - **渲染稳定：**借助 Qt 在 Windows, Mac, Linux 三大桌面平台及其稳定且性能优异的渲染能力，能做出各平台都正常渲染的华丽效果。
- - **交互性：**借助 Qt 在超高的跨平台操作能力，能在各平台都实现”无所不能“的操作体验。
+
+- **维护简单：**我们不用设计状态复杂，对接繁琐的 Agent ReAct，直接借用 Pi Agent 开发者门打磨好的最佳范式。
+- **渲染稳定：**借助 Qt 在 Windows, Mac, Linux 三大桌面平台及其稳定且性能优异的渲染能力，能做出各平台都正常渲染的华丽效果。
+- **交互性：**借助 Qt 在超高的跨平台操作能力，能在各平台都实现”无所不能“的操作体验。
 
 此上三点，也正是本项目要选择 Qt，而不选择 Electron、Tauri、Wails 的原因。
 

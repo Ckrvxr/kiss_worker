@@ -14,7 +14,7 @@
 | `settings-shell`          | `/settings/:entry` 路由、侧栏入口、设置页布局和搜索 | —                |
 | `settings-ui-preferences` | 用户界面 USER INTERFACE 分组及持久化控件            | `settings-shell` |
 | `settings-model`          | 模型接入、反向代理分组及持久化状态                  | `settings-shell` |
-| `settings-power`          | 上下文管理、组合技、工具、技能、命令、分析分组      | `settings-shell` |
+| `settings-power`          | 上下文管理、连招、工具、技能、命令、分析分组        | `settings-shell` |
 | `settings-environment`    | 存储、环境完整性、迁移与修复、调试、反馈和帮助入口  | `settings-shell` |
 
 构建顺序：`settings-shell` → 四个内容模块。四个内容模块在 shell 完成后可以并行开发。
@@ -43,10 +43,10 @@
 
 - 用户界面 USER INTERFACE：常规/语言、行为、外观（详情页内含主页、侧栏、对话页内容分区）、托盘；主页、侧栏、对话页不作为子导航。
 - 模型 MODEL：模型接入、反向代理。
-- 能力 Power：上下文管理、组合技（页面内展示 Browser Use、Computer Use、Web search、Paper search、AST-Grep 五个内置预设）、工具、技能、命令、分析；五个预设不作为子导航。
+- 能力 Power：上下文管理、连招（页面内展示 Browser Use、Computer Use、Web search、Paper search、AST-Grep 五个内置预设）、工具、技能、命令、分析；五个预设不作为子导航。
 - 环境 ENVIRONMENT：存储、环境完整性、迁移与修复、调试、反馈。
 
-首版对“语言”和组合技预设不定义额外业务动作；控件值会持久化，仍不暗示未实现的外部功能已经接通。
+首版对“语言”和连招预设不定义额外业务动作；控件值会持久化，仍不暗示未实现的外部功能已经接通。
 
 ## Tech Stack and Project Structure
 

@@ -1,7 +1,7 @@
 import { Icon } from "../../components/Icon";
 import { useI18n } from "../../../i18n/i18n";
 
-export type DevelopmentPage = "scheduled" | "plugins";
+export type DevelopmentPage = "scheduled" | "combos";
 
 export function DevelopmentView(props: { page: DevelopmentPage }) {
   const { t } = useI18n();

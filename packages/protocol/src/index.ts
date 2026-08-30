@@ -257,6 +257,7 @@ export const SessionToolCallSchema = strictObject({
 export const SessionMessageSchema = strictObject({
   role: Type.Union([Type.Literal("user"), Type.Literal("assistant")]),
   content: Type.String({ maxLength: 10_000_000 }),
+  createdAt: Type.Optional(Type.String({ minLength: 1, maxLength: 64 })),
   tools: Type.Optional(Type.Array(SessionToolCallSchema)),
   stopReason: Type.Optional(Type.String({ maxLength: 128 })),
   errorMessage: Type.Optional(Type.String({ maxLength: 4096 })),

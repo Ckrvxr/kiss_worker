@@ -29,9 +29,9 @@ describe("app router", () => {
       name: "development",
       page: "scheduled",
     });
-    expect(parseAppRoute("/plugins/")).toEqual({
+    expect(parseAppRoute("/combos/")).toEqual({
       name: "development",
-      page: "plugins",
+      page: "combos",
     });
     expect(parseAppRoute("/unknown")).toEqual({ name: "home" });
   });

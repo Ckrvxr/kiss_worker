@@ -27,11 +27,29 @@ describe("conversation state", () => {
       role: "user",
       content: "Polish the home experience",
     });
+    expect(messages[0]?.createdAt).toEqual(expect.any(String));
+    expect(messages[1]?.createdAt).toBeUndefined();
     expect(assistantMessage?.execution).toMatchObject({
       status: "running",
       isExpanded: true,
     });
     expect(assistantMessage?.execution?.steps).toHaveLength(0);
+  });
+
+  it("timestamps the assistant when the live response starts", () => {
+    const [user, assistant] = createLiveConversation("检查项目", "turn-one");
+    const state = reduceConversationEvent(
+      createConversationStreamState([user, assistant]),
+      {
+        type: "agent_start",
+        sessionId: "session-1",
+        turnId: "turn-1",
+      },
+      streamLabels,
+    );
+
+    expect(state.messages[0]?.createdAt).toEqual(expect.any(String));
+    expect(state.messages[1]?.createdAt).toEqual(expect.any(String));
   });
 
   it("collapses the execution process when the response completes", () => {
@@ -70,6 +88,7 @@ describe("conversation state", () => {
             id: "user-1",
             role: "user",
             content: "先检查项目",
+            createdAt: "2026-08-29T03:32:00.000Z",
             tools: [],
             status: "completed",
           },
@@ -77,6 +96,7 @@ describe("conversation state", () => {
             id: "assistant-1",
             role: "assistant",
             content: "我检查好了。",
+            createdAt: "2026-08-29T03:33:00.000Z",
             tools: [
               {
                 id: "tool-1",
@@ -94,11 +114,13 @@ describe("conversation state", () => {
         id: "history-user-1",
         role: "user",
         content: "先检查项目",
+        createdAt: "2026-08-29T03:32:00.000Z",
       },
       {
         id: "history-assistant-1",
         role: "assistant",
         content: "我检查好了。",
+        createdAt: "2026-08-29T03:33:00.000Z",
         execution: {
           status: "completed",
           isExpanded: false,

@@ -21,6 +21,10 @@ import {
   type ConversationStreamLabels,
   type ConversationStreamState,
 } from "./conversation-state";
+import {
+  buildConversationTimeline,
+  type ConversationTimelineItem,
+} from "./conversation-time";
 import type { SessionRecord } from "../home/task-state";
 import type {
   AgentBridge,
@@ -42,7 +46,7 @@ export type ConversationViewProps = {
 };
 
 export function ConversationView(props: ConversationViewProps) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const initialPrompt = () => props.session.prompt;
   const initialTurnId = `${props.session.id}-turn-1`;
   const initialMessages = createLiveConversation(
@@ -255,6 +259,12 @@ export function ConversationView(props: ConversationViewProps) {
   });
 
   const messages = () => streamState().messages;
+  const timeline = () =>
+    buildConversationTimeline(
+      messages(),
+      locale(),
+      t("conversation.yesterday"),
+    );
   const conversationStatus = () => streamState().status;
 
   createEffect(() => {
@@ -321,12 +331,45 @@ export function ConversationView(props: ConversationViewProps) {
           role="log"
           onScroll={updateScrollIntent}
         >
-          <Index each={messages()}>
-            {(message) => (
-              <ConversationMessageCard
-                message={message()}
-                onToggleExecution={toggleMessageExecution}
-              />
+          <Index each={timeline()}>
+            {(item) => (
+              <Show
+                when={item().type === "time"}
+                fallback={
+                  <ConversationMessageCard
+                    message={
+                      (
+                        item() as Extract<
+                          ConversationTimelineItem,
+                          { type: "message" }
+                        >
+                      ).message
+                    }
+                    onToggleExecution={toggleMessageExecution}
+                  />
+                }
+              >
+                <time
+                  class="conversation-time-separator"
+                  datetime={
+                    (
+                      item() as Extract<
+                        ConversationTimelineItem,
+                        { type: "time" }
+                      >
+                    ).createdAt
+                  }
+                >
+                  {
+                    (
+                      item() as Extract<
+                        ConversationTimelineItem,
+                        { type: "time" }
+                      >
+                    ).label
+                  }
+                </time>
+              </Show>
             )}
           </Index>
         </section>

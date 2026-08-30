@@ -12,13 +12,13 @@ import type { SessionRecord } from "../home/task-state";
 import { useI18n } from "../../../i18n/i18n";
 
 type SidebarItem = {
-  id: "scheduled" | "plugins" | "settings";
+  id: "scheduled" | "combos" | "settings";
   icon: IconName;
 };
 
 const appNavigation: SidebarItem[] = [
   { id: "scheduled", icon: "calendar" },
-  { id: "plugins", icon: "puzzle" },
+  { id: "combos", icon: "puzzle" },
   { id: "settings", icon: "settings" },
 ];
 
@@ -445,7 +445,7 @@ export function Sidebar(props: SidebarProps = {}) {
                 <SidebarLink
                   {...item}
                   label={
-                    item.id === "plugins"
+                    item.id === "combos"
                       ? t("sidebar.combos")
                       : t(`sidebar.${item.id}`)
                   }
@@ -454,7 +454,7 @@ export function Sidebar(props: SidebarProps = {}) {
                   onClick={
                     item.id === "scheduled"
                       ? props.onScheduled
-                      : item.id === "plugins"
+                      : item.id === "combos"
                         ? props.onCombos
                         : props.onSettings
                   }

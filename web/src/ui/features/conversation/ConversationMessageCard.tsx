@@ -60,11 +60,6 @@ export function ConversationMessageCard(props: {
               ? t("conversation.you")
               : t("conversation.ai")}
           </strong>
-          <span>
-            {props.message.role === "user"
-              ? t("conversation.justNow")
-              : t("conversation.aiReply")}
-          </span>
         </div>
         <div class="conversation-message__body">
           <Show when={props.message.role === "user"}>

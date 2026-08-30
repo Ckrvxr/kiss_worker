@@ -11,6 +11,7 @@ import {
   OfficialCommandSchema,
   PI_BUILTIN_TOOLS,
   ServerEventSchema,
+  SessionHistorySchema,
   getEnabledPiBuiltinTools,
 } from "../src/index.js";
 
@@ -88,6 +89,25 @@ describe("official protocol schemas", () => {
       }),
     ).toBe(true);
     expect(Value.Check(AppSnapshotSchema, snapshot)).toBe(true);
+  });
+
+  it("accepts optional message creation timestamps", () => {
+    expect(
+      Value.Check(SessionHistorySchema, {
+        messages: [
+          {
+            role: "user",
+            content: "hello",
+            createdAt: "2026-08-29T03:32:00.000Z",
+          },
+        ],
+      }),
+    ).toBe(true);
+    expect(
+      Value.Check(SessionHistorySchema, {
+        messages: [{ role: "user", content: "hello", createdAt: "" }],
+      }),
+    ).toBe(false);
   });
 
   it("accepts environment integrity results and rejects malformed reasons", () => {

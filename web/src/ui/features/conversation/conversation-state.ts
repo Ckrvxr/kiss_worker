@@ -35,6 +35,7 @@ export type ConversationMessage = {
   id: string;
   role: ConversationRole;
   content: string;
+  createdAt?: string;
   turnId?: string;
   error?: string;
   execution?: ExecutionProcess;
@@ -69,11 +70,13 @@ export function createLiveConversation(
   idPrefix = "live",
   turnId?: string,
 ): ConversationMessage[] {
+  const createdAt = new Date().toISOString();
   return [
     {
       id: `${idPrefix}-user`,
       role: "user",
       content: prompt,
+      createdAt,
     },
     {
       id: `${idPrefix}-assistant`,
@@ -99,6 +102,7 @@ export function createConversationFromHistory(
         id: `history-${message.id}`,
         role: "user",
         content: message.content,
+        ...(message.createdAt ? { createdAt: message.createdAt } : {}),
       };
     }
 
@@ -116,6 +120,7 @@ export function createConversationFromHistory(
       id: `history-${message.id}`,
       role: "assistant",
       content: message.content,
+      ...(message.createdAt ? { createdAt: message.createdAt } : {}),
       ...(message.error ? { error: message.error } : {}),
       execution: {
         status: message.status === "error" ? "error" : "completed",
@@ -292,6 +297,7 @@ function ensureAssistantForEvent(
       id: assistantId,
       role: "assistant" as const,
       content: "",
+      createdAt: new Date().toISOString(),
       ...(event.turnId ? { turnId: event.turnId } : {}),
       execution: {
         status: "running" as ExecutionStatus,
@@ -329,6 +335,14 @@ function updateAssistantMessage(
   );
 }
 
+function ensureAssistantTimestamp(
+  message: ConversationMessage,
+): ConversationMessage {
+  return message.createdAt
+    ? message
+    : { ...message, createdAt: new Date().toISOString() };
+}
+
 function updateActiveAssistant(
   state: ConversationStreamState,
   event: StreamingAssistantEvent,
@@ -340,7 +354,7 @@ function updateActiveAssistant(
     messages: updateAssistantMessage(
       target.messages,
       target.assistantId,
-      update,
+      (message) => update(ensureAssistantTimestamp(message)),
     ),
     activeAssistantId: target.assistantId,
     ...(event.turnId && state.activeTurnId === null
@@ -371,7 +385,7 @@ function updateAssistantSegment(
       state.messages,
       assistantId,
       (message) => ({
-        ...message,
+        ...ensureAssistantTimestamp(message),
         content,
         turnId: event.turnId ?? message.turnId,
       }),
@@ -426,7 +440,7 @@ export function reduceConversationEvent(
       ? state.messages.map((message) =>
           message.id === activeAssistantId
             ? {
-                ...message,
+                ...ensureAssistantTimestamp(message),
                 ...(event.turnId ? { turnId: event.turnId } : {}),
                 execution: message.execution
                   ? {

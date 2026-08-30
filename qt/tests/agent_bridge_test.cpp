@@ -438,8 +438,12 @@ void AgentBridgeTest::restoresPiHistoryInSessionReady() {
            QString("user"));
   QCOMPARE(messages.at(0).toObject().value("content").toString(),
            QString("历史问题"));
+  QCOMPARE(messages.at(0).toObject().value("createdAt").toString(),
+           QString("2026-08-29T15:18:00.000Z"));
   QCOMPARE(messages.at(1).toObject().value("content").toString(),
            QString("历史回答"));
+  QCOMPARE(messages.at(1).toObject().value("createdAt").toString(),
+           QString("2026-08-29T15:19:00.000Z"));
   const QJsonArray tools = messages.at(1).toObject().value("tools").toArray();
   QCOMPARE(tools.size(), 1);
   QCOMPARE(tools.first().toObject().value("name").toString(),

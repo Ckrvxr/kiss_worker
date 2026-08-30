@@ -70,6 +70,18 @@ describe("conversation layout styling", () => {
     expect(globalStyles).not.toContain(".conversation-view__title-card");
     expect(globalStyles).not.toContain(".conversation-status-light");
   });
+
+  it("draws thin rounded rules on both sides of conversation time nodes", () => {
+    const separator = getCssBlock("\\.conversation-time-separator");
+
+    expect(separator).toContain("display: flex;");
+    expect(separator).toContain("width: 100%;");
+    expect(globalStyles).toContain(
+      ".conversation-time-separator::before,\n.conversation-time-separator::after",
+    );
+    expect(globalStyles).toContain("height: 1px;");
+    expect(globalStyles).toContain("border-radius: 999px;");
+  });
 });
 
 describe("model picker popover styling", () => {

@@ -89,6 +89,18 @@ function textValue(value: unknown): string {
     .join("\n\n");
 }
 
+function isoTimestamp(value: unknown): string | undefined {
+  const milliseconds =
+    typeof value === "number"
+      ? value
+      : typeof value === "string"
+        ? Date.parse(value)
+        : Number.NaN;
+  if (!Number.isFinite(milliseconds)) return undefined;
+  const date = new Date(milliseconds);
+  return Number.isFinite(date.getTime()) ? date.toISOString() : undefined;
+}
+
 type MutableToolCall = {
   id: string;
   name: string;
@@ -99,6 +111,7 @@ type MutableToolCall = {
 type MutableMessage = {
   role: "user" | "assistant";
   content: string;
+  createdAt?: string;
   tools?: MutableToolCall[];
   stopReason?: string;
   errorMessage?: string;
@@ -114,21 +127,27 @@ export function serializeHistory(rawMessages: any[]): SessionHistory {
 
     if (message.role === "user") {
       currentAssistant = null;
+      const createdAt = isoTimestamp(message.timestamp);
       normalized.push({
         role: "user",
         content: textValue(message.content),
+        ...(createdAt ? { createdAt } : {}),
       });
     } else if (message.role === "assistant") {
+      const createdAt = isoTimestamp(message.timestamp);
       if (!currentAssistant) {
         currentAssistant = {
           role: "assistant",
           content: "",
           tools: [],
+          ...(createdAt ? { createdAt } : {}),
           ...(message.errorMessage
             ? { errorMessage: message.errorMessage }
             : {}),
         };
         normalized.push(currentAssistant);
+      } else if (!currentAssistant.createdAt && createdAt) {
+        currentAssistant.createdAt = createdAt;
       }
 
       const text = textValue(message.content).trim();

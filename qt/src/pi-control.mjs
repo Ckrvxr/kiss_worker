@@ -111,15 +111,29 @@ function textValue(value) {
   return JSON.stringify(value);
 }
 
+function isoTimestamp(value) {
+  const milliseconds =
+    typeof value === "number"
+      ? value
+      : typeof value === "string"
+        ? Date.parse(value)
+        : Number.NaN;
+  if (!Number.isFinite(milliseconds)) return undefined;
+  const date = new Date(milliseconds);
+  return Number.isFinite(date.getTime()) ? date.toISOString() : undefined;
+}
+
 function serializeHistory(messages) {
   const normalized = [];
   for (let index = 0; index < messages.length; index += 1) {
     const message = messages[index];
     const role = message?.role;
     if (role === "user") {
+      const createdAt = isoTimestamp(message.timestamp);
       normalized.push({
         role,
         content: textValue(message.content),
+        ...(createdAt ? { createdAt } : {}),
       });
       continue;
     }
@@ -134,11 +148,13 @@ function serializeHistory(messages) {
           isError: false,
         }));
       const stopReason = message.stopReason ?? "";
+      const createdAt = isoTimestamp(message.timestamp);
       const normalizedMessage = {
         role,
         content: textValue(message.content),
         tools,
         stopReason,
+        ...(createdAt ? { createdAt } : {}),
       };
       if (message.errorMessage)
         normalizedMessage.errorMessage = message.errorMessage;

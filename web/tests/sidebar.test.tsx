@@ -44,8 +44,7 @@ describe("Sidebar", () => {
     expect(screen.getByRole("navigation", { name: "主导航" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "新对话" })).toBeTruthy();
     expect(screen.getByText("计划")).toBeTruthy();
-    expect(screen.getByText("组合技")).toBeTruthy();
-    expect(screen.queryByText("Plugins")).toBeNull();
+    expect(screen.getByText("连招")).toBeTruthy();
     expect(screen.getByText("设置")).toBeTruthy();
     expect(screen.queryByText("Pinned")).toBeNull();
     expect(screen.getByText("会话")).toBeTruthy();

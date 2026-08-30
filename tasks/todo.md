@@ -20,3 +20,9 @@
 - [x] 增加认证的 `GET /api/environment/integrity` 和 Web client contract。
 - [x] 将设置页“环境完整性”接入真实检查、重新检查、错误状态和中英文文案。
 - [x] 完成服务、协议、Web 测试以及 build、lint、format 验证。
+
+## QQ 风格聊天时间节点
+
+- [x] 为消息历史和实时事件补充可选 `createdAt` 时间戳。
+- [x] 实现 30 分钟阈值、跨天/跨年格式化和消息流时间节点。
+- [x] 完成时间分段边界测试、完整测试、构建、Web lint 和本次相关文件格式检查。

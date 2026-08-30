@@ -28,7 +28,7 @@ describe("settings data", () => {
         "oauth-api",
         "reverse-proxy",
         "prompts",
-        "pack",
+        "combos",
         "mcp",
         "skills",
         "commands",
@@ -54,7 +54,7 @@ describe("settings data", () => {
     );
   });
 
-  it("filters entries by group and entry without turning 组合技 presets into navigation", () => {
+  it("filters entries by group and entry without turning 连招 presets into navigation", () => {
     expect(filterSettingsGroups(settingsGroups, "模型")).toHaveLength(1);
     expect(filterSettingsGroups(settingsGroups, "模型")[0]?.entries).toEqual(
       expect.arrayContaining([expect.objectContaining({ id: "oauth-api" })]),
@@ -129,14 +129,14 @@ describe("settings data", () => {
     }
   });
 
-  it("keeps 组合技 presets on the 组合技 page instead of the navigation tree", () => {
-    const pack = settingsGroups
+  it("keeps 连招 presets on the 连招 page instead of the navigation tree", () => {
+    const combos = settingsGroups
       .find((group) => group.id === "power")
-      ?.entries.find((entry) => entry.id === "pack");
+      ?.entries.find((entry) => entry.id === "combos");
 
-    expect(pack?.children).toBeUndefined();
-    expect(pack?.controls).toEqual([]);
-    expect(pack?.presets?.map((preset) => preset.id)).toEqual([
+    expect(combos?.children).toBeUndefined();
+    expect(combos?.controls).toEqual([]);
+    expect(combos?.presets?.map((preset) => preset.id)).toEqual([
       "browser-use",
       "computer-use",
       "web-search",

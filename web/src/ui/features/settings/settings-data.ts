@@ -264,9 +264,9 @@ export const settingsGroups: readonly SettingsGroup[] = [
         status: "development",
       },
       {
-        id: "pack",
-        label: "组合技",
-        description: "管理由多个内置能力组成的组合技。",
+        id: "combos",
+        label: "连招",
+        description: "管理由多个内置能力组成的连招。",
         group: "power",
         controls: [],
         presets: [

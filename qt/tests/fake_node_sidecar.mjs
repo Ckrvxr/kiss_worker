@@ -31,7 +31,11 @@ input.on("line", (line) => {
       const messages =
         activeSessionId === "session-history"
           ? [
-              { role: "user", content: "历史问题" },
+              {
+                role: "user",
+                content: "历史问题",
+                createdAt: "2026-08-29T15:18:00.000Z",
+              },
               {
                 role: "assistant",
                 content: [
@@ -39,6 +43,7 @@ input.on("line", (line) => {
                   { type: "toolCall", id: "call-1", name: "read" },
                 ],
                 stopReason: "stop",
+                createdAt: "2026-08-29T15:19:00.000Z",
               },
               {
                 role: "toolResult",

@@ -118,6 +118,44 @@ describe("NetworkAgentClient", () => {
     expect(window.nativeShell.pickProjectDirectory).toHaveBeenCalledWith();
   });
 
+  it("preserves message creation timestamps when opening a session", async () => {
+    globalThis.fetch = vi.fn(
+      async (_url: RequestInfo | URL, init?: RequestInit) => {
+        expect(init?.method).toBe("POST");
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            state: "succeeded",
+            result: {
+              cwd: "/project",
+              history: {
+                messages: [
+                  {
+                    role: "user",
+                    content: "历史问题",
+                    createdAt: "2026-08-29T15:18:00.000Z",
+                  },
+                ],
+              },
+            },
+          }),
+        };
+      },
+    ) as unknown as typeof fetch;
+
+    const client = new NetworkAgentClient("http://127.0.0.1:4173");
+    const session = await client.openSession({
+      sessionId: "sess-1",
+      projectPath: "/project",
+    });
+
+    expect(session.history?.messages[0]).toMatchObject({
+      content: "历史问题",
+      createdAt: "2026-08-29T15:18:00.000Z",
+    });
+  });
+
   it("propagates native folder picker failures for the UI fallback", async () => {
     const error = new Error("native picker unavailable");
     window.nativeShell = {

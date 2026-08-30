@@ -187,13 +187,18 @@ QJsonObject historyFromPiMessages(const QJsonArray &piMessages) {
     const QString role = message.value(QStringLiteral("role")).toString();
 
     if (role == QStringLiteral("user")) {
-      messages.append(
-          QJsonObject{{QStringLiteral("id"), QStringLiteral("history-%1").arg(index)},
-                      {QStringLiteral("role"), QStringLiteral("user")},
-                      {QStringLiteral("content"),
-                       historyText(message.value(QStringLiteral("content")))},
-                      {QStringLiteral("tools"), QJsonArray{}},
-                      {QStringLiteral("status"), QStringLiteral("completed")}});
+      QJsonObject normalized{
+          {QStringLiteral("id"), QStringLiteral("history-%1").arg(index)},
+          {QStringLiteral("role"), QStringLiteral("user")},
+          {QStringLiteral("content"),
+           historyText(message.value(QStringLiteral("content")))},
+          {QStringLiteral("tools"), QJsonArray{}},
+          {QStringLiteral("status"), QStringLiteral("completed")}};
+      const QJsonValue createdAt = message.value(QStringLiteral("createdAt"));
+      if (createdAt.isString() && !createdAt.toString().isEmpty()) {
+        normalized.insert(QStringLiteral("createdAt"), createdAt);
+      }
+      messages.append(normalized);
       continue;
     }
 
@@ -236,6 +241,10 @@ QJsonObject historyFromPiMessages(const QJsonArray &piMessages) {
       if (isError && message.value(QStringLiteral("errorMessage")).isString()) {
         normalized.insert(QStringLiteral("error"),
                           message.value(QStringLiteral("errorMessage")));
+      }
+      const QJsonValue createdAt = message.value(QStringLiteral("createdAt"));
+      if (createdAt.isString() && !createdAt.toString().isEmpty()) {
+        normalized.insert(QStringLiteral("createdAt"), createdAt);
       }
       messages.append(normalized);
       continue;

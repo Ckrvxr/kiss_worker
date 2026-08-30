@@ -35,7 +35,7 @@ describe("SettingsView", () => {
     expect(screen.getByRole("region", { name: "能力" })).toBeTruthy();
     expect(screen.getByRole("region", { name: "环境" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "上下文管理" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "组合技" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "连招" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "工具" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "拓展包" })).toBeNull();
     expect(screen.queryByRole("button", { name: "MCP" })).toBeNull();
@@ -252,15 +252,13 @@ describe("SettingsView", () => {
     ).toBeTruthy();
   });
 
-  it("renders 组合技 presets as independent mock toggles on the detail page", async () => {
-    renderSettings("pack");
+  it("renders 连招 presets as independent mock toggles on the detail page", async () => {
+    renderSettings("combos");
 
-    expect(screen.getByRole("heading", { name: "组合技" })).toBeTruthy();
-    expect(
-      screen.getByRole("heading", { name: "内置预设组合技" }),
-    ).toBeTruthy();
-    expect(screen.queryByRole("combobox", { name: "组合包状态" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "组合包管理" })).toBeNull();
+    expect(screen.getByRole("heading", { name: "连招" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "内置预设连招" })).toBeTruthy();
+    expect(screen.queryByRole("combobox", { name: "连招状态" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "连招管理" })).toBeNull();
 
     const browserUse = screen.getByRole("checkbox", {
       name: "启用 Browser Use",
@@ -409,7 +407,7 @@ describe("SettingsView", () => {
       ).toContain("奶油绿"),
     );
 
-    const packView = renderSettings("pack", vi.fn(), agentBridge);
+    const combosView = renderSettings("combos", vi.fn(), agentBridge);
     await waitFor(() =>
       expect(
         (
@@ -420,6 +418,6 @@ describe("SettingsView", () => {
       ).toBe(true),
     );
     expect(loadSettings).toHaveBeenCalled();
-    packView.unmount();
+    combosView.unmount();
   });
 });

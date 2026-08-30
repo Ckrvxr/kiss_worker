@@ -25,6 +25,7 @@ export type AgentHistoryMessage = {
   id: string;
   role: "user" | "assistant";
   content: string;
+  createdAt?: string;
   tools: AgentHistoryTool[];
   status: "completed" | "error";
   error?: string;

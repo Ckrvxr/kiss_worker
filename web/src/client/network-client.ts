@@ -460,6 +460,9 @@ export class NetworkAgentClient implements AgentBridge {
       id: `msg-${idx}`,
       role: m.role,
       content: m.content,
+      ...(typeof m.createdAt === "string" && m.createdAt
+        ? { createdAt: m.createdAt }
+        : {}),
       tools: m.tools || [],
       status: m.errorMessage ? "error" : "completed",
       error: m.errorMessage,

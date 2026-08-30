@@ -432,15 +432,13 @@ describe("Kiss Worker app shell", () => {
       screen.getByRole("button", { name: "计划" }).getAttribute("aria-current"),
     ).toBe("page");
 
-    await fireEvent.click(screen.getByRole("button", { name: "组合技" }));
+    await fireEvent.click(screen.getByRole("button", { name: "连招" }));
 
-    expect(window.location.pathname).toBe("/plugins");
-    expect(screen.getByRole("heading", { name: "组合技" })).toBeTruthy();
+    expect(window.location.pathname).toBe("/combos");
+    expect(screen.getByRole("heading", { name: "连招" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "开发中" })).toBeTruthy();
     expect(
-      screen
-        .getByRole("button", { name: "组合技" })
-        .getAttribute("aria-current"),
+      screen.getByRole("button", { name: "连招" }).getAttribute("aria-current"),
     ).toBe("page");
   });
 
