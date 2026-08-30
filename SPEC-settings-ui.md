@@ -5,7 +5,7 @@
 
 ## Objective
 
-为 Kiss Worker 增加一个设置页面。用户可以从侧栏进入设置，在分组导航中查看用户界面 USER INTERFACE、模型 MODEL、能力 Power 和环境 ENVIRONMENT 相关条目，并通过搜索快速定位条目。非动作控件修改后立即保存到应用专用 UI 配置，并在应用重启后恢复；动作按钮仍只提供演示反馈，不改变现有会话行为。
+为 Kiss Worker 增加一个设置页面。用户可以从侧栏进入设置，在分组导航中查看用户界面 USER INTERFACE、模型 MODEL、能力 Power 和环境 ENVIRONMENT 相关条目，并通过搜索快速定位条目。非动作控件修改后立即保存到应用专用 UI 配置，并在应用重启后恢复；技能管理条目读取已安装技能并即时作用于 Pi 会话，其他动作按钮仍只提供演示反馈。
 
 ## Capability Map
 
@@ -36,7 +36,7 @@
 ### Out of scope
 
 - 不接入 Keychain，也不实现模型发现、OAuth、API 校验或反向代理连接测试。
-- 不实现真实插件/MCP/Skills/命令加载，不修改现有 bridge 契约。
+- 不实现真实插件/MCP/命令加载；技能管理的范围仅限 `SPEC-skill-management.md` 规定的两组已安装技能，不包含安装、删除、编辑或市场能力。
 - 不引入路由库、全局状态管理或新的生产依赖。
 
 ## Information Architecture

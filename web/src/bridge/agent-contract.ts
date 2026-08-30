@@ -3,6 +3,7 @@ import type {
   EnvironmentCheckId,
   EnvironmentCheckResult,
   EnvironmentIntegrityResponse,
+  SkillCatalog,
 } from "@kiss-worker/protocol";
 
 export type {
@@ -10,6 +11,7 @@ export type {
   EnvironmentCheckId,
   EnvironmentCheckResult,
   EnvironmentIntegrityResponse,
+  SkillCatalog,
 };
 
 export type AgentSessionState = "ready" | "running" | "stopped" | "error";
@@ -249,6 +251,14 @@ export interface AgentBridge {
   loadSettings?(): Promise<AgentSettings>;
   saveSettings?(settings: AgentSettings): Promise<void>;
   getEnvironmentIntegrity?(): Promise<EnvironmentIntegrityResponse>;
+  getSkillCatalog?(): Promise<SkillCatalog>;
+  setSkillEnabled?(input: {
+    skillId: string;
+    enabled: boolean;
+  }): Promise<SkillCatalog>;
+  subscribeSkillCatalog?(listener: (catalog: SkillCatalog) => void): () => void;
+  openUserSkillsDirectory?(): Promise<void>;
+  openApplicationSkillsDirectory?(): Promise<void>;
   deleteSession(sessionId: string): Promise<void>;
   openSession(input: {
     sessionId: string;

@@ -225,6 +225,10 @@ export class SessionService {
     });
   }
 
+  async reloadSkills(): Promise<void> {
+    await this.#registry.reloadSkills();
+  }
+
   async updateRuntime(
     sessionId: SessionId,
     provider?: string,

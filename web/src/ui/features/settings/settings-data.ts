@@ -38,7 +38,7 @@ export type SettingsEntry = {
   group: SettingsGroupId;
   controls: readonly SettingsControl[];
   status?: "development";
-  panel?: "app-update";
+  panel?: "app-update" | "skills";
   children?: readonly SettingsEntry[];
   presets?: readonly SettingsPreset[];
   sections?: readonly SettingsSection[];
@@ -314,15 +314,10 @@ export const settingsGroups: readonly SettingsGroup[] = [
       {
         id: "skills",
         label: "技能",
-        description: "预览已安装技能和技能状态。",
+        description: "管理已安装技能，切换后立即作用于当前会话。",
         group: "power",
-        controls: [
-          settingsControls.select("skills-status", "技能状态", [
-            "未配置",
-            "演示可用",
-          ]),
-          settingsControls.action("skills-manage", "技能管理", "查看技能演示"),
-        ],
+        controls: [],
+        panel: "skills",
       },
       {
         id: "commands",

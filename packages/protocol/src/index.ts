@@ -74,6 +74,34 @@ export const SessionSummarySchema = strictObject({
   isStreaming: Type.Boolean(),
 });
 
+export const SkillScopeSchema = Type.Union([
+  Type.Literal("user"),
+  Type.Literal("application"),
+]);
+
+export const SkillDescriptorSchema = strictObject({
+  id: Type.String({
+    minLength: 1,
+    maxLength: 256,
+    pattern: "^[A-Za-z0-9][A-Za-z0-9._:-]*$",
+  }),
+  scope: SkillScopeSchema,
+  name: Type.String({ minLength: 1, maxLength: 128 }),
+  description: Type.String({ minLength: 1, maxLength: 4096 }),
+  filePath: Type.String({ minLength: 1, maxLength: 4096 }),
+  enabled: Type.Boolean(),
+});
+
+export const SkillGroupSchema = strictObject({
+  scope: SkillScopeSchema,
+  rootPath: Type.String({ minLength: 1, maxLength: 4096 }),
+  skills: Type.Array(SkillDescriptorSchema, { maxItems: 1000 }),
+});
+
+export const SkillCatalogSchema = strictObject({
+  groups: Type.Array(SkillGroupSchema, { minItems: 2, maxItems: 2 }),
+});
+
 export const PaginatedSessionSummarySchema = strictObject({
   items: Type.Array(SessionSummarySchema, { maxItems: 100 }),
   nextCursor: Type.Union([
@@ -433,6 +461,11 @@ export const ServerEventSchema = Type.Union([
   }),
   strictObject({
     ...eventMetadata,
+    type: Type.Literal("skills.updated"),
+    payload: SkillCatalogSchema,
+  }),
+  strictObject({
+    ...eventMetadata,
     type: Type.Literal("model.auth_prompt"),
     payload: strictObject({
       requestId: Type.String({ minLength: 1, maxLength: 128 }),
@@ -505,6 +538,15 @@ export const OfficialCommandSchema = Type.Union([
   strictObject({
     type: Type.Literal("settings.update"),
     settings: AgentSettingsSchema,
+  }),
+  strictObject({
+    type: Type.Literal("skill.set-enabled"),
+    skillId: Type.String({
+      minLength: 1,
+      maxLength: 256,
+      pattern: "^[A-Za-z0-9][A-Za-z0-9._:-]*$",
+    }),
+    enabled: Type.Boolean(),
   }),
   strictObject({
     type: Type.Literal("model.catalog.refresh"),
@@ -630,6 +672,10 @@ export type ModelInput = Static<typeof ModelInputSchema>;
 export type ApiFormat = Static<typeof ApiFormatSchema>;
 export type HealthResponse = Static<typeof HealthResponseSchema>;
 export type SessionSummary = Static<typeof SessionSummarySchema>;
+export type SkillScope = Static<typeof SkillScopeSchema>;
+export type SkillDescriptor = Static<typeof SkillDescriptorSchema>;
+export type SkillGroup = Static<typeof SkillGroupSchema>;
+export type SkillCatalog = Static<typeof SkillCatalogSchema>;
 export type PaginatedSessionSummary = Static<
   typeof PaginatedSessionSummarySchema
 >;

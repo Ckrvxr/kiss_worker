@@ -1,3 +1,7 @@
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+
 import {
   createAgentSession,
   DefaultResourceLoader,
@@ -8,7 +12,9 @@ import { describe, expect, it } from "vitest";
 
 import type { AgentSettings } from "@kiss-worker/protocol";
 import {
+  applyPiSkillPreferences,
   applyPiBuiltinTools,
+  filterPiSkills,
   getPiSettingsOverrides,
   mergePiBuiltinTools,
 } from "../src/pi/pi-sdk-adapter.js";
@@ -107,5 +113,109 @@ describe("Pi built-in tool settings", () => {
     } finally {
       session.dispose();
     }
+  });
+
+  it("filters the resource loader's skills by the persisted enabled paths", async () => {
+    const root = await mkdtemp(join(tmpdir(), "kiss-worker-pi-skills-"));
+    for (const { name, description } of [
+      { name: "kept-skill", description: "Keep this skill." },
+      { name: "disabled-skill", description: "Disable this skill." },
+    ]) {
+      const directory = join(root, name);
+      await mkdir(directory, { recursive: true });
+      await writeFile(
+        join(directory, "SKILL.md"),
+        `---\nname: ${name}\ndescription: ${description}\n---\n`,
+      );
+    }
+
+    const settingsManager = SettingsManager.inMemory();
+    const loader = new DefaultResourceLoader({
+      cwd: process.cwd(),
+      agentDir: process.cwd(),
+      settingsManager,
+      additionalSkillPaths: [root],
+      skillsOverride: (result) => ({
+        ...result,
+        skills: filterPiSkills(
+          result.skills,
+          new Set([resolve(root, "kept-skill", "SKILL.md")]),
+        ),
+      }),
+    });
+    await loader.reload();
+
+    expect(loader.getSkills().skills.map((skill) => skill.name)).toEqual([
+      "kept-skill",
+    ]);
+  });
+
+  it("keeps user-first collisions and lets an enabled app skill take over", async () => {
+    const root = await mkdtemp(
+      join(tmpdir(), "kiss-worker-pi-skill-collision-"),
+    );
+    const userRoot = join(root, "user");
+    const applicationRoot = join(root, "application");
+    const runtimeRoot = join(root, "runtime");
+    await mkdir(runtimeRoot);
+    for (const [directory, description] of [
+      [userRoot, "User implementation."],
+      [applicationRoot, "Application implementation."],
+    ] as const) {
+      await mkdir(join(directory, "same-skill"), { recursive: true });
+      await writeFile(
+        join(directory, "same-skill", "SKILL.md"),
+        `---\nname: same-skill\ndescription: ${description}\n---\n`,
+      );
+    }
+
+    const userFile = resolve(userRoot, "same-skill", "SKILL.md");
+    const applicationFile = resolve(applicationRoot, "same-skill", "SKILL.md");
+    const settingsManager = SettingsManager.inMemory();
+    const loader = new DefaultResourceLoader({
+      cwd: runtimeRoot,
+      agentDir: runtimeRoot,
+      settingsManager,
+      additionalSkillPaths: [userRoot, applicationRoot],
+      skillsOverride: (result) =>
+        applyPiSkillPreferences(result, {
+          cwd: runtimeRoot,
+          agentDir: runtimeRoot,
+          installedSkillPaths: new Set([userFile, applicationFile]),
+          enabledSkillPaths: new Set([userFile, applicationFile]),
+        }),
+    });
+    await loader.reload();
+    const userPreferredSkills = loader
+      .getSkills()
+      .skills.filter((skill) => skill.name === "same-skill");
+    expect(userPreferredSkills).toHaveLength(1);
+    expect(userPreferredSkills[0]).toMatchObject({
+      name: "same-skill",
+      description: "User implementation.",
+    });
+
+    const appOnlyLoader = new DefaultResourceLoader({
+      cwd: runtimeRoot,
+      agentDir: runtimeRoot,
+      settingsManager: SettingsManager.inMemory(),
+      additionalSkillPaths: [userRoot, applicationRoot],
+      skillsOverride: (result) =>
+        applyPiSkillPreferences(result, {
+          cwd: runtimeRoot,
+          agentDir: runtimeRoot,
+          installedSkillPaths: new Set([userFile, applicationFile]),
+          enabledSkillPaths: new Set([applicationFile]),
+        }),
+    });
+    await appOnlyLoader.reload();
+    const applicationFallbackSkills = appOnlyLoader
+      .getSkills()
+      .skills.filter((skill) => skill.name === "same-skill");
+    expect(applicationFallbackSkills).toHaveLength(1);
+    expect(applicationFallbackSkills[0]).toMatchObject({
+      name: "same-skill",
+      description: "Application implementation.",
+    });
   });
 });

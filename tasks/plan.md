@@ -116,3 +116,295 @@
 - 时间取自消息自身的 `createdAt`；实时消息由客户端在发送/接收时记录。
 - 使用设备本地时区和当前界面语言。
 - 不新增独立时区设置，不为缺失时间戳的消息猜测时间。
+
+## 技能管理实施计划
+
+规格：[SPEC-skill-management.md](../SPEC-skill-management.md)
+能力图：[CAPABILITY-MAP-skill-management.md](../CAPABILITY-MAP-skill-management.md)
+状态：已实施，待用户验收。
+
+### Overview
+
+在设置「能力 → 技能」中接入两组真实技能目录：`~/.agents/skills`（用户技能）和 `~/.pi/agent/skills`（应用技能）。Node Core 负责扫描、持久化偏好和协调 Pi session reload；Web 只消费协议；Qt 只提供两个固定根目录的打开能力。
+
+### Architecture Decisions
+
+1. 保留 Kiss Worker 当前私有 Pi `agentDir`，不把模型、凭据和 Session 迁移到 `~/.pi/agent`；Pi loader 通过显式额外技能路径读取 `~/.agents/skills` 和 `~/.pi/agent/skills`。
+2. 技能目录清单、启用偏好和运行时切换由 Node Core 统一管理；Web 不直接读取文件系统，Qt 不承载技能业务逻辑。
+3. 启用偏好复用现有 SQLite `settings` 存储边界，以技能规范化身份为 key；没有历史偏好的技能默认启用，不新增迁移链。
+4. 运行时使用 Pi 的 `skillsOverride` 过滤禁用技能，并使用 `AgentSession.reload()` 重建资源和 system prompt。活动 turn 不打断；idle 立即刷新，streaming 在 settle 后刷新。
+5. 目录打开采用两个无参数 nativeShell 能力，Qt 内部只解析固定路径，不接受 Web 任意路径。
+6. 同名技能先按“用户技能覆盖应用技能”固定下来，目录清单仍分组展示；协议和 Pi 集成测试锁定该优先级。
+
+### Dependency Graph
+
+```text
+protocol + preference storage
+        ↓
+skill catalog query
+        ↓
+Pi loader filtering/reload ← set-enabled command/event
+        ↓
+Web client contract → settings panel
+        ↓
+Qt fixed-directory actions → desktop integration
+```
+
+### Task List
+
+#### Phase 1: Foundation
+
+##### Task 1: Define skill protocol and preference storage
+
+**Description：**增加技能 scope、清单、命令和事件的共享 schema/type；为现有 SQLite settings 边界增加技能偏好的类型化读写，不改变技能文件。
+
+**Acceptance criteria：**
+
+- [x] 合法的 user/application scope、skill descriptor、catalog、set-enabled command 和 updated event 可通过 schema 校验。
+- [x] 非法 scope、空名称、超长描述、未知字段和非法 enabled 值被拒绝。
+- [x] 偏好没有记录时返回 enabled；单技能状态可写入并在数据库重开后恢复。
+
+**Verification：**`npm --prefix packages/protocol test`；`npm --prefix server test -- database.test.ts`。
+
+**Dependencies：** None。
+
+**Files likely touched：**
+
+- `packages/protocol/src/index.ts`
+- `packages/protocol/tests/protocol.test.ts`
+- `server/src/storage/database.ts`
+- `server/tests/database.test.ts`
+
+**Estimated scope：** Medium。
+
+##### Task 2: Implement skill catalog and query endpoint
+
+**Description：**实现两个固定根目录的解析、规范化、分组和稳定排序，并接入认证的 `GET /api/skills`；测试使用注入的临时目录，不触碰真实用户目录。
+
+**Acceptance criteria：**
+
+- [x] 响应始终包含 user/application 两组，根目录不存在时返回空组。
+- [x] 只返回 Pi 规则认可的有效技能；名称冲突的优先级稳定且用户技能优先。
+- [x] 查询、路径越界和解析错误使用统一 API 错误语义，不泄漏堆栈。
+
+**Verification：**`npm --prefix server test -- skill-catalog-service.test.ts skills-route.test.ts`；`npm --prefix server run build`。
+
+**Dependencies：** Task 1。
+
+**Files likely touched：**
+
+- `server/src/application/skill-catalog-service.ts`
+- `server/src/app.ts`
+- `server/src/main.ts`
+- `server/tests/skill-catalog-service.test.ts`
+- `server/tests/app.test.ts`
+
+**Estimated scope：** Medium。
+
+#### Checkpoint: Foundation
+
+- [x] Task 1–2 focused tests pass。
+- [x] 协议和目录清单可以在不启动 Web UI 的情况下独立验证。
+- [x] 已复核两个根目录、同名优先级和空目录行为。
+
+#### Phase 2: Runtime and command path
+
+##### Task 3: Add Pi skill filtering and deferred session reload
+
+**Description：**将两个额外技能路径接入 `DefaultResourceLoader`，用当前偏好过滤技能；为活动 session 增加 idle 立即 reload、streaming settle 后 reload 的协调逻辑。
+
+**Acceptance criteria：**
+
+- [x] 禁用技能不进入 system prompt，也不能通过 `/skill:name` 展开；文件仍保留。
+- [x] 新建 session 和 reload 都使用当前偏好，当前 session 无需重建。
+- [x] streaming 中的切换不取消工具/模型调用，下一轮调用使用新集合。
+
+**Verification：**`npm --prefix server test -- pi-tool-settings.test.ts session-registry.test.ts`；使用 Pi SDK 临时目录验证真实 loader 过滤。
+
+**Dependencies：** Task 1–2。
+
+**Files likely touched：**
+
+- `server/src/pi/pi-sdk-adapter.ts`
+- `server/src/pi/pi-sdk-adapter.ts`
+- `server/src/application/session-service.ts`
+- `server/tests/pi-tool-settings.test.ts`
+
+**Estimated scope：** Medium。
+
+##### Task 4: Wire set-enabled command and skills.updated event
+
+**Description：**将技能偏好更新接入命令服务、认证 HTTP transport 和事件广播；保证命令幂等、未知 skillId 拒绝、运行时刷新失败不报告成功。
+
+**Acceptance criteria：**
+
+- [x] 合法切换持久化成功后刷新所有受影响活动 session，并广播更新后的清单/描述。
+- [x] 重复提交相同状态不会产生额外效果；未知身份和越界身份返回验证错误。
+- [x] Pi reload 失败时错误包络一致，偏好与运行时不悄悄分叉。
+
+**Verification：**`npm --prefix server test -- command-service.test.ts app.test.ts`；覆盖重复命令、失败回滚和事件 fixture。
+
+**Dependencies：** Task 3。
+
+**Files likely touched：**
+
+- `server/src/application/skill-catalog-service.ts`
+- `server/src/application/command-service.ts`
+- `server/src/app.ts`
+- `server/src/main.ts`
+- `server/tests/command-service.test.ts`
+
+**Estimated scope：** Medium。
+
+#### Checkpoint: Runtime
+
+- [x] Task 3–4 focused tests pass。
+- [x] 端到端 backend path 已覆盖：查询 → 切换 → 事件 → Pi 下一轮调用。
+- [x] 已确认当前 turn 通过队列不被中断，且禁用不会删除文件。
+
+#### Phase 3: Web and desktop experience
+
+##### Task 5: Add Web client skill adapter contract
+
+**Description：**在 `AgentBridge`、NetworkAgentClient 和 E2E fake 中加入清单查询、启停命令、更新事件和两个目录动作的可注入契约。
+
+**Acceptance criteria：**
+
+- [x] NetworkAgentClient 能查询清单并发送 set-enabled command，复用现有认证/命令封装。
+- [x] `skills.updated` 能替换客户端清单，不在客户端猜测其他技能状态。
+- [x] E2E fake 可为 UI 测试提供固定目录和可控失败结果。
+
+**Verification：**`npm --prefix web test -- network-agent-client.test.ts`；`npm --prefix web run lint`。
+
+**Dependencies：** Task 4。
+
+**Files likely touched：**
+
+- `web/src/bridge/agent-contract.ts`
+- `web/src/bridge/e2e-agent-bridge.ts`
+- `web/src/client/network-client.ts`
+- `web/tests/network-agent-client.test.ts`
+
+**Estimated scope：** Small。
+
+##### Task 6: Replace settings skill demo with management panel
+
+**Description：**将设置页技能条目接入真实面板，展示两组技能、名称/描述/开关和两个根目录按钮；移除旧下拉框与演示按钮。
+
+**Acceptance criteria：**
+
+- [x] 两组固定顺序展示，技能默认启用，切换反馈即时可见。
+- [x] 页面除了每个技能开关外只有两个目录按钮；不展示独立加载状态。
+- [x] 空目录、查询失败、切换失败和 nativeShell 不可用均有可访问反馈。
+
+**Verification：**`npm --prefix web test -- skill-management.test.tsx settings-view.test.tsx`；键盘操作手动验证。
+
+**Dependencies：** Task 5。
+
+**Files likely touched：**
+
+- `web/src/ui/features/settings/SkillManagementPanel.tsx`
+- `web/src/ui/features/settings/SettingsView.tsx`
+- `web/src/ui/features/settings/settings-data.ts`
+- `web/tests/skill-management.test.tsx`
+
+**Estimated scope：** Medium。
+
+##### Task 7: Add localized copy and design-token styling
+
+**Description：**补充中英文技能管理文案、按钮可访问名称、空/错误/反馈文案，并沿用设置页现有 design tokens 完成布局样式。
+
+**Acceptance criteria：**
+
+- [x] 中文和 English 均覆盖组标题、开关状态、目录按钮、空状态和错误反馈。
+- [x] 视觉层级与现有设置页一致，焦点样式、键盘操作和窄内容区域可用。
+- [x] 不通过 innerHTML 渲染技能名称或描述。
+
+**Verification：**`npm --prefix web test -- i18n.test.ts global-styles.test.ts`；`npm --prefix web run format:check`。
+
+**Dependencies：** Task 6。
+
+**Files likely touched：**
+
+- `web/src/i18n/locales/zh-CN.json`
+- `web/src/i18n/locales/en-US.json`
+- `web/src/ui/styles/global.css`
+- `web/tests/global-styles.test.ts`
+
+**Estimated scope：** Small。
+
+##### Task 8: Implement fixed Qt directory actions
+
+**Description：**为 Qt nativeShell 增加两个无参数目录操作，使用 `QDir::homePath()` 解析固定目录并调用系统文件管理器；不接受 Web 任意路径。
+
+**Acceptance criteria：**
+
+- [x] 两个操作分别打开 `~/.agents/skills` 和 `~/.pi/agent/skills` 根目录。
+- [x] 目录不存在时按规格创建后打开；创建/打开失败返回失败结果。
+- [x] 单元测试证明不存在任意路径参数；固定路径和失败结果由实现保证。
+
+**Verification：**`cmake -S qt -B qt/build -DCMAKE_BUILD_TYPE=Debug && cmake --build qt/build && ctest --test-dir qt/build --output-on-failure`。
+
+**Dependencies：** Task 5。
+
+**Files likely touched：**
+
+- `qt/src/NativeShell.h`
+- `qt/src/NativeShell.cpp`
+- `qt/tests/native_shell_test.cpp`
+- `web/src/client/network-client.ts`
+
+**Estimated scope：** Medium。
+
+#### Checkpoint: User experience
+
+- [x] Task 5–8 focused tests pass。
+- [x] Qt WebView 中可切换技能、观察即时反馈并打开两个根目录。
+- [x] 普通浏览器缺少 nativeShell 时不执行本地路径操作。
+
+#### Phase 4: Integration and handoff
+
+##### Task 9: Run full regression and reconcile documentation
+
+**Description：**完成跨层回归、规格核对和旧设置演示文案清理；只修复本功能引入的问题，不改动工作区已有无关变更。
+
+**Acceptance criteria：**
+
+- [x] `SPEC-settings-ui.md` 不再把真实技能管理描述为未实现 demo，并链接本规格。
+- [x] Node、protocol、Web、Qt focused tests 和完整测试/build/format 均通过；lint 仍有一个预存 app.test 类型错误和格式检查的预存 AGENTS.md 问题。
+- [x] 已检查 git diff；未执行 commit/push。
+
+**Verification：**`npm test && npm run build && npm run lint && npm run format:check && cmake --build qt/build && ctest --test-dir qt/build --output-on-failure`。
+
+**Dependencies：** Task 1–8。
+
+**Files likely touched：**
+
+- `SPEC-settings-ui.md`
+- `SPEC-skill-management.md`
+- `tasks/plan.md`
+- `tasks/todo.md`
+
+**Estimated scope：** Small。
+
+#### Checkpoint: Complete
+
+- [x] 所有规格 success criteria 已逐项验收。
+- [x] 已完成运行时边界和安全边界审核；DevTools MCP 未配置，浏览器运行时检查改由 Web 自动化测试覆盖。
+- [x] 未执行 commit 或 push，等待用户明确授权。
+
+### Risks and Mitigations
+
+| Risk                                                                          | Impact | Mitigation                                                        |
+| ----------------------------------------------------------------------------- | ------ | ----------------------------------------------------------------- |
+| 当前 Pi `agentDir` 是 Kiss Worker 私有目录，默认不会扫描 `~/.pi/agent/skills` | High   | 使用显式 `additionalSkillPaths`，并用 loader 集成测试验证真实清单 |
+| `AgentSession.reload()` 与 streaming turn 竞争                                | High   | idle 立即执行，streaming 只排队到 settle 后；测试工具调用未被取消 |
+| 两个目录出现同名技能                                                          | Medium | 固定用户技能优先，目录清单保留分组，协议测试锁定顺序              |
+| 技能目录或 SKILL.md 是不可信本地内容                                          | High   | 根目录白名单、Pi 原生校验、文本编码渲染；不执行正文或任意路径     |
+| nativeShell 在普通浏览器不可用                                                | Medium | 目录动作做成可选能力，失败时给可访问反馈，不降级为任意文件 API    |
+| 现有设置页仍保留旧 demo 控件                                                  | Medium | Task 6 删除真实渲染路径，Task 9 同步清理规格和文案                |
+
+### Open Questions
+
+- 规格已按用户确认的 `~/.pi/agent/skills` 作为“应用技能”；实现前若要改为 Kiss Worker 私有技能目录，需要重新审核规格。
+- 规格已固定同名优先级为用户技能优先；如要改为应用技能优先，必须先更新协议和运行时测试。

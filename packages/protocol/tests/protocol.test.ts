@@ -12,6 +12,7 @@ import {
   PI_BUILTIN_TOOLS,
   ServerEventSchema,
   SessionHistorySchema,
+  SkillCatalogSchema,
   getEnabledPiBuiltinTools,
 } from "../src/index.js";
 
@@ -192,6 +193,66 @@ describe("official protocol schemas", () => {
         payload: {},
       }),
     ).toBe(false);
+    expect(
+      Value.Check(ServerEventSchema, {
+        serverInstanceId: "server-1",
+        stateRevision: 2,
+        sequence: 2,
+        eventId: "event-2",
+        type: "skills.updated",
+        payload: {
+          groups: [
+            { scope: "user", rootPath: "/user/skills", skills: [] },
+            { scope: "application", rootPath: "/app/skills", skills: [] },
+          ],
+        },
+      }),
+    ).toBe(true);
+  });
+
+  it("validates the two-scope installed skill catalog", () => {
+    const userSkill = {
+      id: "skill:user:interview-me",
+      scope: "user",
+      name: "interview-me",
+      description: "Clarifies the user's intent one question at a time.",
+      filePath: "/Users/test/.agents/skills/interview-me/SKILL.md",
+      enabled: true,
+    };
+    const catalog = {
+      groups: [
+        {
+          scope: "user",
+          rootPath: "/Users/test/.agents/skills",
+          skills: [userSkill],
+        },
+        {
+          scope: "application",
+          rootPath: "/Users/test/.pi/agent/skills",
+          skills: [],
+        },
+      ],
+    };
+
+    expect(Value.Check(SkillCatalogSchema, catalog)).toBe(true);
+    expect(
+      Value.Check(SkillCatalogSchema, {
+        ...catalog,
+        groups: [
+          {
+            ...catalog.groups[0],
+            skills: [{ ...userSkill, enabled: "yes" }],
+          },
+          catalog.groups[1],
+        ],
+      }),
+    ).toBe(false);
+    expect(
+      Value.Check(SkillCatalogSchema, {
+        ...catalog,
+        groups: [{ ...catalog.groups[0], unexpected: true }, catalog.groups[1]],
+      }),
+    ).toBe(false);
   });
 
   it("keeps public errors bounded and rejects internal details", () => {
@@ -233,6 +294,21 @@ describe("official protocol schemas", () => {
         message: "hello",
       }),
     ).toBe(true);
+
+    expect(
+      Value.Check(OfficialCommandSchema, {
+        type: "skill.set-enabled",
+        skillId: "skill:user:interview-me",
+        enabled: false,
+      }),
+    ).toBe(true);
+    expect(
+      Value.Check(OfficialCommandSchema, {
+        type: "skill.set-enabled",
+        skillId: "../../outside-root",
+        enabled: false,
+      }),
+    ).toBe(false);
 
     expect(
       Value.Check(CommandEnvelopeSchema, {

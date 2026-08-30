@@ -43,7 +43,7 @@ const QSet<QString> kPersistedSettingKeys = {
     QStringLiteral("browser-use"),     QStringLiteral("computer-use"),
     QStringLiteral("web-search"),      QStringLiteral("paper-search"),
     QStringLiteral("ast-grep"),        QStringLiteral("mcp-status"),
-    QStringLiteral("skills-status"),   QStringLiteral("commands-enabled"),
+    QStringLiteral("commands-enabled"),
     QStringLiteral("thinking-level"),  QStringLiteral("analysis-summary"),
     QStringLiteral("storage-status"),  QStringLiteral("integrity-status"),
     QStringLiteral("migration-status"), QStringLiteral("log-level"),

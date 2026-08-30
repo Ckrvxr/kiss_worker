@@ -1,6 +1,6 @@
 # Spec: Skill Management
 
-状态：草案，待审核
+状态：已批准
 模块 ID：`skill-management`
 能力图：[CAPABILITY-MAP-skill-management.md](CAPABILITY-MAP-skill-management.md)
 
@@ -131,11 +131,11 @@ type SetSkillEnabled = {
 };
 ```
 
-命令成功返回更新后的 `SkillDescriptor`，并广播 `skills.updated`；重复提交相同状态是幂等的。未知 `skillId`、不属于两个允许根目录的技能或非法 payload 返回验证错误。
+命令成功返回更新后的完整 `SkillCatalog`，并广播 `skills.updated`；重复提交相同状态是幂等的。未知 `skillId`、不属于两个允许根目录的技能或非法 payload 返回验证错误。
 
 ### `skills.updated` event
 
-事件携带更新后的技能描述或完整 `SkillCatalog`，客户端收到后替换本地技能状态，不自行推断其他技能的状态。
+事件携带更新后的完整 `SkillCatalog`，客户端收到后替换本地技能状态，不自行推断其他技能的状态。
 
 ### Native directory contract
 
@@ -177,21 +177,21 @@ ctest --test-dir qt/build --output-on-failure
 ```text
 packages/protocol/src/index.ts                 # Skill DTO、query/command/event schema
 packages/protocol/tests/protocol.test.ts       # 协议成功/拒绝 fixture
-server/src/application/skill-service.ts        # 清单和启停用例
-server/src/pi/skill-manager.ts                 # Pi loader/filter/reload 适配
+server/src/application/skill-catalog-service.ts # 清单、偏好和启停用例
+server/src/pi/pi-sdk-adapter.ts                # Pi loader/filter/reload 适配
 server/src/storage/database.ts                 # 偏好持久化复用边界
 server/src/app.ts                              # GET /api/skills 和命令接入
 server/src/application/snapshot.ts              # 如纳入初始快照则维护一致性
-server/tests/skill-service.test.ts              # 发现、默认值、持久化和失败回滚
-server/tests/pi-skill-manager.test.ts          # filter、reload 排队和冲突优先级
+server/tests/skill-catalog-service.test.ts       # 发现、默认值和持久化
+server/tests/pi-tool-settings.test.ts            # filter 和 Pi loader 行为
 web/src/bridge/agent-contract.ts                # Web 侧技能契约
 web/src/client/network-client.ts               # 查询、命令和事件 adapter
 web/src/ui/features/settings/SkillManagementPanel.tsx
 web/src/ui/features/settings/settings-data.ts  # 技能条目替换演示控件
 web/src/ui/features/settings/SettingsView.tsx # 面板路由和反馈接入
-web/tests/skill-management-panel.test.tsx      # 分组、开关、按钮和错误反馈
+web/tests/skill-management.test.tsx             # 分组、开关、按钮和错误反馈
 qt/src/NativeShell.h/.cpp                      # 两个固定目录打开能力
-qt/tests/native_shell_test.cpp                 # 路径白名单和失败行为
+qt/tests/native_shell_test.cpp                  # 固定 slot 契约
 ```
 
 ## Code Style

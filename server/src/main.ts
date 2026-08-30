@@ -10,6 +10,7 @@ import { CommandService } from "./application/command-service.js";
 import { EventBroadcaster } from "./application/event-broadcaster.js";
 import { SessionService } from "./application/session-service.js";
 import { SnapshotService } from "./application/snapshot.js";
+import { SkillCatalogService } from "./application/skill-catalog-service.js";
 import { PiSdkAdapter } from "./pi/pi-sdk-adapter.js";
 import { SessionRegistry } from "./pi/session-registry.js";
 import { AppDatabase } from "./storage/database.js";
@@ -90,10 +91,14 @@ async function start(): Promise<void> {
     DEFAULT_PI_SESSION_DIR,
     "KISS_WORKER_PI_SESSION_DIR",
   );
+  const skillCatalogService = new SkillCatalogService(database);
 
   const piAdapter = await PiSdkAdapter.create({
     agentDir,
     sessionDir,
+    skillPaths: skillCatalogService.skillRoots(),
+    getInstalledSkillPaths: () => skillCatalogService.installedSkillPaths(),
+    getEnabledSkillPaths: () => skillCatalogService.enabledSkillPaths(),
     getSettings: () => database.getAllSettings(),
   });
   const broadcaster = new EventBroadcaster(serverInstanceId);
@@ -131,6 +136,7 @@ async function start(): Promise<void> {
     sessionRegistry,
     sessionService,
     commandService,
+    skillCatalogService,
     modelController: piAdapter.controller,
     snapshotService,
     logger: { stream: process.stderr },

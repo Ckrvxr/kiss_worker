@@ -8,6 +8,7 @@ import type { AppDatabase } from "../storage/database.js";
 import type { EventBroadcaster } from "./event-broadcaster.js";
 import type { SessionService } from "./session-service.js";
 import type { ModelController } from "../pi/model-controller.js";
+import type { SkillCatalogService } from "./skill-catalog-service.js";
 
 function hashPayload(payload: unknown): string {
   return createHash("sha256").update(JSON.stringify(payload)).digest("hex");
@@ -17,6 +18,7 @@ export class CommandService {
   readonly #database: AppDatabase;
   readonly #sessionService: SessionService;
   readonly #modelController: ModelController | undefined;
+  readonly #skillCatalogService: SkillCatalogService | undefined;
   readonly #broadcaster: EventBroadcaster;
   readonly #pendingPrompts = new Map<
     string,
@@ -28,11 +30,13 @@ export class CommandService {
     sessionService: SessionService,
     broadcaster: EventBroadcaster,
     modelController?: ModelController,
+    skillCatalogService?: SkillCatalogService,
   ) {
     this.#database = database;
     this.#sessionService = sessionService;
     this.#broadcaster = broadcaster;
     this.#modelController = modelController;
+    this.#skillCatalogService = skillCatalogService;
   }
 
   async execute(envelope: CommandEnvelope): Promise<CommandReceipt> {
@@ -190,6 +194,30 @@ export class CommandService {
           payload: settings,
         });
         return { ok: true };
+      }
+      case "skill.set-enabled": {
+        if (!this.#skillCatalogService)
+          throw new Error("Skill management unavailable");
+        const previousEnabled = this.#skillCatalogService.getEnabled(
+          command.skillId,
+        );
+        this.#skillCatalogService.setEnabled(command.skillId, command.enabled);
+        try {
+          await this.#sessionService.reloadSkills();
+        } catch (error) {
+          this.#skillCatalogService.setEnabled(
+            command.skillId,
+            previousEnabled,
+          );
+          throw error;
+        }
+        const catalog = this.#skillCatalogService.catalog();
+        this.#broadcaster.incrementRevision();
+        this.#broadcaster.broadcast({
+          type: "skills.updated",
+          payload: catalog,
+        });
+        return catalog;
       }
       case "model.catalog.refresh": {
         if (!this.#modelController) throw new Error("Model access unavailable");

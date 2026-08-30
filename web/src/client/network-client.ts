@@ -10,6 +10,7 @@ import type {
   AgentSessionRecord,
   AgentSettings,
   EnvironmentIntegrityResponse,
+  SkillCatalog,
   StartupWindowMode,
   ThinkingLevel,
 } from "../bridge/agent-contract";
@@ -25,6 +26,9 @@ export interface NativeShell {
   hideWindow?: () => void;
   quitApp?: () => void;
   applyStartupWindowMode?: (mode: StartupWindowMode) => void | Promise<void>;
+  openUserSkillsDirectory?: () => boolean | void | Promise<boolean | void>;
+  openApplicationSkillsDirectory?: () =>
+    boolean | void | Promise<boolean | void>;
 }
 
 declare global {
@@ -229,6 +233,9 @@ export class NetworkAgentClient implements AgentBridge {
   private readonly catalogListeners = new Set<
     (catalog: AgentModelCatalog) => void
   >();
+  private readonly skillCatalogListeners = new Set<
+    (catalog: SkillCatalog) => void
+  >();
 
   private dispatchServerEvent(serverEvent: any): void {
     if (serverEvent.type === "agent.event" && serverEvent.payload) {
@@ -245,6 +252,10 @@ export class NetworkAgentClient implements AgentBridge {
     ) {
       for (const listener of this.catalogListeners) {
         listener(serverEvent.payload as AgentModelCatalog);
+      }
+    } else if (serverEvent.type === "skills.updated" && serverEvent.payload) {
+      for (const listener of this.skillCatalogListeners) {
+        listener(serverEvent.payload as SkillCatalog);
       }
     }
   }
@@ -429,6 +440,22 @@ export class NetworkAgentClient implements AgentBridge {
     )) as EnvironmentIntegrityResponse;
   }
 
+  async getSkillCatalog(): Promise<SkillCatalog> {
+    return (await this.get("/api/skills")) as SkillCatalog;
+  }
+
+  async setSkillEnabled(input: {
+    skillId: string;
+    enabled: boolean;
+  }): Promise<SkillCatalog> {
+    const result = await this.command({
+      type: "skill.set-enabled",
+      skillId: input.skillId,
+      enabled: input.enabled,
+    });
+    return result as SkillCatalog;
+  }
+
   async deleteSession(sessionId: string): Promise<void> {
     await this.command({
       type: "session.delete",
@@ -541,6 +568,11 @@ export class NetworkAgentClient implements AgentBridge {
     return () => this.catalogListeners.delete(listener);
   }
 
+  subscribeSkillCatalog(listener: (catalog: SkillCatalog) => void): () => void {
+    this.skillCatalogListeners.add(listener);
+    return () => this.skillCatalogListeners.delete(listener);
+  }
+
   async getModelCatalog(providerId?: string): Promise<AgentModelCatalog> {
     const res = await this.command({
       type: "model.catalog.refresh",
@@ -645,6 +677,27 @@ export class NetworkAgentClient implements AgentBridge {
 
     const result = shell.pickProjectDirectory!();
     return (await result) || null;
+  }
+
+  async openUserSkillsDirectory(): Promise<void> {
+    await this.openSkillDirectory("openUserSkillsDirectory");
+  }
+
+  async openApplicationSkillsDirectory(): Promise<void> {
+    await this.openSkillDirectory("openApplicationSkillsDirectory");
+  }
+
+  private async openSkillDirectory(
+    methodName: "openUserSkillsDirectory" | "openApplicationSkillsDirectory",
+  ): Promise<void> {
+    const shell = await resolveNativeShell();
+    const method = shell?.[methodName];
+    if (typeof method !== "function") {
+      throw new Error("Native skill directory opener is unavailable");
+    }
+    const result = await method.call(shell);
+    if (result === false)
+      throw new Error("Native skill directory opener failed");
   }
 
   private async command(command: any): Promise<any> {

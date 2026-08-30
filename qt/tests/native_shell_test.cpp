@@ -58,6 +58,19 @@ class NativeShellTest : public QObject {
     QVERIFY(NativeShell::staticMetaObject.indexOfMethod(
                 "beginWindowMove()") >= 0);
   }
+
+  void testSkillDirectoryActionsAreFixedZeroArgumentSlots() {
+    QVERIFY(NativeShell::staticMetaObject.indexOfMethod(
+                "openUserSkillsDirectory()") >= 0);
+    QVERIFY(NativeShell::staticMetaObject.indexOfMethod(
+                "openApplicationSkillsDirectory()") >= 0);
+    QCOMPARE(NativeShell::staticMetaObject.indexOfMethod(
+                 "openUserSkillsDirectory(QJSValue)"),
+             -1);
+    QCOMPARE(NativeShell::staticMetaObject.indexOfMethod(
+                 "openApplicationSkillsDirectory(QJSValue)"),
+             -1);
+  }
 };
 
 QTEST_MAIN(NativeShellTest)

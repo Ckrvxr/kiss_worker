@@ -15,6 +15,7 @@ class FakeSession implements ManagedSession<FakeEvent> {
   activeToolNames = ["read", "bash"];
   bindCount = 0;
   unsubscribeCount = 0;
+  reloadCount = 0;
 
   constructor(
     readonly sessionId: string,
@@ -27,6 +28,10 @@ class FakeSession implements ManagedSession<FakeEvent> {
 
   setBuiltinTools(toolNames: readonly string[]): void {
     this.activeToolNames = [...toolNames];
+  }
+
+  async reloadSkills(): Promise<void> {
+    this.reloadCount += 1;
   }
 
   subscribe(listener: (event: FakeEvent) => void): () => void {
@@ -203,6 +208,25 @@ describe("SessionRegistry", () => {
     ]);
     running.release();
     await queuedWork;
+    await registry.dispose();
+  });
+
+  it("queues skill reloads behind the active turn", async () => {
+    const factory = new FakeFactory();
+    const registry = new SessionRegistry(factory, () => {});
+    const id = sessionId("session-a");
+    await registry.open({ sessionId: id, cwd: "/a" });
+
+    const running = deferred();
+    const activeTurn = registry.execute(id, async () => running.promise);
+    await Promise.resolve();
+    const reload = registry.reloadSkills();
+    await Promise.resolve();
+
+    expect(factory.runtimes.get(id)?.session.reloadCount).toBe(0);
+    running.release();
+    await Promise.all([activeTurn, reload]);
+    expect(factory.runtimes.get(id)?.session.reloadCount).toBe(1);
     await registry.dispose();
   });
 

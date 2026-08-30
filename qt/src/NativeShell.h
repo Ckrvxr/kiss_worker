@@ -18,6 +18,8 @@ class NativeShell : public QObject {
  public slots:
   QString getBootstrapToken() const;
   QString pickProjectDirectory();
+  bool openUserSkillsDirectory();
+  bool openApplicationSkillsDirectory();
   void beginWindowMove();
   void minimizeWindow();
   void hideWindow();

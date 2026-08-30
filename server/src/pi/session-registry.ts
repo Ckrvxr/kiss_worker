@@ -4,6 +4,7 @@ export interface ManagedSession<Event> {
   readonly sessionId: string;
   readonly sessionFile: string | undefined;
   bindExtensions(bindings: Record<string, never>): Promise<void>;
+  reloadSkills(): Promise<void>;
   setBuiltinTools(toolNames: readonly string[]): void;
   subscribe(listener: (event: Event) => void): () => void;
 }
@@ -87,6 +88,16 @@ export class SessionRegistry<Event> {
     for (const entry of this.#entries.values()) {
       entry.runtime.session.setBuiltinTools(toolNames);
     }
+  }
+
+  reloadSkills(): Promise<void> {
+    this.#assertActive();
+    const sessionIds = [...this.#entries.keys()];
+    return Promise.all(
+      sessionIds.map((sessionId) =>
+        this.execute(sessionId, (runtime) => runtime.session.reloadSkills()),
+      ),
+    ).then(() => undefined);
   }
 
   execute<Result>(

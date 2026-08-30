@@ -12,6 +12,7 @@ const REQUIRED_TABLES = [
 ] as const;
 const SENSITIVE_SETTING_KEY =
   /(?:api.?key|credential|oauth|password|secret|token)/i;
+const SKILL_PREFERENCES_SETTING_KEY = "skills.enabled";
 
 export interface TaskRecord {
   id: string;
@@ -174,6 +175,31 @@ export class AppDatabase {
       .get(key);
     if (row === undefined) return undefined;
     return JSON.parse(requiredString(row, "value_json")) as unknown;
+  }
+
+  getSkillPreferences(): Record<string, boolean> {
+    const value = this.getSetting(SKILL_PREFERENCES_SETTING_KEY);
+    if (value === null || typeof value !== "object" || Array.isArray(value)) {
+      return {};
+    }
+
+    const preferences: Record<string, boolean> = {};
+    for (const [skillId, enabled] of Object.entries(value)) {
+      if (typeof enabled === "boolean") preferences[skillId] = enabled;
+    }
+    return preferences;
+  }
+
+  setSkillPreference(
+    skillId: string,
+    enabled: boolean,
+    updatedAt: string,
+  ): void {
+    this.transaction(() => {
+      const preferences = this.getSkillPreferences();
+      preferences[skillId] = enabled;
+      this.setSetting(SKILL_PREFERENCES_SETTING_KEY, preferences, updatedAt);
+    });
   }
 
   getTask(id: string): TaskRecord | undefined {

@@ -118,6 +118,55 @@ describe("NetworkAgentClient", () => {
     expect(window.nativeShell.pickProjectDirectory).toHaveBeenCalledWith();
   });
 
+  it("loads skills, sends a scoped toggle command, and opens fixed skill roots", async () => {
+    const catalog = {
+      groups: [
+        { scope: "user", rootPath: "/user/skills", skills: [] },
+        { scope: "application", rootPath: "/app/skills", skills: [] },
+      ],
+    };
+    let postedCommand: any;
+    globalThis.fetch = vi.fn(
+      async (url: RequestInfo | URL, init?: RequestInit) => {
+        if (String(url).endsWith("/api/skills")) {
+          return { ok: true, status: 200, json: async () => catalog };
+        }
+        postedCommand = JSON.parse(String(init?.body));
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ state: "succeeded", result: catalog }),
+        };
+      },
+    ) as unknown as typeof fetch;
+    window.nativeShell = {
+      openUserSkillsDirectory: vi.fn(),
+      openApplicationSkillsDirectory: vi.fn(),
+    };
+
+    try {
+      const client = new NetworkAgentClient("http://127.0.0.1:4173");
+      await expect(client.getSkillCatalog()).resolves.toEqual(catalog);
+      await expect(
+        client.setSkillEnabled({ skillId: "skill:user:test", enabled: false }),
+      ).resolves.toEqual(catalog);
+      await client.openUserSkillsDirectory();
+      await client.openApplicationSkillsDirectory();
+
+      expect(postedCommand.command).toEqual({
+        type: "skill.set-enabled",
+        skillId: "skill:user:test",
+        enabled: false,
+      });
+      expect(window.nativeShell.openUserSkillsDirectory).toHaveBeenCalledWith();
+      expect(
+        window.nativeShell.openApplicationSkillsDirectory,
+      ).toHaveBeenCalledWith();
+    } finally {
+      delete window.nativeShell;
+    }
+  });
+
   it("preserves message creation timestamps when opening a session", async () => {
     globalThis.fetch = vi.fn(
       async (_url: RequestInfo | URL, init?: RequestInit) => {

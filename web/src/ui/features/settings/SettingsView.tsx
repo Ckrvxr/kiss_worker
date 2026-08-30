@@ -24,6 +24,7 @@ import { SettingsSelect } from "./SettingsSelect";
 import { ModelAccessPanel } from "./ModelAccessPanel";
 import { AppUpdatePanel } from "./AppUpdatePanel";
 import { EnvironmentIntegrityPanel } from "./EnvironmentIntegrityPanel";
+import { SkillManagementPanel } from "./SkillManagementPanel";
 import type {
   AgentBridge,
   AgentModelCatalog,
@@ -467,10 +468,17 @@ export function SettingsView(props: SettingsViewProps) {
                             agentBridge={props.agentBridge}
                           />
                         </Show>
+                        <Show when={activeEntry().id === "skills"}>
+                          <SkillManagementPanel
+                            agentBridge={props.agentBridge}
+                            onFeedback={setFeedback}
+                          />
+                        </Show>
                         <Show
                           when={
                             activeEntry().id !== "oauth-api" &&
-                            activeEntry().id !== "integrity"
+                            activeEntry().id !== "integrity" &&
+                            activeEntry().id !== "skills"
                           }
                         >
                           <SettingsDefaultPanel

@@ -48,6 +48,7 @@ export class EventBroadcaster {
       | { type: "agent.event"; payload: any }
       | { type: "model.catalog.updated"; payload: any }
       | { type: "settings.updated"; payload: any }
+      | { type: "skills.updated"; payload: any }
       | { type: "model.auth_prompt"; payload: any }
       | { type: "model.auth_event"; payload: any },
   ): ServerEvent {

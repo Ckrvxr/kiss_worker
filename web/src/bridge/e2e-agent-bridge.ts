@@ -4,6 +4,7 @@ import type {
   AgentModelCatalog,
   AgentSettings,
   AgentSessionRecord,
+  SkillCatalog,
 } from "./agent-contract";
 import type { RuntimeAgentBridge } from "./agent-bridge";
 
@@ -17,6 +18,20 @@ export function createE2EAgentBridge(): RuntimeAgentBridge {
   const listeners = new Set<(event: AgentEvent) => void>();
   const sessions: AgentSessionRecord[] = [];
   let settings: AgentSettings = {};
+  let skillCatalog: SkillCatalog = {
+    groups: [
+      {
+        scope: "user",
+        rootPath: "/tmp/kiss-worker-e2e/.agents/skills",
+        skills: [],
+      },
+      {
+        scope: "application",
+        rootPath: "/tmp/kiss-worker-e2e/.pi/agent/skills",
+        skills: [],
+      },
+    ],
+  };
   let hasAddedBuiltinProvider = false;
   const modelCatalog: AgentModelCatalog = {
     providers: [
@@ -88,6 +103,7 @@ export function createE2EAgentBridge(): RuntimeAgentBridge {
   const emit = (event: AgentEvent) => {
     for (const listener of listeners) listener(event);
   };
+  const skillCatalogListeners = new Set<(catalog: SkillCatalog) => void>();
 
   return {
     listSessions: async () => [...sessions],
@@ -103,6 +119,25 @@ export function createE2EAgentBridge(): RuntimeAgentBridge {
     saveSettings: async (nextSettings) => {
       settings = { ...nextSettings };
     },
+    getSkillCatalog: async () => skillCatalog,
+    setSkillEnabled: async ({ skillId, enabled }) => {
+      skillCatalog = {
+        groups: skillCatalog.groups.map((group) => ({
+          ...group,
+          skills: group.skills.map((skill) =>
+            skill.id === skillId ? { ...skill, enabled } : skill,
+          ),
+        })),
+      };
+      for (const listener of skillCatalogListeners) listener(skillCatalog);
+      return skillCatalog;
+    },
+    subscribeSkillCatalog: (listener) => {
+      skillCatalogListeners.add(listener);
+      return () => skillCatalogListeners.delete(listener);
+    },
+    openUserSkillsDirectory: async () => undefined,
+    openApplicationSkillsDirectory: async () => undefined,
     getEnvironmentIntegrity: async () => ({
       checkedAt: "2026-08-29T00:00:00.000Z",
       items: [

@@ -5,8 +5,11 @@
 #endif
 
 #include <QCoreApplication>
+#include <QDesktopServices>
+#include <QDir>
 #include <QFileDialog>
 #include <QGuiApplication>
+#include <QUrl>
 #include <QScreen>
 #include <QSettings>
 #include <QWindow>
@@ -75,6 +78,27 @@ QString NativeShell::pickProjectDirectory() {
   // closing the native panel with macOS window controls.
   return QFileDialog::getExistingDirectory(
       nullptr, QStringLiteral("选择项目文件夹"));
+}
+
+namespace {
+
+bool openDirectory(const QString &directory) {
+  if (!QDir().mkpath(directory)) return false;
+  return QDesktopServices::openUrl(QUrl::fromLocalFile(directory));
+}
+
+}  // namespace
+
+bool NativeShell::openUserSkillsDirectory() {
+  const QString directory =
+      QDir::home().filePath(QStringLiteral(".agents/skills"));
+  return openDirectory(directory);
+}
+
+bool NativeShell::openApplicationSkillsDirectory() {
+  const QString directory =
+      QDir::home().filePath(QStringLiteral(".pi/agent/skills"));
+  return openDirectory(directory);
 }
 
 void NativeShell::beginWindowMove() {

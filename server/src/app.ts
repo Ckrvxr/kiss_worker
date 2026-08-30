@@ -13,6 +13,7 @@ import {
   ServerInstanceIdSchema,
   SessionIdSchema,
   SessionSnapshotSchema,
+  SkillCatalogSchema,
   type ErrorEnvelope,
   type HealthResponse,
   type SessionId,
@@ -33,6 +34,7 @@ import { SessionService } from "./application/session-service.js";
 import { CommandService } from "./application/command-service.js";
 import { EventBroadcaster } from "./application/event-broadcaster.js";
 import { EnvironmentIntegrityService } from "./application/environment-integrity-service.js";
+import { SkillCatalogService } from "./application/skill-catalog-service.js";
 import { AppDatabase } from "./storage/database.js";
 import { SessionRegistry } from "./pi/session-registry.js";
 import type { ModelController } from "./pi/model-controller.js";
@@ -46,6 +48,7 @@ export interface CoreAppOptions {
   commandService?: CommandService;
   modelController?: ModelController;
   snapshotService?: SnapshotService;
+  skillCatalogService?: SkillCatalogService;
   environmentIntegrityService?: Pick<EnvironmentIntegrityService, "check">;
   logger?: FastifyServerOptions["logger"];
   requestId?: () => string;
@@ -86,6 +89,8 @@ export async function createCoreApp(
   const sessionService =
     options.sessionService ??
     new SessionService(database, sessionRegistry, broadcaster);
+  const skillCatalogService =
+    options.skillCatalogService ?? new SkillCatalogService(database);
   const commandService =
     options.commandService ??
     new CommandService(
@@ -93,6 +98,7 @@ export async function createCoreApp(
       sessionService,
       broadcaster,
       options.modelController,
+      skillCatalogService,
     );
   const snapshots =
     options.snapshotService ??
@@ -152,6 +158,15 @@ export async function createCoreApp(
       schema: { response: { 200: AppSnapshotSchema } },
     },
     async () => snapshots.current(),
+  );
+
+  app.get(
+    "/api/skills",
+    {
+      preHandler: auth.requireSession,
+      schema: { response: { 200: SkillCatalogSchema } },
+    },
+    async () => skillCatalogService.catalog(),
   );
 
   app.get(

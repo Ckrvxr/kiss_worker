@@ -50,6 +50,33 @@ describe("AppDatabase", () => {
     expect(reopened.getSetting("ui.locale")).toBe("zh-CN");
   });
 
+  it("persists independent skill enabled preferences across a restart", async () => {
+    const path = await databasePath();
+    const first = new AppDatabase(path);
+    first.setSkillPreference(
+      "skill:user:interview-me",
+      false,
+      "2026-08-29T00:00:00.000Z",
+    );
+    first.setSkillPreference(
+      "skill:application:frontend-ui",
+      true,
+      "2026-08-29T00:00:01.000Z",
+    );
+    expect(first.getSkillPreferences()).toEqual({
+      "skill:user:interview-me": false,
+      "skill:application:frontend-ui": true,
+    });
+    first.close();
+
+    const reopened = new AppDatabase(path);
+    databases.push(reopened);
+    expect(reopened.getSkillPreferences()).toEqual({
+      "skill:user:interview-me": false,
+      "skill:application:frontend-ui": true,
+    });
+  });
+
   it("rolls back every write when a transaction fails", async () => {
     const database = new AppDatabase(await databasePath());
     databases.push(database);

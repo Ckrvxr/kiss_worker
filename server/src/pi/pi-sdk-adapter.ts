@@ -3,10 +3,12 @@ import path from "node:path";
 import {
   createAgentSession,
   DefaultResourceLoader,
+  loadSkills,
   ModelRuntime,
   SessionManager,
   SettingsManager,
 } from "@earendil-works/pi-coding-agent";
+import type { Skill as PiSkill } from "@earendil-works/pi-coding-agent";
 import {
   getEnabledPiBuiltinTools,
   PI_BUILTIN_TOOLS,
@@ -383,7 +385,53 @@ export function serializeAgentEvent(
 export interface PiRuntimeOptions {
   agentDir: string;
   sessionDir: string;
+  skillPaths: readonly string[];
+  getInstalledSkillPaths: () => ReadonlySet<string>;
+  getEnabledSkillPaths: () => ReadonlySet<string>;
   getSettings?: () => AgentSettings;
+}
+
+export function filterPiSkills(
+  skills: readonly PiSkill[],
+  enabledSkillPaths: ReadonlySet<string>,
+): PiSkill[] {
+  return skills.filter((skill) =>
+    enabledSkillPaths.has(path.resolve(skill.filePath)),
+  );
+}
+
+export function applyPiSkillPreferences(
+  result: ReturnType<typeof loadSkills>,
+  options: {
+    cwd: string;
+    agentDir: string;
+    installedSkillPaths: ReadonlySet<string>;
+    enabledSkillPaths: ReadonlySet<string>;
+  },
+): ReturnType<typeof loadSkills> {
+  const installedPaths = new Set(
+    [...options.installedSkillPaths].map((filePath) => path.resolve(filePath)),
+  );
+  const enabledPaths = [...options.enabledSkillPaths].filter((filePath) =>
+    installedPaths.has(path.resolve(filePath)),
+  );
+  const managedResult = loadSkills({
+    cwd: options.cwd,
+    agentDir: options.agentDir,
+    skillPaths: enabledPaths,
+    includeDefaults: false,
+  });
+
+  return {
+    ...result,
+    skills: [
+      ...result.skills.filter(
+        (skill) => !installedPaths.has(path.resolve(skill.filePath)),
+      ),
+      ...managedResult.skills,
+    ],
+    diagnostics: [...result.diagnostics, ...managedResult.diagnostics],
+  };
 }
 
 export function getPiSettingsOverrides(
@@ -435,6 +483,9 @@ export class PiSdkAdapter implements ManagedRuntimeFactory<AgentEvent> {
   readonly #agentDir: string;
   readonly #sessionDir: string;
   readonly #getSettings: () => AgentSettings;
+  readonly #skillPaths: readonly string[];
+  readonly #getInstalledSkillPaths: () => ReadonlySet<string>;
+  readonly #getEnabledSkillPaths: () => ReadonlySet<string>;
 
   private constructor(
     runtime: any,
@@ -442,12 +493,18 @@ export class PiSdkAdapter implements ManagedRuntimeFactory<AgentEvent> {
     agentDir: string,
     sessionDir: string,
     getSettings: () => AgentSettings,
+    skillPaths: readonly string[],
+    getInstalledSkillPaths: () => ReadonlySet<string>,
+    getEnabledSkillPaths: () => ReadonlySet<string>,
   ) {
     this.#runtime = runtime;
     this.#controller = controller;
     this.#agentDir = agentDir;
     this.#sessionDir = sessionDir;
     this.#getSettings = getSettings;
+    this.#skillPaths = skillPaths;
+    this.#getInstalledSkillPaths = getInstalledSkillPaths;
+    this.#getEnabledSkillPaths = getEnabledSkillPaths;
   }
 
   static async create(options: PiRuntimeOptions): Promise<PiSdkAdapter> {
@@ -466,6 +523,9 @@ export class PiSdkAdapter implements ManagedRuntimeFactory<AgentEvent> {
       options.agentDir,
       options.sessionDir,
       options.getSettings ?? (() => ({})),
+      options.skillPaths,
+      options.getInstalledSkillPaths,
+      options.getEnabledSkillPaths,
     );
   }
 
@@ -501,6 +561,14 @@ export class PiSdkAdapter implements ManagedRuntimeFactory<AgentEvent> {
       cwd: input.cwd,
       agentDir: this.#agentDir,
       settingsManager,
+      additionalSkillPaths: [...this.#skillPaths],
+      skillsOverride: (result) =>
+        applyPiSkillPreferences(result, {
+          cwd: input.cwd,
+          agentDir: this.#agentDir,
+          installedSkillPaths: this.#getInstalledSkillPaths(),
+          enabledSkillPaths: this.#getEnabledSkillPaths(),
+        }),
     });
     await resourceLoader.reload();
     settingsManager.applyOverrides(getPiSettingsOverrides(this.#getSettings()));
@@ -548,6 +616,9 @@ export class PiSdkAdapter implements ManagedRuntimeFactory<AgentEvent> {
       sessionFile: sessionManager.getSessionFile(),
       rawSession: session,
       async bindExtensions() {},
+      async reloadSkills() {
+        await session.reload();
+      },
       setBuiltinTools(toolNames: readonly string[]) {
         applyPiBuiltinTools(session, toolNames);
       },
