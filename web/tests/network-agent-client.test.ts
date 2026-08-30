@@ -197,6 +197,75 @@ describe("NetworkAgentClient", () => {
     });
   });
 
+  it("sends both model orders and the selected mode", async () => {
+    const catalog = {
+      providers: [],
+      providerPresets: [],
+      models: [],
+      availableModels: [],
+    };
+    let postedCommand: any;
+    globalThis.fetch = vi.fn(
+      async (_url: RequestInfo | URL, init?: RequestInit) => {
+        postedCommand = JSON.parse(String(init?.body));
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ state: "succeeded", result: catalog }),
+        };
+      },
+    ) as unknown as typeof fetch;
+
+    const client = new NetworkAgentClient("http://127.0.0.1:4173");
+    await expect(
+      client.setModelOrder({
+        providerId: "openrouter",
+        mode: "automatic",
+        manual: ["gpt-10", "gpt-2"],
+        automatic: ["gpt-2", "gpt-10"],
+      }),
+    ).resolves.toEqual(catalog);
+
+    expect(postedCommand.command).toEqual({
+      type: "model.provider.set_model_order",
+      providerId: "openrouter",
+      mode: "automatic",
+      manual: ["gpt-10", "gpt-2"],
+      automatic: ["gpt-2", "gpt-10"],
+    });
+  });
+
+  it("sends a model delete command", async () => {
+    const catalog = {
+      providers: [],
+      providerPresets: [],
+      models: [],
+      availableModels: [],
+    };
+    let postedCommand: any;
+    globalThis.fetch = vi.fn(
+      async (_url: RequestInfo | URL, init?: RequestInit) => {
+        postedCommand = JSON.parse(String(init?.body));
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ state: "succeeded", result: catalog }),
+        };
+      },
+    ) as unknown as typeof fetch;
+
+    const client = new NetworkAgentClient("http://127.0.0.1:4173");
+    await expect(
+      client.deleteModel({ providerId: "openrouter", modelId: "gpt-2" }),
+    ).resolves.toEqual(catalog);
+
+    expect(postedCommand.command).toEqual({
+      type: "model.delete_model",
+      providerId: "openrouter",
+      modelId: "gpt-2",
+    });
+  });
+
   it("preserves message creation timestamps when opening a session", async () => {
     globalThis.fetch = vi.fn(
       async (_url: RequestInfo | URL, init?: RequestInit) => {

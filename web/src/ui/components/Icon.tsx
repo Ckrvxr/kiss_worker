@@ -11,6 +11,8 @@ import chevronRight from "@tabler/icons/outline/chevron-right.svg?raw";
 import chevronUp from "@tabler/icons/outline/chevron-up.svg?raw";
 import clock from "@tabler/icons/outline/clock.svg?raw";
 import code from "@tabler/icons/outline/code.svg?raw";
+import eye from "@tabler/icons/outline/eye.svg?raw";
+import eyeOff from "@tabler/icons/outline/eye-off.svg?raw";
 import folder from "@tabler/icons/outline/folder.svg?raw";
 import gripVertical from "@tabler/icons/outline/grip-vertical.svg?raw";
 import layoutSidebarLeftCollapse from "@tabler/icons/outline/layout-sidebar-left-collapse.svg?raw";
@@ -38,6 +40,8 @@ export type IconName =
   | "clock"
   | "code"
   | "collapse"
+  | "eye"
+  | "eye-off"
   | "folder"
   | "grip-vertical"
   | "graduation"
@@ -64,6 +68,8 @@ const icons: Record<IconName, string> = {
   clock,
   code,
   collapse: layoutSidebarLeftCollapse,
+  eye,
+  "eye-off": eyeOff,
   folder,
   "grip-vertical": gripVertical,
   graduation: school,

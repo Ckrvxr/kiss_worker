@@ -87,6 +87,13 @@ export function createE2EAgentBridge(): RuntimeAgentBridge {
       },
     ],
     availableModels: [],
+    modelOrderByProvider: {
+      openrouter: {
+        mode: "manual",
+        manual: ["openai/gpt-4o-mini", "openai/o3-mini"],
+        automatic: ["openai/gpt-4o-mini", "openai/o3-mini"],
+      },
+    },
   };
   modelCatalog.availableModels = modelCatalog.models;
   const emptyModelCatalog: AgentModelCatalog = {
@@ -178,6 +185,57 @@ export function createE2EAgentBridge(): RuntimeAgentBridge {
             Boolean(provider),
         );
       return { ...modelCatalog, providers };
+    },
+    setModelOrder: async (input) => {
+      const modelById = new Map(
+        modelCatalog.models.map((model) => [model.id, model]),
+      );
+      const order = input.mode === "automatic" ? input.automatic : input.manual;
+      modelCatalog.models = order
+        .map((modelId) => modelById.get(modelId))
+        .filter((model): model is AgentModelCatalog["models"][number] =>
+          Boolean(model),
+        );
+      modelCatalog.availableModels = [...modelCatalog.models];
+      modelCatalog.modelOrderByProvider = {
+        ...(modelCatalog.modelOrderByProvider ?? {}),
+        [input.providerId]: input,
+      };
+      return modelCatalog;
+    },
+    deleteModel: async ({ providerId, modelId }) => {
+      modelCatalog.models = modelCatalog.models.filter(
+        (model) => !(model.providerId === providerId && model.id === modelId),
+      );
+      modelCatalog.availableModels = modelCatalog.availableModels.filter(
+        (model) => !(model.providerId === providerId && model.id === modelId),
+      );
+      const order = modelCatalog.modelOrderByProvider?.[providerId];
+      if (order) {
+        modelCatalog.modelOrderByProvider = {
+          ...(modelCatalog.modelOrderByProvider ?? {}),
+          [providerId]: {
+            ...order,
+            manual: order.manual.filter((id) => id !== modelId),
+            automatic: order.automatic.filter((id) => id !== modelId),
+          },
+        };
+      }
+      const provider = modelCatalog.providers.find(
+        (candidate) => candidate.id === providerId,
+      );
+      if (provider) {
+        provider.modelCount = modelCatalog.models.filter(
+          (model) => model.providerId === providerId,
+        ).length;
+        provider.availableModelCount = modelCatalog.availableModels.filter(
+          (model) => model.providerId === providerId,
+        ).length;
+        provider.enabledModelCount = modelCatalog.availableModels.filter(
+          (model) => model.providerId === providerId && model.enabled,
+        ).length;
+      }
+      return modelCatalog;
     },
     deleteCustomProvider: async () => {
       hasAddedBuiltinProvider = false;

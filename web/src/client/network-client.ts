@@ -601,6 +601,26 @@ export class NetworkAgentClient implements AgentBridge {
     return res as AgentModelCatalog;
   }
 
+  async getProviderApiKey(providerId: string): Promise<string | undefined> {
+    const res = await this.command({
+      type: "model.provider.get_api_key",
+      providerId,
+    });
+    return typeof res === "string" ? res : undefined;
+  }
+
+  async getProviderApiKeyLength(
+    providerId: string,
+  ): Promise<number | undefined> {
+    const res = await this.command({
+      type: "model.provider.get_api_key_length",
+      providerId,
+    });
+    return typeof res === "number" && Number.isInteger(res) && res > 0
+      ? res
+      : undefined;
+  }
+
   async loginProvider(providerId: string): Promise<AgentModelCatalog> {
     const res = await this.command({
       type: "model.provider.login",
@@ -655,10 +675,38 @@ export class NetworkAgentClient implements AgentBridge {
     return res as AgentModelCatalog;
   }
 
+  async setModelOrder(input: {
+    providerId: string;
+    mode: "manual" | "automatic";
+    manual: string[];
+    automatic: string[];
+  }): Promise<AgentModelCatalog> {
+    const res = await this.command({
+      type: "model.provider.set_model_order",
+      providerId: input.providerId,
+      mode: input.mode,
+      manual: input.manual,
+      automatic: input.automatic,
+    });
+    return res as AgentModelCatalog;
+  }
+
   async saveModel(input: AgentModelConfigInput): Promise<AgentModelCatalog> {
     const res = await this.command({
       type: "model.save_model",
       config: input as any,
+    });
+    return res as AgentModelCatalog;
+  }
+
+  async deleteModel(input: {
+    providerId: string;
+    modelId: string;
+  }): Promise<AgentModelCatalog> {
+    const res = await this.command({
+      type: "model.delete_model",
+      providerId: input.providerId,
+      modelId: input.modelId,
     });
     return res as AgentModelCatalog;
   }

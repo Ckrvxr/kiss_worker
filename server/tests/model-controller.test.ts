@@ -41,16 +41,46 @@ function createRuntime() {
     getProvider: (providerId: string) =>
       providers.find((provider) => provider.id === providerId),
     getModels: (providerId: string) => models.get(providerId) ?? [],
-    listCredentials: vi.fn(async () => []),
+    listCredentials: vi.fn(
+      async (): Promise<Array<{ providerId: string; type: string }>> => [],
+    ),
     checkAuth: vi.fn(async () => true),
     refresh: vi.fn(async () => ({ errors: new Map() })),
     registerNativeProvider: vi.fn(),
     getModel: vi.fn(),
     logout: vi.fn(async () => undefined),
+    getAuth: vi.fn(
+      async (): Promise<
+        { auth: { headers: Record<string, string> } } | undefined
+      > => undefined,
+    ),
   };
 }
 
 describe("ModelController provider ordering", () => {
+  it("reads the current API key from resolved runtime auth on demand", async () => {
+    const runtime = createRuntime();
+    runtime.listCredentials = vi.fn(async () => [
+      { providerId: "openrouter", type: "api_key" },
+    ]);
+    runtime.getAuth = vi.fn(async () => ({
+      auth: { headers: { Authorization: "Bearer current-api-key" } },
+    }));
+    const agentDir = await mkdtemp(
+      path.join(os.tmpdir(), "kiss-worker-model-"),
+    );
+    const controller = new ModelController(runtime, agentDir);
+    await controller.initialize();
+
+    await expect(controller.getProviderApiKey("openrouter")).resolves.toBe(
+      "current-api-key",
+    );
+    await expect(
+      controller.getProviderApiKeyLength("openrouter"),
+    ).resolves.toBe(15);
+    await expect(controller.catalog()).resolves.not.toHaveProperty("apiKey");
+  });
+
   it("persists provider order and uses it for catalogs and default model order", async () => {
     const runtime = createRuntime();
     const agentDir = await mkdtemp(
@@ -84,6 +114,54 @@ describe("ModelController provider ordering", () => {
     ]);
   });
 
+  it("keeps manual and automatic model orders separate across restarts", async () => {
+    const runtime = createRuntime();
+    runtime.models.set("openrouter", [
+      { ...providerModel("gpt-10"), name: "GPT 10" },
+      { ...providerModel("gpt-2"), name: "GPT 2" },
+      { ...providerModel("alpha"), name: "Alpha" },
+    ]);
+    const agentDir = await mkdtemp(
+      path.join(os.tmpdir(), "kiss-worker-model-"),
+    );
+    const controller = new ModelController(runtime, agentDir);
+    await controller.initialize();
+    await controller.addBuiltinProvider("openrouter");
+
+    const manual = ["gpt-10", "alpha", "gpt-2"];
+    const automatic = ["alpha", "gpt-2", "gpt-10"];
+    const manualCatalog = await controller.setModelOrder(
+      "openrouter",
+      "manual",
+      manual,
+      automatic,
+    );
+    expect(manualCatalog.models.map((model) => model.id)).toEqual(manual);
+    expect(manualCatalog.modelOrderByProvider?.openrouter).toEqual({
+      mode: "manual",
+      manual,
+      automatic,
+    });
+
+    const automaticCatalog = await controller.setModelOrder(
+      "openrouter",
+      "automatic",
+      manual,
+      automatic,
+    );
+    expect(automaticCatalog.models.map((model) => model.id)).toEqual(automatic);
+
+    const restarted = new ModelController(runtime, agentDir);
+    await restarted.initialize();
+    const restored = await restarted.catalog();
+    expect(restored.modelOrderByProvider?.openrouter).toEqual({
+      mode: "automatic",
+      manual,
+      automatic,
+    });
+    expect(restored.models.map((model) => model.id)).toEqual(automatic);
+  });
+
   it("reports available models separately from total persisted model records", async () => {
     const runtime = createRuntime();
     runtime.models.set("openrouter", [
@@ -108,5 +186,38 @@ describe("ModelController provider ordering", () => {
       availableModelCount: 1,
       enabledModelCount: 1,
     });
+  });
+
+  it("deletes a model from management and keeps refresh from restoring it", async () => {
+    const runtime = createRuntime();
+    runtime.models.set("openrouter", [
+      providerModel("openrouter-first"),
+      providerModel("openrouter-second"),
+    ]);
+    const agentDir = await mkdtemp(
+      path.join(os.tmpdir(), "kiss-worker-model-"),
+    );
+    const controller = new ModelController(runtime, agentDir);
+    await controller.initialize();
+    await controller.addBuiltinProvider("openrouter");
+
+    const deleted = await controller.deleteModel(
+      "openrouter",
+      "openrouter-first",
+    );
+    expect(
+      deleted.models.some((model) => model.id === "openrouter-first"),
+    ).toBe(false);
+    expect(deleted.modelOrderByProvider?.openrouter?.manual).not.toContain(
+      "openrouter-first",
+    );
+    expect(deleted.modelOrderByProvider?.openrouter?.automatic).not.toContain(
+      "openrouter-first",
+    );
+
+    const refreshed = await controller.refresh("openrouter");
+    expect(
+      refreshed.models.some((model) => model.id === "openrouter-first"),
+    ).toBe(false);
   });
 });

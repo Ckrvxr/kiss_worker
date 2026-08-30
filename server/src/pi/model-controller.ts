@@ -19,6 +19,12 @@ import {
   orderProviders,
   validateProviderOrder,
 } from "./model-provider-order.js";
+import {
+  normalizeModelOrder,
+  orderModelsByModelOrder,
+  validateModelOrder,
+  type PersistedModelOrder,
+} from "./model-order.js";
 
 const STATE_VERSION = 1;
 const MODEL_INPUTS = ["text", "image", "video"] as const;
@@ -70,6 +76,7 @@ interface PersistedState {
   providers: Record<string, any>;
   models: Record<string, any>;
   providerOrder?: string[];
+  modelOrderByProvider?: Record<string, PersistedModelOrder>;
 }
 
 function modelKey(providerId: string, modelId: string): string {
@@ -86,7 +93,27 @@ function defaultState(): PersistedState {
     providers: {},
     models: {},
     providerOrder: [],
+    modelOrderByProvider: {},
   };
+}
+
+function sameStringArray(left: readonly string[], right: readonly string[]) {
+  return (
+    left.length === right.length &&
+    left.every((value, index) => value === right[index])
+  );
+}
+
+function sameModelOrder(
+  left: PersistedModelOrder | undefined,
+  right: PersistedModelOrder,
+): boolean {
+  return Boolean(
+    left &&
+    left.mode === right.mode &&
+    sameStringArray(left.manual, right.manual) &&
+    sameStringArray(left.automatic, right.automatic),
+  );
 }
 
 function isRecord(value: unknown): value is Record<string, any> {
@@ -283,6 +310,12 @@ export class ModelController {
     const models: AgentModel[] = [];
     const providers: AgentProvider[] = [];
     const providerPresets: AgentProviderPreset[] = [];
+    const modelOrderByProvider: Record<string, PersistedModelOrder> = isRecord(
+      this.#state.modelOrderByProvider,
+    )
+      ? this.#state.modelOrderByProvider
+      : {};
+    let modelOrderChanged = false;
 
     for (const provider of this.#runtime.getProviders()) {
       if (!this.#providerIsAdded(provider.id)) {
@@ -320,7 +353,15 @@ export class ModelController {
         const { overrides: _overrides, ...publicRecord } = m;
         return publicRecord as AgentModel;
       });
-      models.push(...publicModels);
+      const modelOrder = normalizeModelOrder(
+        publicModels,
+        modelOrderByProvider[provider.id],
+      );
+      if (!sameModelOrder(modelOrderByProvider[provider.id], modelOrder)) {
+        modelOrderChanged = true;
+      }
+      modelOrderByProvider[provider.id] = modelOrder;
+      models.push(...orderModelsByModelOrder(publicModels, modelOrder));
       providers.push({
         id: provider.id,
         name: provider.name,
@@ -350,6 +391,16 @@ export class ModelController {
       });
     }
 
+    const addedProviderIds = new Set(providers.map((provider) => provider.id));
+    for (const providerId of Object.keys(modelOrderByProvider)) {
+      if (!addedProviderIds.has(providerId)) {
+        delete modelOrderByProvider[providerId];
+        modelOrderChanged = true;
+      }
+    }
+    this.#state.modelOrderByProvider = modelOrderByProvider;
+    if (modelOrderChanged) await this.#persistConfiguration();
+
     const providerOrder = normalizeProviderOrder(
       providers.map((provider) => provider.id),
       this.#state.providerOrder,
@@ -371,6 +422,7 @@ export class ModelController {
       providerPresets,
       models: orderedModels,
       availableModels,
+      modelOrderByProvider,
     };
   }
 
@@ -417,6 +469,50 @@ export class ModelController {
       notify() {},
     });
     return this.refresh(providerId);
+  }
+
+  async getProviderApiKey(providerId: string): Promise<string | undefined> {
+    const provider = this.#runtime.getProvider(providerId);
+    if (!provider?.auth?.apiKey) {
+      throw new Error("该供应商不支持 API Key。");
+    }
+    const credential = (await this.#runtime.listCredentials()).find(
+      (entry: any) => entry.providerId === providerId,
+    );
+    if (credential?.type !== "api_key") return undefined;
+    const resolved = await this.#runtime.getAuth(providerId);
+    let apiKey = resolved?.auth?.apiKey;
+    if (typeof apiKey !== "string") {
+      const headerName = this.#providerIsCustom(providerId)
+        ? this.#customProviderConfig(this.#providerState(providerId))
+            .authHeaderName
+        : "Authorization";
+      const header = Object.entries(resolved?.auth?.headers ?? {}).find(
+        ([name]) => name.toLowerCase() === headerName.toLowerCase(),
+      )?.[1];
+      if (typeof header === "string") {
+        apiKey =
+          headerName.toLowerCase() === "authorization"
+            ? header.replace(/^Bearer\s+/iu, "")
+            : header;
+      }
+    }
+    if (
+      typeof apiKey !== "string" ||
+      apiKey.length === 0 ||
+      apiKey.length > 8192 ||
+      apiKey.includes("\u0000")
+    ) {
+      return undefined;
+    }
+    return apiKey;
+  }
+
+  async getProviderApiKeyLength(
+    providerId: string,
+  ): Promise<number | undefined> {
+    const apiKey = await this.getProviderApiKey(providerId);
+    return apiKey?.length;
   }
 
   async loginProvider(
@@ -475,6 +571,52 @@ export class ModelController {
     return this.catalog();
   }
 
+  async setModelOrder(
+    providerId: string,
+    mode: "manual" | "automatic",
+    manual: readonly string[],
+    automatic: readonly string[],
+  ): Promise<AgentModelCatalog> {
+    this.#state = await readJson(this.#statePath, this.#state);
+    if (!this.#providerIsAdded(providerId)) {
+      throw new Error("未知的已添加供应商。");
+    }
+
+    const publicModels = [...this.#currentModels(providerId).values()]
+      .map((base) =>
+        this.#modelRecord(
+          base,
+          this.#state.models[modelKey(providerId, base.id)],
+        ),
+      )
+      .map((model) => {
+        const { overrides: _overrides, ...publicRecord } = model;
+        return publicRecord as AgentModel;
+      });
+    const normalized = normalizeModelOrder(
+      publicModels,
+      this.#state.modelOrderByProvider?.[providerId],
+    );
+    const modelIds = publicModels.map(({ id }) => id);
+    validateModelOrder(manual, automatic, modelIds);
+    if (!sameStringArray(automatic, normalized.automatic)) {
+      throw new Error("自动排序必须按模型名称排列。");
+    }
+
+    this.#state.modelOrderByProvider = isRecord(
+      this.#state.modelOrderByProvider,
+    )
+      ? this.#state.modelOrderByProvider
+      : {};
+    this.#state.modelOrderByProvider[providerId] = {
+      mode,
+      manual: [...manual],
+      automatic: [...automatic],
+    };
+    await this.#persistConfiguration();
+    return this.catalog();
+  }
+
   async saveCustomProvider(
     input: CustomProviderConfigInput,
   ): Promise<AgentModelCatalog> {
@@ -521,6 +663,7 @@ export class ModelController {
     this.#state.providerOrder = (this.#state.providerOrder ?? []).filter(
       (id) => id !== providerId,
     );
+    delete this.#state.modelOrderByProvider?.[providerId];
     for (const key of Object.keys(this.#state.models)) {
       if (this.#state.models[key]?.providerId === providerId) {
         delete this.#state.models[key];
@@ -581,10 +724,72 @@ export class ModelController {
         previous.source ||
         (this.#providerIsCustom(providerId) ? "remote" : "manual"),
       unavailable: Boolean(previous.unavailable),
+      deleted: false,
     };
     await this.#persistConfiguration();
     if (this.#providerIsCustom(providerId)) {
       await this.#registerCustomProvider(this.#providerState(providerId));
+    }
+    return this.catalog();
+  }
+
+  async deleteModel(
+    providerId: string,
+    modelId: string,
+  ): Promise<AgentModelCatalog> {
+    const normalizedProviderId = normalizeProviderId(providerId);
+    const normalizedModelId = normalizeModelId(modelId);
+    if (!this.#providerIsAdded(normalizedProviderId)) {
+      throw new Error("未知的已添加供应商。");
+    }
+
+    const key = modelKey(normalizedProviderId, normalizedModelId);
+    const current = this.#state.models[key];
+    const runtimeModel = this.#runtime
+      .getModels(normalizedProviderId)
+      .find((model: any) => model?.id === normalizedModelId);
+    if (!current && !runtimeModel) {
+      throw new Error("未知的模型。");
+    }
+
+    const base =
+      current ||
+      this.#modelFromPi(
+        runtimeModel,
+        normalizedProviderId,
+        this.#providerIsCustom(normalizedProviderId) ? "remote" : "builtin",
+      );
+    this.#state.models[key] = {
+      ...base,
+      providerId: normalizedProviderId,
+      id: normalizedModelId,
+      deleted: true,
+      enabled: false,
+      unavailable: true,
+    };
+
+    this.#state.modelOrderByProvider = isRecord(
+      this.#state.modelOrderByProvider,
+    )
+      ? this.#state.modelOrderByProvider
+      : {};
+    const order = this.#state.modelOrderByProvider[normalizedProviderId];
+    if (order) {
+      this.#state.modelOrderByProvider[normalizedProviderId] = {
+        ...order,
+        manual: order.manual.filter(
+          (candidate) => candidate !== normalizedModelId,
+        ),
+        automatic: order.automatic.filter(
+          (candidate) => candidate !== normalizedModelId,
+        ),
+      };
+    }
+    await this.#persistConfiguration();
+    if (this.#providerIsCustom(normalizedProviderId)) {
+      await this.#registerCustomProvider(
+        this.#providerState(normalizedProviderId),
+      );
     }
     return this.catalog();
   }
@@ -688,7 +893,10 @@ export class ModelController {
     };
 
     const models = Object.values(this.#state.models)
-      .filter((record: any) => record?.providerId === provider.id && record.id)
+      .filter(
+        (record: any) =>
+          record?.providerId === provider.id && record.id && !record.deleted,
+      )
       .map((record: any) =>
         this.#toPiModelDefinition(this.#modelRecord(record, record), config),
       );
@@ -733,8 +941,16 @@ export class ModelController {
 
   #currentModels(providerId: string): Map<string, any> {
     const byId = new Map<string, any>();
+    const deletedModelIds = new Set(
+      Object.values(this.#state.models)
+        .filter(
+          (record: any) =>
+            record?.providerId === providerId && record.deleted === true,
+        )
+        .map((record: any) => record.id),
+    );
     for (const model of this.#runtime.getModels(providerId)) {
-      if (model?.id) {
+      if (model?.id && !deletedModelIds.has(model.id)) {
         byId.set(
           model.id,
           this.#modelFromPi(
@@ -749,6 +965,7 @@ export class ModelController {
       if (
         record?.providerId === providerId &&
         record.id &&
+        record.deleted !== true &&
         !byId.has(record.id)
       ) {
         byId.set(record.id, {
@@ -773,7 +990,10 @@ export class ModelController {
           source:
             record.source ||
             (this.#providerIsCustom(providerId) ? "remote" : "builtin"),
-          unavailable: true,
+          unavailable:
+            record.unavailable === undefined
+              ? true
+              : Boolean(record.unavailable),
         });
       }
     }
@@ -784,9 +1004,10 @@ export class ModelController {
     const runtimeModels = new Map<string, any>();
     for (const model of this.#runtime.getModels(providerId)) {
       if (!model?.id) continue;
-      runtimeModels.set(model.id, this.#modelFromPi(model, providerId, source));
       const key = modelKey(providerId, model.id);
       const previous = this.#state.models[key];
+      if (previous?.deleted === true) continue;
+      runtimeModels.set(model.id, this.#modelFromPi(model, providerId, source));
       this.#state.models[key] = {
         ...(previous || {}),
         ...this.#modelFromPi(model, providerId, previous?.source || source),
@@ -803,6 +1024,7 @@ export class ModelController {
       if (
         record?.providerId === providerId &&
         record.id &&
+        record.deleted !== true &&
         !runtimeModels.has(record.id)
       ) {
         this.#state.models[key] = { ...record, unavailable: true };
@@ -837,30 +1059,46 @@ export class ModelController {
 
   #modelRecord(base: any, current: any): any {
     const record = isRecord(current) ? current : {};
-    const reasoning = record.overrides?.reasoning ?? base.reasoning;
+    const effectiveBase = {
+      ...base,
+      name: stringValue(record.name, base.name),
+      api: normalizeApiFormat(record.api, base.api),
+      reasoning: record.reasoning ?? base.reasoning,
+      thinkingLevels: record.thinkingLevels ?? base.thinkingLevels,
+      input: record.input ?? base.input,
+      contextWindow: positiveNumber(record.contextWindow, base.contextWindow),
+      maxTokens: positiveNumber(record.maxTokens, base.maxTokens),
+    };
+    const reasoning = record.overrides?.reasoning ?? effectiveBase.reasoning;
     const thinkingLevels = normalizeThinkingLevels(
-      record.overrides?.thinkingLevels ?? base.thinkingLevels,
+      record.overrides?.thinkingLevels ?? effectiveBase.thinkingLevels,
       reasoning,
     );
     return {
-      ...base,
+      ...effectiveBase,
       alias: stringValue(record.alias),
       enabled: record.enabled !== false,
       defaultThinking: THINKING_LEVELS.includes(record.defaultThinking)
         ? record.defaultThinking
         : "off",
       unavailable: Boolean(record.unavailable),
-      source: record.source || base.source,
+      source: record.source || effectiveBase.source,
       overrides: isRecord(record.overrides) ? record.overrides : {},
-      name: stringValue(record.overrides?.name || base.name, base.name),
+      name: stringValue(
+        record.overrides?.name || effectiveBase.name,
+        effectiveBase.name,
+      ),
       reasoning,
       thinkingLevels,
-      input: normalizeInput(record.overrides?.input || base.input),
+      input: normalizeInput(record.overrides?.input || effectiveBase.input),
       contextWindow: positiveNumber(
         record.overrides?.contextWindow,
-        base.contextWindow,
+        effectiveBase.contextWindow,
       ),
-      maxTokens: positiveNumber(record.overrides?.maxTokens, base.maxTokens),
+      maxTokens: positiveNumber(
+        record.overrides?.maxTokens,
+        effectiveBase.maxTokens,
+      ),
     };
   }
 
@@ -952,11 +1190,10 @@ export class ModelController {
           : [];
     if (items.length === 0) throw new Error("模型列表为空或格式不受支持。");
 
-    const remoteIds = new Set<string>();
+    const remoteModels = new Map<string, any>();
     for (const item of items) {
       const id = stringValue(item.id || item.model || item.name).trim();
       if (!id) continue;
-      remoteIds.add(id);
       const levels =
         item.thinkingLevels || item.thinking_levels || item.reasoningLevels;
       const reasoning = Boolean(
@@ -964,10 +1201,7 @@ export class ModelController {
         item.thinking ||
         (Array.isArray(levels) && levels.length > 0),
       );
-      const key = modelKey(providerId, id);
-      const previous = this.#state.models[key];
-      this.#state.models[key] = {
-        ...(previous || {}),
+      remoteModels.set(id, {
         providerId,
         id,
         name: stringValue(item.name || item.display_name || id, id),
@@ -983,8 +1217,26 @@ export class ModelController {
           item.maxTokens || item.max_tokens,
           DEFAULT_MAX_TOKENS,
         ),
-        source: previous?.source === "manual" ? "manual" : "remote",
+        source: "remote",
         unavailable: false,
+        enabled: true,
+        alias: "",
+        defaultThinking: "off",
+        overrides: {},
+      });
+    }
+    if (remoteModels.size === 0) {
+      throw new Error("模型列表为空或格式不受支持。");
+    }
+
+    for (const [id, remote] of remoteModels) {
+      const key = modelKey(providerId, id);
+      const previous = this.#state.models[key];
+      if (previous?.deleted === true) continue;
+      this.#state.models[key] = {
+        ...(previous || {}),
+        ...remote,
+        source: previous?.source === "manual" ? "manual" : "remote",
         enabled: previous?.enabled !== false,
         alias: stringValue(previous?.alias),
         defaultThinking: THINKING_LEVELS.includes(previous?.defaultThinking)
@@ -994,12 +1246,13 @@ export class ModelController {
       };
     }
 
-    for (const record of Object.values(this.#state.models)) {
+    for (const [key, record] of Object.entries(this.#state.models)) {
       if (
         record?.providerId === providerId &&
         record.id &&
-        record.source !== "manual" &&
-        !remoteIds.has(record.id)
+        record.deleted !== true &&
+        !remoteModels.has(record.id) &&
+        record.source !== "manual"
       ) {
         record.unavailable = true;
       }
@@ -1024,7 +1277,10 @@ export class ModelController {
           baseUrl: this.#customProviderConfig(settings).baseUrl,
           api: this.#customProviderConfig(settings).apiFormat,
           models: Object.values(this.#state.models)
-            .filter((record: any) => record?.providerId === provider.id)
+            .filter(
+              (record: any) =>
+                record?.providerId === provider.id && !record.deleted,
+            )
             .map((record: any) =>
               this.#toPiModelDefinition(
                 this.#modelRecord(record, record),
@@ -1042,7 +1298,10 @@ export class ModelController {
           baseUrl: this.#customProviderConfig(settings).baseUrl,
           api: this.#customProviderConfig(settings).apiFormat,
           models: Object.values(this.#state.models)
-            .filter((record: any) => record?.providerId === settings.id)
+            .filter(
+              (record: any) =>
+                record?.providerId === settings.id && !record.deleted,
+            )
             .map((record: any) =>
               this.#toPiModelDefinition(
                 this.#modelRecord(record, record),

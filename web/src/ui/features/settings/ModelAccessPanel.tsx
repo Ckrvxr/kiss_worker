@@ -10,6 +10,8 @@ import type {
   AgentBridge,
   AgentModel,
   AgentModelCatalog,
+  AgentModelOrder,
+  AgentModelOrderMode,
   AgentProvider,
 } from "../../../bridge/agent-contract";
 import { useI18n } from "../../../i18n/i18n";
@@ -30,6 +32,74 @@ const emptyCatalog: AgentModelCatalog = {
   models: [],
   availableModels: [],
 };
+
+const modelNameCollator = new Intl.Collator("en", {
+  numeric: true,
+  sensitivity: "base",
+});
+
+function modelProviderId(model: AgentModel): string {
+  return model.providerId ?? model.provider ?? "";
+}
+
+function modelIds(models: readonly AgentModel[]): string[] {
+  return models.map((model) => model.id);
+}
+
+function orderedModelIds(
+  models: readonly AgentModel[],
+  order: readonly string[],
+): string[] {
+  const available = new Set(modelIds(models));
+  const result: string[] = [];
+  for (const modelId of order) {
+    if (available.has(modelId) && !result.includes(modelId)) {
+      result.push(modelId);
+    }
+  }
+  for (const modelId of modelIds(models)) {
+    if (!result.includes(modelId)) result.push(modelId);
+  }
+  return result;
+}
+
+function automaticModelIds(models: readonly AgentModel[]): string[] {
+  return [...models]
+    .sort(
+      (left, right) =>
+        modelNameCollator.compare(left.name, right.name) ||
+        modelNameCollator.compare(left.id, right.id),
+    )
+    .map((model) => model.id);
+}
+
+function normalizeModelOrder(
+  models: readonly AgentModel[],
+  persisted?: AgentModelOrder,
+): AgentModelOrder {
+  return {
+    mode: persisted?.mode === "automatic" ? "automatic" : "manual",
+    manual: orderedModelIds(models, persisted?.manual ?? []),
+    automatic: automaticModelIds(models),
+  };
+}
+
+function normalizeCatalogModelOrders(
+  next: AgentModelCatalog,
+): AgentModelCatalog {
+  const existing = next.modelOrderByProvider ?? {};
+  const modelOrderByProvider: Record<string, AgentModelOrder> = {};
+  for (const provider of next.providers) {
+    const models = next.models.filter(
+      (model) => modelProviderId(model) === provider.id,
+    );
+    modelOrderByProvider[provider.id] = normalizeModelOrder(
+      models,
+      existing[provider.id],
+    );
+  }
+  return { ...next, modelOrderByProvider };
+}
 
 export function ModelAccessPanel(props: ModelAccessPanelProps) {
   const { t } = useI18n();
@@ -59,19 +129,34 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
     providerId: string;
     position: "before" | "after";
   }>();
+  const [draggedModel, setDraggedModel] = createSignal<{
+    providerId: string;
+    modelId: string;
+  }>();
+  const [dragOriginModelOrder, setDragOriginModelOrder] =
+    createSignal<AgentModelOrder>();
+  const [modelDropIndicator, setModelDropIndicator] = createSignal<{
+    providerId: string;
+    modelId: string;
+    position: "before" | "after";
+  }>();
   const apiKeySaveTimers = new Map<string, number>();
   const apiKeySaveVersions = new Map<string, number>();
   let dragPreview: HTMLDivElement | undefined;
   let dragDropHandled = false;
+  let modelDragDropHandled = false;
 
   createEffect(() => {
     props.onFeedback?.(feedback());
   });
 
   const applyCatalog = (next: AgentModelCatalog) => {
-    setCatalog(next);
-    props.onCatalogChange?.(next);
-    const providerIds = new Set(next.providers.map((provider) => provider.id));
+    const normalized = normalizeCatalogModelOrders(next);
+    setCatalog(normalized);
+    props.onCatalogChange?.(normalized);
+    const providerIds = new Set(
+      normalized.providers.map((provider) => provider.id),
+    );
     setExpandedProviderIds((current) =>
       current.filter((providerId) => providerIds.has(providerId)),
     );
@@ -278,19 +363,30 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
 
   const saveProvider = async (
     input: Parameters<NonNullable<AgentBridge["saveCustomProvider"]>>[0],
+    apiKey?: string,
   ) => {
     if (!props.agentBridge?.saveCustomProvider) return;
     setBusy(true);
     try {
-      const next = await props.agentBridge.saveCustomProvider(input);
-      applyCatalog(next);
-      setProviderDialogOpen(false);
-      setEditingProvider(undefined);
+      let next = await props.agentBridge.saveCustomProvider(input);
       const saved = next.providers.find(
         (provider) =>
           provider.id === input.providerId || provider.name === input.name,
       );
-      if (saved) setExpanded(saved.id, true);
+      if (apiKey && saved && props.agentBridge.setProviderApiKey) {
+        next = await props.agentBridge.setProviderApiKey({
+          providerId: saved.id,
+          apiKey,
+        });
+      }
+      applyCatalog(next);
+      setProviderDialogOpen(false);
+      setEditingProvider(undefined);
+      const savedProvider = next.providers.find(
+        (provider) =>
+          provider.id === input.providerId || provider.name === input.name,
+      );
+      if (savedProvider) setExpanded(savedProvider.id, true);
       setFeedback(t("modelAccess.providerSaved", { name: input.name }));
     } catch (error: unknown) {
       setFeedback(
@@ -301,6 +397,20 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
     } finally {
       setBusy(false);
     }
+  };
+
+  const revealProviderApiKey = async (providerId: string) => {
+    if (!props.agentBridge?.getProviderApiKey) {
+      throw new Error(t("modelAccess.apiKeyRevealUnavailable"));
+    }
+    return props.agentBridge.getProviderApiKey(providerId);
+  };
+
+  const revealProviderApiKeyLength = async (providerId: string) => {
+    if (!props.agentBridge?.getProviderApiKeyLength) {
+      throw new Error(t("modelAccess.apiKeyRevealUnavailable"));
+    }
+    return props.agentBridge.getProviderApiKeyLength(providerId);
   };
 
   const deleteProvider = async (provider: AgentProvider) => {
@@ -352,6 +462,89 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
     } finally {
       setBusy(false);
     }
+  };
+
+  const deleteModel = async (model: AgentModel, providerId: string) => {
+    if (!props.agentBridge?.deleteModel) return;
+    const label = model.alias || model.name;
+    if (!window.confirm(t("modelAccess.confirmDeleteModel", { name: label })))
+      return;
+    setBusy(true);
+    try {
+      applyCatalog(
+        await props.agentBridge.deleteModel({
+          providerId,
+          modelId: model.id,
+        }),
+      );
+      setFeedback(t("modelAccess.modelDeleted", { name: label }));
+    } catch (error: unknown) {
+      setFeedback(
+        error instanceof Error
+          ? error.message
+          : t("modelAccess.modelDeleteFailed"),
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const updateCatalogModelOrder = (
+    providerId: string,
+    modelOrder: AgentModelOrder,
+  ) => {
+    const next = {
+      ...catalog(),
+      modelOrderByProvider: {
+        ...(catalog().modelOrderByProvider ?? {}),
+        [providerId]: modelOrder,
+      },
+    };
+    setCatalog(next);
+    props.onCatalogChange?.(next);
+  };
+
+  const persistModelOrder = async (
+    providerId: string,
+    modelOrder: AgentModelOrder,
+    rollbackOrder: AgentModelOrder,
+  ) => {
+    if (!props.agentBridge?.setModelOrder) {
+      updateCatalogModelOrder(providerId, rollbackOrder);
+      setFeedback(t("modelAccess.noHost"));
+      return;
+    }
+    setBusy(true);
+    try {
+      applyCatalog(
+        await props.agentBridge.setModelOrder({
+          providerId,
+          mode: modelOrder.mode,
+          manual: [...modelOrder.manual],
+          automatic: [...modelOrder.automatic],
+        }),
+      );
+    } catch (error: unknown) {
+      updateCatalogModelOrder(providerId, rollbackOrder);
+      setFeedback(
+        error instanceof Error
+          ? error.message
+          : t("modelAccess.modelOrderFailed"),
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const changeModelOrderMode = (
+    providerId: string,
+    mode: AgentModelOrderMode,
+  ) => {
+    const current = catalog().modelOrderByProvider?.[providerId];
+    if (!current || current.mode === mode) return;
+    const next = { ...current, mode };
+    updateCatalogModelOrder(providerId, next);
+    void persistModelOrder(providerId, next, current);
   };
 
   const setProviderOrder = async (
@@ -523,17 +716,164 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
 
   const modelsForProvider = (providerId: string) => {
     const normalized = (modelQueries()[providerId] ?? "").trim().toLowerCase();
-    return catalog()
-      .models.filter(
-        (model) => (model.providerId ?? model.provider) === providerId,
-      )
-      .filter(
-        (model) =>
-          !normalized ||
-          `${model.name} ${model.alias} ${model.id}`
-            .toLowerCase()
-            .includes(normalized),
-      );
+    const providerModels = catalog().models.filter(
+      (model) => modelProviderId(model) === providerId,
+    );
+    const order = catalog().modelOrderByProvider?.[providerId];
+    const orderIds = order
+      ? order.mode === "automatic"
+        ? order.automatic
+        : order.manual
+      : modelIds(providerModels);
+    const modelById = new Map(providerModels.map((model) => [model.id, model]));
+    const orderedModels = orderedModelIds(providerModels, orderIds).map(
+      (modelId) => modelById.get(modelId)!,
+    );
+    return orderedModels.filter(
+      (model) =>
+        !normalized ||
+        `${model.name} ${model.alias} ${model.id}`
+          .toLowerCase()
+          .includes(normalized),
+    );
+  };
+
+  const handleModelDragStart = (
+    providerId: string,
+    model: AgentModel,
+    event: DragEvent,
+  ) => {
+    const order = catalog().modelOrderByProvider?.[providerId];
+    if (!order || order.mode !== "manual" || busy()) return;
+    modelDragDropHandled = false;
+    setDraggedModel({ providerId, modelId: model.id });
+    setDragOriginModelOrder({
+      mode: order.mode,
+      manual: [...order.manual],
+      automatic: [...order.automatic],
+    });
+    setModelDropIndicator(undefined);
+    event.dataTransfer?.setData(
+      "text/plain",
+      JSON.stringify({ providerId, modelId: model.id }),
+    );
+    if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
+    if (dragPreview) {
+      dragPreview.textContent = model.alias || model.name;
+      event.dataTransfer?.setDragImage(dragPreview, 18, 18);
+    }
+  };
+
+  const handleModelDragOver = (
+    providerId: string,
+    targetModelId: string,
+    event: DragEvent,
+  ) => {
+    const source = draggedModel();
+    const order = catalog().modelOrderByProvider?.[providerId];
+    if (
+      !source ||
+      source.providerId !== providerId ||
+      !order ||
+      order.mode !== "manual"
+    )
+      return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+
+    const target = event.currentTarget as HTMLElement;
+    const bounds = target.getBoundingClientRect();
+    const position =
+      event.clientY < bounds.top + bounds.height / 2 ? "before" : "after";
+    setModelDropIndicator({ providerId, modelId: targetModelId, position });
+    if (source.modelId === targetModelId) return;
+
+    const modelIdsInOrder = [...order.manual];
+    const sourceIndex = modelIdsInOrder.indexOf(source.modelId);
+    const targetIndex = modelIdsInOrder.indexOf(targetModelId);
+    if (sourceIndex < 0 || targetIndex < 0) return;
+    modelIdsInOrder.splice(sourceIndex, 1);
+    const insertionIndex =
+      targetIndex -
+      (sourceIndex < targetIndex ? 1 : 0) +
+      (position === "after" ? 1 : 0);
+    modelIdsInOrder.splice(insertionIndex, 0, source.modelId);
+    if (
+      modelIdsInOrder.every((modelId, index) => modelId === order.manual[index])
+    )
+      return;
+    updateCatalogModelOrder(providerId, {
+      ...order,
+      manual: modelIdsInOrder,
+    });
+  };
+
+  const persistDraggedModelOrder = () => {
+    const source = draggedModel();
+    const origin = dragOriginModelOrder();
+    const current = source
+      ? catalog().modelOrderByProvider?.[source.providerId]
+      : undefined;
+    if (!source || !origin || !current) return;
+    if (
+      current.manual.length === origin.manual.length &&
+      current.manual.every((modelId, index) => modelId === origin.manual[index])
+    )
+      return;
+    void persistModelOrder(source.providerId, current, origin);
+  };
+
+  const handleModelDrop = (event: DragEvent) => {
+    if (!draggedModel()) return;
+    event.preventDefault();
+    event.stopPropagation();
+    modelDragDropHandled = true;
+    persistDraggedModelOrder();
+    setModelDropIndicator(undefined);
+  };
+
+  const handleModelDragEnd = () => {
+    const source = draggedModel();
+    const origin = dragOriginModelOrder();
+    const current = source
+      ? catalog().modelOrderByProvider?.[source.providerId]
+      : undefined;
+    if (
+      !modelDragDropHandled &&
+      source &&
+      origin &&
+      current &&
+      current.manual.some((modelId, index) => modelId !== origin.manual[index])
+    ) {
+      updateCatalogModelOrder(source.providerId, origin);
+    }
+    setDraggedModel(undefined);
+    setDragOriginModelOrder(undefined);
+    setModelDropIndicator(undefined);
+    modelDragDropHandled = false;
+  };
+
+  const reorderModel = (
+    providerId: string,
+    modelId: string,
+    direction: -1 | 1,
+  ) => {
+    const order = catalog().modelOrderByProvider?.[providerId];
+    if (!order || order.mode !== "manual") return;
+    const currentIndex = order.manual.indexOf(modelId);
+    const nextIndex = currentIndex + direction;
+    if (currentIndex < 0 || nextIndex < 0 || nextIndex >= order.manual.length) {
+      return;
+    }
+    const manual = [...order.manual];
+    [manual[currentIndex], manual[nextIndex]] = [
+      manual[nextIndex],
+      manual[currentIndex],
+    ];
+    const next = { ...order, manual };
+    updateCatalogModelOrder(providerId, next);
+    void persistModelOrder(providerId, next, order);
   };
 
   const closeProviderDialog = () => {
@@ -608,6 +948,9 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
                     setEditingModelProviderId(provider.id);
                     setModelDialogOpen(true);
                   }}
+                  onDeleteModel={(model) =>
+                    void deleteModel(model, provider.id)
+                  }
                   onAddModel={() => {
                     setEditingModel(undefined);
                     setEditingModelProviderId(provider.id);
@@ -621,6 +964,34 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
                       ...current,
                       [provider.id]: value,
                     }))
+                  }
+                  modelOrderMode={
+                    catalog().modelOrderByProvider?.[provider.id]?.mode ??
+                    "manual"
+                  }
+                  onModelOrderModeChange={(mode) =>
+                    changeModelOrderMode(provider.id, mode)
+                  }
+                  onKeyboardModelReorder={(modelId, direction) =>
+                    reorderModel(provider.id, modelId, direction)
+                  }
+                  onModelDragStart={(model, event) =>
+                    handleModelDragStart(provider.id, model, event)
+                  }
+                  onModelDragEnd={handleModelDragEnd}
+                  onModelDragOver={(modelId, event) =>
+                    handleModelDragOver(provider.id, modelId, event)
+                  }
+                  onModelDrop={handleModelDrop}
+                  modelDraggingId={
+                    draggedModel()?.providerId === provider.id
+                      ? draggedModel()?.modelId
+                      : undefined
+                  }
+                  modelDropPosition={
+                    modelDropIndicator()?.providerId === provider.id
+                      ? modelDropIndicator()
+                      : undefined
                   }
                   onKeyboardReorder={(direction) =>
                     reorderProvider(provider.id, direction)
@@ -698,7 +1069,6 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
                         onClick={() => void addBuiltinProvider(preset.id)}
                       >
                         <strong>{preset.name}</strong>
-                        <small>{preset.id}</small>
                       </button>
                     )}
                   </For>
@@ -713,7 +1083,6 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
                     }}
                   >
                     <strong>{t("modelAccess.addCustomProvider")}</strong>
-                    <small>{t("modelAccess.customProvider")}</small>
                   </button>
                 </div>
                 <button
@@ -731,9 +1100,18 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
 
       <Show when={providerDialogOpen()}>
         <ProviderConfigDialog
+          apiKey={
+            editingProvider()
+              ? (apiKeys()[editingProvider()!.id] ?? "")
+              : undefined
+          }
           provider={editingProvider()}
           onClose={closeProviderDialog}
-          onSave={(input) => void saveProvider(input)}
+          onRevealApiKeyLength={() =>
+            revealProviderApiKeyLength(editingProvider()!.id)
+          }
+          onRevealApiKey={() => revealProviderApiKey(editingProvider()!.id)}
+          onSave={(input, apiKey) => void saveProvider(input, apiKey)}
         />
       </Show>
       <Show when={modelDialogOpen() && editingModelProviderId()}>

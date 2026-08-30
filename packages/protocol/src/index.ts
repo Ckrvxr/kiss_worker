@@ -250,11 +250,34 @@ export const AgentModelSchema = strictObject({
   unavailable: Type.Boolean(),
 });
 
+export const ModelOrderModeSchema = Type.Union([
+  Type.Literal("manual"),
+  Type.Literal("automatic"),
+]);
+
+export const AgentModelOrderSchema = strictObject({
+  mode: ModelOrderModeSchema,
+  manual: Type.Array(Type.String({ minLength: 1, maxLength: 256 }), {
+    uniqueItems: true,
+    maxItems: 1000,
+  }),
+  automatic: Type.Array(Type.String({ minLength: 1, maxLength: 256 }), {
+    uniqueItems: true,
+    maxItems: 1000,
+  }),
+});
+
 export const AgentModelCatalogSchema = strictObject({
   providers: Type.Array(AgentProviderSchema),
   providerPresets: Type.Array(AgentProviderPresetSchema),
   models: Type.Array(AgentModelSchema),
   availableModels: Type.Array(AgentModelSchema),
+  modelOrderByProvider: Type.Optional(
+    Type.Record(
+      Type.String({ minLength: 1, maxLength: 128 }),
+      AgentModelOrderSchema,
+    ),
+  ),
 });
 
 export const RuntimeSnapshotSchema = strictObject({
@@ -563,6 +586,14 @@ export const OfficialCommandSchema = Type.Union([
     apiKey: Type.String({ minLength: 1, maxLength: 8192 }),
   }),
   strictObject({
+    type: Type.Literal("model.provider.get_api_key"),
+    providerId: Type.String({ minLength: 1, maxLength: 128 }),
+  }),
+  strictObject({
+    type: Type.Literal("model.provider.get_api_key_length"),
+    providerId: Type.String({ minLength: 1, maxLength: 128 }),
+  }),
+  strictObject({
     type: Type.Literal("model.provider.login"),
     providerId: Type.String({ minLength: 1, maxLength: 128 }),
   }),
@@ -599,6 +630,19 @@ export const OfficialCommandSchema = Type.Union([
     }),
   }),
   strictObject({
+    type: Type.Literal("model.provider.set_model_order"),
+    providerId: Type.String({ minLength: 1, maxLength: 128 }),
+    mode: ModelOrderModeSchema,
+    manual: Type.Array(Type.String({ minLength: 1, maxLength: 256 }), {
+      uniqueItems: true,
+      maxItems: 1000,
+    }),
+    automatic: Type.Array(Type.String({ minLength: 1, maxLength: 256 }), {
+      uniqueItems: true,
+      maxItems: 1000,
+    }),
+  }),
+  strictObject({
     type: Type.Literal("model.save_model"),
     config: strictObject({
       providerId: Type.String({ minLength: 1, maxLength: 128 }),
@@ -614,6 +658,11 @@ export const OfficialCommandSchema = Type.Union([
       maxTokens: Type.Optional(Type.Integer({ minimum: 1 })),
       enabled: Type.Optional(Type.Boolean()),
     }),
+  }),
+  strictObject({
+    type: Type.Literal("model.delete_model"),
+    providerId: Type.String({ minLength: 1, maxLength: 128 }),
+    modelId: Type.String({ minLength: 1, maxLength: 256 }),
   }),
   strictObject({
     type: Type.Literal("model.set_model_enabled"),
@@ -703,6 +752,8 @@ export type AgentProviderConfig = Static<typeof AgentProviderConfigSchema>;
 export type AgentProviderPreset = Static<typeof AgentProviderPresetSchema>;
 export type AgentProvider = Static<typeof AgentProviderSchema>;
 export type AgentModel = Static<typeof AgentModelSchema>;
+export type ModelOrderMode = Static<typeof ModelOrderModeSchema>;
+export type AgentModelOrder = Static<typeof AgentModelOrderSchema>;
 export type AgentModelCatalog = Static<typeof AgentModelCatalogSchema>;
 export type RuntimeSnapshot = Static<typeof RuntimeSnapshotSchema>;
 export type AuthSessionResponse = Static<typeof AuthSessionResponseSchema>;

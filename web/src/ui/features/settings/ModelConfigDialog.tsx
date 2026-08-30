@@ -194,7 +194,7 @@ export function ModelConfigDialog(props: ModelConfigDialogProps) {
           </fieldset>
           <fieldset class="settings-fieldset">
             <legend>{t("modelDialog.outputType")}</legend>
-            <span class="settings-chip settings-chip--locked">
+            <span class="settings-chip settings-chip--readonly">
               ✓ {t("common.text")}
             </span>
           </fieldset>

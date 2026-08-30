@@ -121,6 +121,49 @@ describe("official protocol schemas", () => {
         providerIds: ["openrouter", "openrouter"],
       }),
     ).toBe(false);
+    expect(
+      Value.Check(OfficialCommandSchema, {
+        type: "model.provider.get_api_key",
+        providerId: "custom",
+      }),
+    ).toBe(true);
+    expect(
+      Value.Check(OfficialCommandSchema, {
+        type: "model.provider.get_api_key_length",
+        providerId: "custom",
+      }),
+    ).toBe(true);
+  });
+
+  it("accepts a complete model order command and rejects duplicate IDs", () => {
+    expect(
+      Value.Check(OfficialCommandSchema, {
+        type: "model.provider.set_model_order",
+        providerId: "openrouter",
+        mode: "manual",
+        manual: ["gpt-2", "gpt-10"],
+        automatic: ["gpt-2", "gpt-10"],
+      }),
+    ).toBe(true);
+    expect(
+      Value.Check(OfficialCommandSchema, {
+        type: "model.provider.set_model_order",
+        providerId: "openrouter",
+        mode: "manual",
+        manual: ["gpt-2", "gpt-2"],
+        automatic: ["gpt-2", "gpt-10"],
+      }),
+    ).toBe(false);
+  });
+
+  it("accepts deleting a model", () => {
+    expect(
+      Value.Check(OfficialCommandSchema, {
+        type: "model.delete_model",
+        providerId: "openrouter",
+        modelId: "gpt-2",
+      }),
+    ).toBe(true);
   });
 
   it("accepts optional message creation timestamps", () => {

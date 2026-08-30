@@ -54,6 +54,181 @@ describe("command service idempotency and receipts", () => {
     await registry.dispose();
   });
 
+  it("routes model ordering through the model controller", async () => {
+    const db = new AppDatabase(":memory:");
+    const broadcaster = new EventBroadcaster("test-server" as ServerInstanceId);
+    const orderedCatalog = {
+      providers: [],
+      providerPresets: [],
+      models: [],
+      availableModels: [],
+    };
+    const modelController = {
+      setModelOrder: vi.fn(
+        async (
+          providerId: string,
+          mode: "manual" | "automatic",
+          manual: string[],
+          automatic: string[],
+        ) => {
+          expect(providerId).toBe("openrouter");
+          expect(mode).toBe("manual");
+          expect(manual).toEqual(["gpt-2", "gpt-10"]);
+          expect(automatic).toEqual(["gpt-2", "gpt-10"]);
+          return orderedCatalog;
+        },
+      ),
+    };
+    const registry = new SessionRegistry(
+      { create: async () => ({}) } as any,
+      () => {},
+    );
+    const sessionService = new SessionService(db, registry, broadcaster);
+    const commandService = new CommandService(
+      db,
+      sessionService,
+      broadcaster,
+      modelController as any,
+    );
+
+    const receipt = await commandService.execute({
+      clientCommandId: "cmd-model-order",
+      command: {
+        type: "model.provider.set_model_order",
+        providerId: "openrouter",
+        mode: "manual",
+        manual: ["gpt-2", "gpt-10"],
+        automatic: ["gpt-2", "gpt-10"],
+      },
+    });
+
+    expect(receipt.state).toBe("succeeded");
+    expect(modelController.setModelOrder).toHaveBeenCalledWith(
+      "openrouter",
+      "manual",
+      ["gpt-2", "gpt-10"],
+      ["gpt-2", "gpt-10"],
+    );
+    await registry.dispose();
+  });
+
+  it("routes model deletion through the model controller", async () => {
+    const db = new AppDatabase(":memory:");
+    const broadcaster = new EventBroadcaster("test-server" as ServerInstanceId);
+    const deletedCatalog = {
+      providers: [],
+      providerPresets: [],
+      models: [],
+      availableModels: [],
+    };
+    const modelController = {
+      deleteModel: vi.fn(async (providerId: string, modelId: string) => {
+        expect(providerId).toBe("openrouter");
+        expect(modelId).toBe("gpt-2");
+        return deletedCatalog;
+      }),
+    };
+    const registry = new SessionRegistry(
+      { create: async () => ({}) } as any,
+      () => {},
+    );
+    const sessionService = new SessionService(db, registry, broadcaster);
+    const commandService = new CommandService(
+      db,
+      sessionService,
+      broadcaster,
+      modelController as any,
+    );
+
+    const receipt = await commandService.execute({
+      clientCommandId: "cmd-model-delete",
+      command: {
+        type: "model.delete_model",
+        providerId: "openrouter",
+        modelId: "gpt-2",
+      },
+    });
+
+    expect(receipt.state).toBe("succeeded");
+    expect(modelController.deleteModel).toHaveBeenCalledWith(
+      "openrouter",
+      "gpt-2",
+    );
+    await registry.dispose();
+  });
+
+  it("returns an API key without persisting it in the command receipt", async () => {
+    const db = new AppDatabase(":memory:");
+    const broadcaster = new EventBroadcaster("test-server" as ServerInstanceId);
+    const modelController = {
+      getProviderApiKey: vi.fn(async (providerId: string) => {
+        expect(providerId).toBe("custom");
+        return "current-api-key";
+      }),
+    };
+    const registry = new SessionRegistry(
+      { create: async () => ({}) } as any,
+      () => {},
+    );
+    const sessionService = new SessionService(db, registry, broadcaster);
+    const commandService = new CommandService(
+      db,
+      sessionService,
+      broadcaster,
+      modelController as any,
+    );
+
+    const receipt = await commandService.execute({
+      clientCommandId: "cmd-provider-api-key",
+      command: {
+        type: "model.provider.get_api_key",
+        providerId: "custom",
+      },
+    });
+
+    expect(receipt.state).toBe("succeeded");
+    expect((receipt as any).result).toBe("current-api-key");
+    expect(db.getCommandReceipt("cmd-provider-api-key")?.resultJson).toBeNull();
+    await registry.dispose();
+  });
+
+  it("returns only the API key length for masked credential display", async () => {
+    const db = new AppDatabase(":memory:");
+    const broadcaster = new EventBroadcaster("test-server" as ServerInstanceId);
+    const modelController = {
+      getProviderApiKeyLength: vi.fn(async (providerId: string) => {
+        expect(providerId).toBe("custom");
+        return 15;
+      }),
+    };
+    const registry = new SessionRegistry(
+      { create: async () => ({}) } as any,
+      () => {},
+    );
+    const sessionService = new SessionService(db, registry, broadcaster);
+    const commandService = new CommandService(
+      db,
+      sessionService,
+      broadcaster,
+      modelController as any,
+    );
+
+    const receipt = await commandService.execute({
+      clientCommandId: "cmd-provider-api-key-length",
+      command: {
+        type: "model.provider.get_api_key_length",
+        providerId: "custom",
+      },
+    });
+
+    expect(receipt.state).toBe("succeeded");
+    expect((receipt as any).result).toBe(15);
+    expect(
+      db.getCommandReceipt("cmd-provider-api-key-length")?.resultJson,
+    ).toBe("15");
+    await registry.dispose();
+  });
+
   it("routes a runtime model update through the managed session", async () => {
     const db = new AppDatabase(":memory:");
     const broadcaster = new EventBroadcaster("test-server" as ServerInstanceId);

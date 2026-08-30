@@ -1,15 +1,19 @@
-import { createSignal } from "solid-js";
+import { Show, createSignal, onMount } from "solid-js";
 import type {
   AgentProvider,
   AgentProviderConfigInput,
   ModelApiFormat,
 } from "../../../bridge/agent-contract";
 import { useI18n } from "../../../i18n/i18n";
+import { Icon } from "../../components/Icon";
 
 export type ProviderConfigDialogProps = {
   provider?: AgentProvider;
+  apiKey?: string;
   onClose: () => void;
-  onSave: (input: AgentProviderConfigInput) => void;
+  onRevealApiKeyLength?: () => Promise<number | undefined>;
+  onRevealApiKey?: () => Promise<string | undefined>;
+  onSave: (input: AgentProviderConfigInput, apiKey?: string) => void;
 };
 
 const apiFormats: { id: ModelApiFormat; label: string; path: string }[] = [
@@ -55,7 +59,59 @@ export function ProviderConfigDialog(props: ProviderConfigDialogProps) {
   const [authHeaderName, setAuthHeaderName] = createSignal(
     provider()?.config?.authHeaderName ?? "Authorization",
   );
+  const [apiKey, setApiKey] = createSignal(props.apiKey ?? "");
+  const [apiKeyChanged, setApiKeyChanged] = createSignal(Boolean(props.apiKey));
+  const [apiKeyLength, setApiKeyLength] = createSignal<number>();
+  const [apiKeyVisible, setApiKeyVisible] = createSignal(false);
+  const [apiKeyLoading, setApiKeyLoading] = createSignal(false);
   const [error, setError] = createSignal<string>();
+  const hasStoredApiKey = () => provider()?.credentialType === "api_key";
+
+  onMount(() => {
+    if (!hasStoredApiKey() || !props.onRevealApiKeyLength) return;
+    void props
+      .onRevealApiKeyLength()
+      .then((length) => {
+        if (
+          typeof length === "number" &&
+          Number.isInteger(length) &&
+          length > 0 &&
+          length <= 8192
+        ) {
+          setApiKeyLength(length);
+        }
+      })
+      .catch(() => undefined);
+  });
+
+  const toggleApiKeyVisibility = async () => {
+    if (apiKeyVisible()) {
+      setApiKeyVisible(false);
+      if (!apiKeyChanged()) setApiKey("");
+      return;
+    }
+    if (apiKey()) {
+      setApiKeyVisible(true);
+      return;
+    }
+    if (!hasStoredApiKey() || !props.onRevealApiKey) {
+      setApiKeyVisible(true);
+      return;
+    }
+    setApiKeyLoading(true);
+    setError(undefined);
+    try {
+      const currentApiKey = await props.onRevealApiKey();
+      if (currentApiKey) {
+        setApiKey(currentApiKey);
+        setApiKeyVisible(true);
+      }
+    } catch {
+      setError(t("providerDialog.apiKeyRevealFailed"));
+    } finally {
+      setApiKeyLoading(false);
+    }
+  };
 
   const changeFormat = (value: ModelApiFormat) => {
     const previousDefault = defaultHeader(apiFormat());
@@ -71,14 +127,17 @@ export function ProviderConfigDialog(props: ProviderConfigDialogProps) {
       setError(t("providerDialog.validation"));
       return;
     }
-    props.onSave({
-      providerId: providerId().trim() || undefined,
-      name: name().trim(),
-      baseUrl: baseUrl().trim(),
-      modelsUrl: modelsUrl().trim() || undefined,
-      apiFormat: apiFormat(),
-      authHeaderName: authHeaderName().trim() || defaultHeader(apiFormat()),
-    });
+    props.onSave(
+      {
+        providerId: providerId().trim() || undefined,
+        name: name().trim(),
+        baseUrl: baseUrl().trim(),
+        modelsUrl: modelsUrl().trim() || undefined,
+        apiFormat: apiFormat(),
+        authHeaderName: authHeaderName().trim() || defaultHeader(apiFormat()),
+      },
+      apiKeyChanged() ? apiKey() : undefined,
+    );
   };
 
   return (
@@ -91,9 +150,6 @@ export function ProviderConfigDialog(props: ProviderConfigDialogProps) {
       >
         <div class="settings-modal__header">
           <div>
-            <p class="settings-detail__eyebrow">
-              {t("providerDialog.eyebrow")}
-            </p>
             <h3 id="provider-config-dialog-title">
               {provider()
                 ? t("providerDialog.editTitle")
@@ -176,6 +232,47 @@ export function ProviderConfigDialog(props: ProviderConfigDialogProps) {
             />
             <small>{t("providerDialog.authHeaderHelp")}</small>
           </label>
+          <Show when={!provider() || provider()?.auth.apiKey}>
+            <label class="settings-field settings-field--wide">
+              <span>{t("providerDialog.apiKey")}</span>
+              <div class="settings-secret-control">
+                <input
+                  aria-label={t("providerDialog.apiKey")}
+                  autocomplete="new-password"
+                  placeholder={
+                    hasStoredApiKey()
+                      ? "*".repeat(apiKeyLength() ?? 3)
+                      : t("providerDialog.apiKeyPlaceholder")
+                  }
+                  type={apiKeyVisible() ? "text" : "password"}
+                  value={apiKey()}
+                  onInput={(event) => {
+                    setApiKey(event.currentTarget.value);
+                    setApiKeyChanged(true);
+                  }}
+                />
+                <button
+                  aria-busy={apiKeyLoading()}
+                  aria-label={t(
+                    apiKeyVisible()
+                      ? "providerDialog.hideApiKey"
+                      : "providerDialog.showApiKey",
+                  )}
+                  class="settings-secret-toggle"
+                  disabled={apiKeyLoading()}
+                  title={t(
+                    apiKeyVisible()
+                      ? "providerDialog.hideApiKey"
+                      : "providerDialog.showApiKey",
+                  )}
+                  type="button"
+                  onClick={() => void toggleApiKeyVisibility()}
+                >
+                  <Icon name={apiKeyVisible() ? "eye-off" : "eye"} size={18} />
+                </button>
+              </div>
+            </label>
+          </Show>
           {error() && (
             <p class="settings-form-error" role="alert">
               {error()}

@@ -91,6 +91,14 @@ export type AgentModel = {
   source: AgentModelSource;
 };
 
+export type AgentModelOrderMode = "manual" | "automatic";
+
+export type AgentModelOrder = {
+  mode: AgentModelOrderMode;
+  manual: string[];
+  automatic: string[];
+};
+
 export type AgentProviderConfig = {
   baseUrl: string;
   modelsUrl: string;
@@ -127,6 +135,7 @@ export type AgentModelCatalog = {
   providerPresets: AgentProviderPreset[];
   models: AgentModel[];
   availableModels: AgentModel[];
+  modelOrderByProvider?: Record<string, AgentModelOrder>;
 };
 
 export type AgentProviderConfigInput = {
@@ -296,6 +305,8 @@ export interface AgentBridge {
     providerId: string;
     apiKey: string;
   }): Promise<AgentModelCatalog>;
+  getProviderApiKeyLength?(providerId: string): Promise<number | undefined>;
+  getProviderApiKey?(providerId: string): Promise<string | undefined>;
   loginProvider?(providerId: string): Promise<AgentModelCatalog>;
   logoutProvider?(providerId: string): Promise<AgentModelCatalog>;
   saveCustomProvider?(
@@ -307,7 +318,17 @@ export interface AgentBridge {
     enabled: boolean;
   }): Promise<AgentModelCatalog>;
   setProviderOrder?(providerIds: string[]): Promise<AgentModelCatalog>;
+  setModelOrder?(input: {
+    providerId: string;
+    mode: AgentModelOrderMode;
+    manual: string[];
+    automatic: string[];
+  }): Promise<AgentModelCatalog>;
   saveModel?(input: AgentModelConfigInput): Promise<AgentModelCatalog>;
+  deleteModel?(input: {
+    providerId: string;
+    modelId: string;
+  }): Promise<AgentModelCatalog>;
   setModelEnabled?(input: {
     providerId: string;
     modelId: string;

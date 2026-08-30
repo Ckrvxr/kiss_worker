@@ -106,3 +106,20 @@ describe("model picker popover styling", () => {
     expect(popover).toContain("max-width: min(360px, calc(100vw - 40px));");
   });
 });
+
+describe("model access heading styling", () => {
+  it("anchors the model list title at the top and matches the development heading scale", () => {
+    const heading = getCssBlock(
+      "\\.model-access__provider-card-detail \\.model-access__models-heading",
+    );
+    const title = getCssBlock("\\.model-access__models-heading h4");
+
+    expect(heading).toContain("align-items: flex-start;");
+    expect(title).toContain("font-size: 16px;");
+    expect(title).toContain("line-height: 1.25;");
+    expect(globalStyles).not.toContain(".model-access__models-heading p");
+    expect(globalStyles).not.toContain(
+      ".model-access__provider-card-detail .model-access__models-heading h4",
+    );
+  });
+});

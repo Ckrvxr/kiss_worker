@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { EnvironmentIntegrityResponse } from "@kiss-worker/protocol";
+import type { ServerInstanceId } from "@kiss-worker/protocol";
 
 import { createCoreApp } from "../src/app.js";
 import { createBootstrapAuthority } from "../src/auth.js";
@@ -19,7 +20,9 @@ afterEach(async () => {
 describe("Node Core app", () => {
   it("preserves provider and model fields through runtime update transport", async () => {
     const database = new AppDatabase(":memory:");
-    const broadcaster = new EventBroadcaster("server-model-transport");
+    const broadcaster = new EventBroadcaster(
+      "server-model-transport" as ServerInstanceId,
+    );
     let selectedModel: { provider: string; model: string } | undefined;
     const registry = new SessionRegistry(
       {

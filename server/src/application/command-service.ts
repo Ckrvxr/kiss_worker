@@ -14,6 +14,21 @@ function hashPayload(payload: unknown): string {
   return createHash("sha256").update(JSON.stringify(payload)).digest("hex");
 }
 
+type VolatileCommandResult = {
+  kind: "volatile";
+  value: unknown;
+};
+
+function isVolatileCommandResult(
+  value: unknown,
+): value is VolatileCommandResult {
+  return (
+    Boolean(value) &&
+    typeof value === "object" &&
+    (value as VolatileCommandResult).kind === "volatile"
+  );
+}
+
 export class CommandService {
   readonly #database: AppDatabase;
   readonly #sessionService: SessionService;
@@ -64,6 +79,17 @@ export class CommandService {
     if (claim.kind === "duplicate") {
       const stored = this.#database.getCommandReceipt(clientCommandId);
       if (stored?.status === "succeeded") {
+        if (command.type === "model.provider.get_api_key") {
+          return {
+            clientCommandId,
+            state: "failed",
+            acceptedRevision: this.#broadcaster.stateRevision,
+            error: {
+              code: "COMMAND_FAILED",
+              message: "读取 API Key 的请求已失效，请重新请求。",
+            },
+          };
+        }
         return {
           clientCommandId,
           state: "succeeded",
@@ -101,11 +127,13 @@ export class CommandService {
     }
 
     try {
-      const result = await this.#dispatch(command);
+      const dispatched = await this.#dispatch(command);
+      const volatile = isVolatileCommandResult(dispatched);
+      const result = volatile ? dispatched.value : dispatched;
       this.#database.completeCommand(
         clientCommandId,
         "succeeded",
-        result,
+        volatile ? undefined : result,
         new Date().toISOString(),
       );
       return {
@@ -251,6 +279,21 @@ export class CommandService {
         });
         return catalog;
       }
+      case "model.provider.get_api_key": {
+        if (!this.#modelController) throw new Error("Model access unavailable");
+        return {
+          kind: "volatile",
+          value: await this.#modelController.getProviderApiKey(
+            command.providerId,
+          ),
+        } satisfies VolatileCommandResult;
+      }
+      case "model.provider.get_api_key_length": {
+        if (!this.#modelController) throw new Error("Model access unavailable");
+        return await this.#modelController.getProviderApiKeyLength(
+          command.providerId,
+        );
+      }
       case "model.provider.login": {
         if (!this.#modelController) throw new Error("Model access unavailable");
         const catalog = await this.#modelController.loginProvider(
@@ -341,9 +384,35 @@ export class CommandService {
         });
         return catalog;
       }
+      case "model.provider.set_model_order": {
+        if (!this.#modelController) throw new Error("Model access unavailable");
+        const catalog = await this.#modelController.setModelOrder(
+          command.providerId,
+          command.mode,
+          command.manual,
+          command.automatic,
+        );
+        this.#broadcaster.broadcast({
+          type: "model.catalog.updated",
+          payload: catalog,
+        });
+        return catalog;
+      }
       case "model.save_model": {
         if (!this.#modelController) throw new Error("Model access unavailable");
         const catalog = await this.#modelController.saveModel(command.config);
+        this.#broadcaster.broadcast({
+          type: "model.catalog.updated",
+          payload: catalog,
+        });
+        return catalog;
+      }
+      case "model.delete_model": {
+        if (!this.#modelController) throw new Error("Model access unavailable");
+        const catalog = await this.#modelController.deleteModel(
+          command.providerId,
+          command.modelId,
+        );
         this.#broadcaster.broadcast({
           type: "model.catalog.updated",
           payload: catalog,

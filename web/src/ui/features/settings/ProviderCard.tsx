@@ -1,5 +1,9 @@
 import { For, Show } from "solid-js";
-import type { AgentModel, AgentProvider } from "../../../bridge/agent-contract";
+import type {
+  AgentModel,
+  AgentModelOrderMode,
+  AgentProvider,
+} from "../../../bridge/agent-contract";
 import { useI18n, type Translate } from "../../../i18n/i18n";
 import { Icon } from "../../components/Icon";
 
@@ -18,9 +22,22 @@ export type ProviderCardProps = {
   onEditProvider: () => void;
   onDeleteProvider: () => void;
   onEditModel: (model: AgentModel) => void;
+  onDeleteModel: (model: AgentModel) => void;
   onAddModel: () => void;
   onApiKeyInput: (value: string) => void;
   onModelQueryInput: (value: string) => void;
+  modelOrderMode: AgentModelOrderMode;
+  onModelOrderModeChange: (mode: AgentModelOrderMode) => void;
+  onKeyboardModelReorder: (modelId: string, direction: -1 | 1) => void;
+  onModelDragStart: (model: AgentModel, event: DragEvent) => void;
+  onModelDragEnd: () => void;
+  onModelDragOver: (modelId: string, event: DragEvent) => void;
+  onModelDrop: (event: DragEvent) => void;
+  modelDraggingId?: string;
+  modelDropPosition?: {
+    modelId: string;
+    position: "before" | "after";
+  };
   onKeyboardReorder: (direction: -1 | 1) => void;
   onDragStart: (event: DragEvent) => void;
   onDragEnd: () => void;
@@ -29,15 +46,6 @@ export type ProviderCardProps = {
   dragging: boolean;
   dropPosition?: "before" | "after";
 };
-
-function apiFormatLabel(value: string | undefined, t: Translate): string {
-  if (value === "anthropic-messages")
-    return t("modelAccess.apiFormat.anthropic");
-  if (value === "openai-responses") return t("modelAccess.apiFormat.responses");
-  if (value === "openai-completions")
-    return t("modelAccess.apiFormat.completions");
-  return value || t("modelAccess.apiFormat.native");
-}
 
 function modelAvailability(model: AgentModel, t: Translate): string {
   if (model.availability === "not_found")
@@ -61,6 +69,16 @@ function statusLabel(provider: AgentProvider, t: Translate): string {
 function statusClass(provider: AgentProvider): string {
   if (!provider.enabled) return "disabled";
   return provider.status === "ready" ? "ready" : "attention";
+}
+
+function providerDomain(provider: AgentProvider): string {
+  const baseUrl = provider.config?.baseUrl?.trim();
+  if (!baseUrl) return "—";
+  try {
+    return new URL(baseUrl).hostname || "—";
+  } catch {
+    return "—";
+  }
 }
 
 export function ProviderCard(props: ProviderCardProps) {
@@ -161,19 +179,38 @@ export function ProviderCard(props: ProviderCardProps) {
       <Show when={props.expanded}>
         <div class="model-access__provider-card-detail" id={detailId()}>
           <div class="model-access__detail-actions">
-            <div>
-              <p class="model-access__detail-eyebrow">
-                {props.provider.isBuiltin
-                  ? t("modelAccess.builtInProvider")
-                  : t("modelAccess.customProvider")}
-              </p>
-              <p class="model-access__detail-hint">
-                {t("modelAccess.providerModelCount", {
-                  enabled: props.provider.enabledModelCount,
-                  available: props.provider.availableModelCount,
-                })}
-              </p>
-            </div>
+            <Show when={!props.provider.isBuiltin}>
+              <div class="model-access__provider-summary">
+                <div class="model-access__provider-summary-item">
+                  <strong>{t("modelAccess.customProvider")}</strong>
+                </div>
+                <div class="model-access__provider-summary-item">
+                  <span>{t("modelAccess.providerDomain")}</span>
+                  <strong>{providerDomain(props.provider)}</strong>
+                </div>
+                <div class="model-access__provider-summary-item">
+                  <span>{t("modelAccess.availableModelCount")}</span>
+                  <strong>
+                    {t("modelAccess.availableModelValue", {
+                      count: props.provider.availableModelCount,
+                    })}
+                  </strong>
+                </div>
+              </div>
+            </Show>
+            <Show when={props.provider.isBuiltin}>
+              <div>
+                <p class="model-access__detail-eyebrow">
+                  {t("modelAccess.builtInProvider")}
+                </p>
+                <p class="model-access__detail-hint">
+                  {t("modelAccess.providerModelCount", {
+                    enabled: props.provider.enabledModelCount,
+                    available: props.provider.availableModelCount,
+                  })}
+                </p>
+              </div>
+            </Show>
             <div class="model-access__detail-action-buttons">
               <Show when={props.provider.credentialType === "oauth"}>
                 <button
@@ -192,7 +229,7 @@ export function ProviderCard(props: ProviderCardProps) {
                   type="button"
                   onClick={props.onEditProvider}
                 >
-                  {t("common.edit")}
+                  {t("modelAccess.editProvider")}
                 </button>
                 <button
                   aria-label={t("modelAccess.deleteProvider")}
@@ -201,34 +238,13 @@ export function ProviderCard(props: ProviderCardProps) {
                   type="button"
                   onClick={props.onDeleteProvider}
                 >
-                  {t("common.delete")}
+                  {t("modelAccess.deleteProvider")}
                 </button>
               </Show>
             </div>
           </div>
 
-          <Show when={props.provider.config}>
-            {(config) => (
-              <div class="model-access__provider-summary">
-                <span>{apiFormatLabel(config().apiFormat, t)}</span>
-                <span>{config().baseUrl}</span>
-                <Show when={config().modelsUrl}>
-                  <span>
-                    {t("modelAccess.modelsUrl", { url: config().modelsUrl })}
-                  </span>
-                </Show>
-                <button
-                  class="settings-action settings-action--link"
-                  type="button"
-                  onClick={props.onEditProvider}
-                >
-                  {t("common.edit")}
-                </button>
-              </div>
-            )}
-          </Show>
-
-          <Show when={props.provider.auth.apiKey}>
+          <Show when={props.provider.isBuiltin && props.provider.auth.apiKey}>
             <div class="model-access__auth-row">
               <label class="settings-field settings-field--wide">
                 <span>{t("modelAccess.apiKey")}</span>
@@ -266,31 +282,58 @@ export function ProviderCard(props: ProviderCardProps) {
             <div class="model-access__models-heading">
               <div>
                 <h4>{t("modelAccess.modelList")}</h4>
-                <p>
-                  {t("modelAccess.knownModels", {
-                    count: props.provider.modelCount,
-                  })}
-                </p>
               </div>
-              <label class="model-access__search model-access__search--model">
-                <Icon name="search" size={15} />
-                <span class="sr-only">{t("modelAccess.searchModels")}</span>
-                <input
-                  aria-label={t("modelAccess.searchModels")}
-                  placeholder={t("modelAccess.searchModels")}
-                  type="search"
-                  value={props.modelQuery}
-                  onInput={(event) =>
-                    props.onModelQueryInput(event.currentTarget.value)
-                  }
-                />
-              </label>
+              <div class="model-access__model-tools">
+                <label class="model-access__search model-access__search--model">
+                  <Icon name="search" size={15} />
+                  <span class="sr-only">{t("modelAccess.searchModels")}</span>
+                  <input
+                    aria-label={t("modelAccess.searchModels")}
+                    placeholder={t("modelAccess.searchModels")}
+                    type="search"
+                    value={props.modelQuery}
+                    onInput={(event) =>
+                      props.onModelQueryInput(event.currentTarget.value)
+                    }
+                  />
+                </label>
+                <label class="model-access__model-order">
+                  <span class="sr-only">{t("modelAccess.modelOrder")}</span>
+                  <select
+                    aria-label={t("modelAccess.modelOrder")}
+                    disabled={props.busy}
+                    value={props.modelOrderMode}
+                    onChange={(event) =>
+                      props.onModelOrderModeChange(
+                        event.currentTarget.value as AgentModelOrderMode,
+                      )
+                    }
+                  >
+                    <option value="manual">
+                      {t("modelAccess.modelOrderManual")}
+                    </option>
+                    <option value="automatic">
+                      {t("modelAccess.modelOrderAutomatic")}
+                    </option>
+                  </select>
+                </label>
+              </div>
             </div>
             <div class="model-access__model-list">
               <For each={props.models}>
                 {(model) => (
                   <div
-                    class={`model-access__model-row ${model.enabled ? "" : "is-disabled"}`}
+                    class={`model-access__model-row ${props.modelOrderMode === "manual" ? "is-sortable" : ""} ${props.modelDraggingId === model.id ? "is-dragging" : ""} ${model.enabled ? "" : "is-disabled"}`}
+                    data-drop-position={
+                      props.modelDropPosition?.modelId === model.id
+                        ? props.modelDropPosition.position
+                        : undefined
+                    }
+                    data-model-id={model.id}
+                    onDragOver={(event) =>
+                      props.onModelDragOver(model.id, event)
+                    }
+                    onDrop={props.onModelDrop}
                   >
                     <label class="settings-toggle settings-toggle--model">
                       <span class="sr-only">
@@ -308,12 +351,41 @@ export function ProviderCard(props: ProviderCardProps) {
                       />
                       <span aria-hidden="true" class="settings-toggle__track" />
                     </label>
+                    <Show when={props.modelOrderMode === "manual"}>
+                      <button
+                        aria-keyshortcuts="ArrowUp ArrowDown"
+                        aria-label={t("modelAccess.dragModel", {
+                          label: model.alias || model.name,
+                        })}
+                        class="model-access__model-drag-handle model-access__icon-tile"
+                        draggable={!props.busy}
+                        title={t("modelAccess.dragModel", {
+                          label: model.alias || model.name,
+                        })}
+                        type="button"
+                        onClick={(event) => event.preventDefault()}
+                        onDragEnd={props.onModelDragEnd}
+                        onDragStart={(event) =>
+                          props.onModelDragStart(model, event)
+                        }
+                        onKeyDown={(event) => {
+                          if (
+                            event.key === "ArrowUp" ||
+                            event.key === "ArrowDown"
+                          ) {
+                            event.preventDefault();
+                            props.onKeyboardModelReorder(
+                              model.id,
+                              event.key === "ArrowUp" ? -1 : 1,
+                            );
+                          }
+                        }}
+                      >
+                        <Icon name="grip-vertical" size={16} />
+                      </button>
+                    </Show>
                     <div class="model-access__model-copy">
                       <strong>{model.alias || model.name}</strong>
-                      <small>
-                        {model.alias ? `${model.name} · ` : ""}
-                        {model.id}
-                      </small>
                       <div class="model-access__badges">
                         <span>
                           {model.contextWindow.toLocaleString()}{" "}
@@ -337,23 +409,41 @@ export function ProviderCard(props: ProviderCardProps) {
                               .join(" / ")}
                           </span>
                         </Show>
-                        <Show when={model.availability !== "available"}>
+                        <Show
+                          when={
+                            model.availability === "not_found" ||
+                            model.availability === "unauthenticated"
+                          }
+                        >
                           <span class="is-warning">
                             {modelAvailability(model, t)}
                           </span>
                         </Show>
                       </div>
                     </div>
-                    <button
-                      aria-label={t("modelAccess.editModel", {
-                        label: model.alias || model.name,
-                      })}
-                      class="settings-icon-button"
-                      type="button"
-                      onClick={() => props.onEditModel(model)}
-                    >
-                      {t("common.edit")}
-                    </button>
+                    <div class="model-access__model-actions">
+                      <button
+                        aria-label={t("modelAccess.deleteModelLabel", {
+                          label: model.alias || model.name,
+                        })}
+                        class="settings-icon-button model-access__danger-button"
+                        disabled={props.busy}
+                        type="button"
+                        onClick={() => props.onDeleteModel(model)}
+                      >
+                        {t("modelAccess.deleteModel")}
+                      </button>
+                      <button
+                        aria-label={t("modelAccess.editModel", {
+                          label: model.alias || model.name,
+                        })}
+                        class="settings-icon-button"
+                        type="button"
+                        onClick={() => props.onEditModel(model)}
+                      >
+                        {t("common.edit")}
+                      </button>
+                    </div>
                   </div>
                 )}
               </For>
