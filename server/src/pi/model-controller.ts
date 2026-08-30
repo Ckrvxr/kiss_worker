@@ -13,6 +13,12 @@ import type {
   ApiFormat,
   ThinkingLevel,
 } from "@kiss-worker/protocol";
+import {
+  normalizeProviderOrder,
+  orderModelsByProviderOrder,
+  orderProviders,
+  validateProviderOrder,
+} from "./model-provider-order.js";
 
 const STATE_VERSION = 1;
 const MODEL_INPUTS = ["text", "image", "video"] as const;
@@ -63,6 +69,7 @@ interface PersistedState {
   version: number;
   providers: Record<string, any>;
   models: Record<string, any>;
+  providerOrder?: string[];
 }
 
 function modelKey(providerId: string, modelId: string): string {
@@ -74,7 +81,12 @@ function defaultAuthHeader(apiFormat: ApiFormat): string {
 }
 
 function defaultState(): PersistedState {
-  return { version: STATE_VERSION, providers: {}, models: {} };
+  return {
+    version: STATE_VERSION,
+    providers: {},
+    models: {},
+    providerOrder: [],
+  };
 }
 
 function isRecord(value: unknown): value is Record<string, any> {
@@ -322,6 +334,7 @@ export class ModelController {
         status: settings.enabled ? status : "disabled",
         credentialType: (credentialTypes.get(provider.id) ?? null) as any,
         modelCount: publicModels.length,
+        availableModelCount: publicModels.filter((m) => !m.unavailable).length,
         enabledModelCount: publicModels.filter(
           (m) => m.enabled && !m.unavailable,
         ).length,
@@ -337,14 +350,28 @@ export class ModelController {
       });
     }
 
-    const availableModels = models
+    const providerOrder = normalizeProviderOrder(
+      providers.map((provider) => provider.id),
+      this.#state.providerOrder,
+    );
+    this.#state.providerOrder = providerOrder;
+    const orderedProviders = orderProviders(providers, providerOrder);
+    const orderedModels = orderModelsByProviderOrder(models, providerOrder);
+    const availableModels = orderedModels
       .filter((model) => model.enabled && !model.unavailable)
       .filter((model) => {
-        const provider = providers.find((p) => p.id === model.providerId);
+        const provider = orderedProviders.find(
+          (p) => p.id === model.providerId,
+        );
         return provider && provider.enabled && provider.status === "ready";
       });
 
-    return { providers, providerPresets, models, availableModels };
+    return {
+      providers: orderedProviders,
+      providerPresets,
+      models: orderedModels,
+      availableModels,
+    };
   }
 
   async refresh(providerId?: string): Promise<AgentModelCatalog> {
@@ -421,8 +448,31 @@ export class ModelController {
     const settings = this.#providerState(providerId);
     settings.added = true;
     settings.enabled = true;
+    const existingOrder = this.#state.providerOrder ?? [];
+    const currentProviderIds = this.#runtime
+      .getProviders()
+      .map((provider: any) => provider.id)
+      .filter((id: string) => this.#providerIsAdded(id));
+    this.#state.providerOrder = normalizeProviderOrder(currentProviderIds, [
+      ...existingOrder,
+      providerId,
+    ]);
     await this.#persistConfiguration();
     return this.refresh(providerId);
+  }
+
+  async setProviderOrder(
+    providerIds: readonly string[],
+  ): Promise<AgentModelCatalog> {
+    this.#state = await readJson(this.#statePath, this.#state);
+    const currentProviderIds = this.#runtime
+      .getProviders()
+      .map((provider: any) => provider.id)
+      .filter((providerId: string) => this.#providerIsAdded(providerId));
+    validateProviderOrder(providerIds, currentProviderIds);
+    this.#state.providerOrder = [...providerIds];
+    await this.#persistConfiguration();
+    return this.catalog();
   }
 
   async saveCustomProvider(
@@ -452,6 +502,11 @@ export class ModelController {
       authHeaderName,
     };
     this.#state.providers[id] = provider;
+    const existingOrder = this.#state.providerOrder ?? [];
+    this.#state.providerOrder = normalizeProviderOrder(
+      [...existingOrder, id],
+      existingOrder,
+    );
     await this.#registerCustomProvider(provider);
     await this.#persistConfiguration();
     return this.refresh(id);
@@ -463,6 +518,9 @@ export class ModelController {
     }
     await this.#runtime.logout(providerId).catch(() => undefined);
     delete this.#state.providers[providerId];
+    this.#state.providerOrder = (this.#state.providerOrder ?? []).filter(
+      (id) => id !== providerId,
+    );
     for (const key of Object.keys(this.#state.models)) {
       if (this.#state.models[key]?.providerId === providerId) {
         delete this.#state.models[key];

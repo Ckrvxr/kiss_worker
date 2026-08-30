@@ -563,7 +563,8 @@ void AgentBridgeTest::exposesOnlyTheBusinessSlots() {
                              "addBuiltinProvider",
                              "loginProvider", "logoutProvider",
                              "saveCustomProvider", "deleteCustomProvider",
-                             "setProviderEnabled", "saveModel",
+                             "setProviderEnabled", "setProviderOrder",
+                             "saveModel",
                              "setModelEnabled"}));
 }
 

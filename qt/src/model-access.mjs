@@ -32,7 +32,12 @@ function defaultAuthHeader(apiFormat) {
 }
 
 function defaultState() {
-  return { version: STATE_VERSION, providers: {}, models: {} };
+  return {
+    version: STATE_VERSION,
+    providers: {},
+    models: {},
+    providerOrder: [],
+  };
 }
 
 function isRecord(value) {
@@ -139,6 +144,9 @@ function normalizeState(raw) {
   if (!isRecord(raw)) return state;
   state.providers = isRecord(raw.providers) ? raw.providers : {};
   state.models = isRecord(raw.models) ? raw.models : {};
+  state.providerOrder = Array.isArray(raw.providerOrder)
+    ? raw.providerOrder.filter((id) => typeof id === "string")
+    : [];
   for (const [providerId, provider] of Object.entries(state.providers)) {
     if (!isRecord(provider)) {
       delete state.providers[providerId];
@@ -149,14 +157,51 @@ function normalizeState(raw) {
     }
   }
   for (const [modelKeyValue, model] of Object.entries(state.models)) {
-    if (
-      !isRecord(model) ||
-      !isRecord(state.providers[model.providerId])
-    ) {
+    if (!isRecord(model) || !isRecord(state.providers[model.providerId])) {
       delete state.models[modelKeyValue];
     }
   }
   return state;
+}
+
+function normalizeProviderOrder(providerIds, persistedOrder = []) {
+  const known = new Set(providerIds);
+  const result = [];
+  for (const providerId of persistedOrder) {
+    if (known.has(providerId) && !result.includes(providerId))
+      result.push(providerId);
+  }
+  for (const providerId of providerIds) {
+    if (!result.includes(providerId)) result.push(providerId);
+  }
+  return result;
+}
+
+function validateProviderOrder(providerIds, currentProviderIds) {
+  if (
+    !Array.isArray(providerIds) ||
+    providerIds.length !== currentProviderIds.length ||
+    new Set(providerIds).size !== providerIds.length ||
+    providerIds.some((providerId) => !currentProviderIds.includes(providerId))
+  ) {
+    throw new Error("供应商排序必须包含全部已添加供应商且不能重复。");
+  }
+}
+
+function orderByProvider(items, providerOrder) {
+  const rank = new Map(
+    providerOrder.map((providerId, index) => [providerId, index]),
+  );
+  return items
+    .map((item, index) => ({ item, index }))
+    .sort(
+      (left, right) =>
+        (rank.get(left.item.providerId ?? left.item.id) ??
+          providerOrder.length) -
+          (rank.get(right.item.providerId ?? right.item.id) ??
+            providerOrder.length) || left.index - right.index,
+    )
+    .map(({ item }) => item);
 }
 
 async function readJson(filePath, fallback) {
@@ -782,6 +827,8 @@ export function createModelAccessController({
         status: settings.enabled ? status : "disabled",
         credentialType: credentialTypes.get(provider.id) ?? null,
         modelCount: publicModels.length,
+        availableModelCount: publicModels.filter((model) => !model.unavailable)
+          .length,
         enabledModelCount: publicModels.filter(
           (model) => model.enabled && !model.unavailable,
         ).length,
@@ -796,10 +843,19 @@ export function createModelAccessController({
           : {}),
       });
     }
-    const availableModels = models
+    const providerIds = providers.map((provider) => provider.id);
+    state.providerOrder = normalizeProviderOrder(
+      providerIds,
+      state.providerOrder,
+    );
+    const orderedProviders = orderByProvider(providers, state.providerOrder);
+    const orderedModels = orderByProvider(models, state.providerOrder);
+    const availableModels = orderedModels
       .filter((model) => model.enabled && !model.unavailable)
       .filter((model) => {
-        const provider = providers.find((item) => item.id === model.providerId);
+        const provider = orderedProviders.find(
+          (item) => item.id === model.providerId,
+        );
         return provider?.enabled && provider.status === "ready";
       })
       .map((model) => ({
@@ -819,7 +875,7 @@ export function createModelAccessController({
         availability: "available",
         source: model.source,
       }));
-    const serializedModels = models.map((model) => ({
+    const serializedModels = orderedModels.map((model) => ({
       provider: model.providerId,
       id: model.id,
       name: model.name,
@@ -836,7 +892,7 @@ export function createModelAccessController({
       availability: model.unavailable
         ? "not_found"
         : (() => {
-            const provider = providers.find(
+            const provider = orderedProviders.find(
               (item) => item.id === model.providerId,
             );
             return provider?.status === "ready"
@@ -846,7 +902,7 @@ export function createModelAccessController({
       source: model.source,
     }));
     return {
-      providers,
+      providers: orderedProviders,
       providerPresets,
       models: serializedModels,
       availableModels,
@@ -920,6 +976,10 @@ export function createModelAccessController({
       authHeaderName,
       refreshError: "",
     });
+    state.providerOrder = normalizeProviderOrder(Object.keys(state.providers), [
+      ...state.providerOrder,
+      providerId,
+    ]);
     await persistConfiguration();
     await registerCustomProvider(settings);
     await refreshProvider(providerId);
@@ -936,6 +996,16 @@ export function createModelAccessController({
       enabled: true,
       refreshError: "",
     });
+    state.providerOrder = normalizeProviderOrder(
+      runtime
+        .getProviders()
+        .filter(
+          (candidate) =>
+            providerIsAdded(candidate.id) || candidate.id === providerId,
+        )
+        .map((candidate) => candidate.id),
+      [...state.providerOrder, providerId],
+    );
     await writeJson(statePath, { ...state, version: STATE_VERSION });
     await refreshProvider(providerId);
     return catalog();
@@ -952,6 +1022,7 @@ export function createModelAccessController({
       customProviders.delete(providerId);
     }
     delete state.providers[providerId];
+    state.providerOrder = state.providerOrder.filter((id) => id !== providerId);
     for (const [key, record] of Object.entries(state.models)) {
       if (record?.providerId === providerId) delete state.models[key];
     }
@@ -1023,6 +1094,17 @@ export function createModelAccessController({
     return catalog();
   }
 
+  async function setProviderOrder(providerIds) {
+    const currentProviderIds = runtime
+      .getProviders()
+      .filter((provider) => providerIsAdded(provider.id))
+      .map((provider) => provider.id);
+    validateProviderOrder(providerIds, currentProviderIds);
+    state.providerOrder = [...providerIds];
+    await persistConfiguration();
+    return catalog();
+  }
+
   async function setModelEnabled(providerId, modelId, enabled) {
     const key = modelKey(
       normalizeProviderId(providerId),
@@ -1055,6 +1137,7 @@ export function createModelAccessController({
     deleteProvider,
     saveModel,
     setProviderEnabled,
+    setProviderOrder,
     setModelEnabled,
   };
 }

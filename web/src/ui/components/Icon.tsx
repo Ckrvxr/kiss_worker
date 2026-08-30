@@ -8,9 +8,11 @@ import brandWalmart from "@tabler/icons/outline/brand-walmart.svg?raw";
 import calendar from "@tabler/icons/outline/calendar.svg?raw";
 import chevronDown from "@tabler/icons/outline/chevron-down.svg?raw";
 import chevronRight from "@tabler/icons/outline/chevron-right.svg?raw";
+import chevronUp from "@tabler/icons/outline/chevron-up.svg?raw";
 import clock from "@tabler/icons/outline/clock.svg?raw";
 import code from "@tabler/icons/outline/code.svg?raw";
 import folder from "@tabler/icons/outline/folder.svg?raw";
+import gripVertical from "@tabler/icons/outline/grip-vertical.svg?raw";
 import layoutSidebarLeftCollapse from "@tabler/icons/outline/layout-sidebar-left-collapse.svg?raw";
 import message from "@tabler/icons/outline/message.svg?raw";
 import pin from "@tabler/icons/outline/pin.svg?raw";
@@ -31,11 +33,13 @@ export type IconName =
   | "calendar"
   | "chevron-down"
   | "chevron-right"
+  | "chevron-up"
   | "close"
   | "clock"
   | "code"
   | "collapse"
   | "folder"
+  | "grip-vertical"
   | "graduation"
   | "message"
   | "pin"
@@ -55,11 +59,13 @@ const icons: Record<IconName, string> = {
   calendar,
   "chevron-down": chevronDown,
   "chevron-right": chevronRight,
+  "chevron-up": chevronUp,
   close: x,
   clock,
   code,
   collapse: layoutSidebarLeftCollapse,
   folder,
+  "grip-vertical": gripVertical,
   graduation: school,
   message,
   pin,

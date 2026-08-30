@@ -821,6 +821,34 @@ void AgentBridge::setProviderEnabled(const QString &requestId,
        {QStringLiteral("enabled"), enabled}});
 }
 
+void AgentBridge::setProviderOrder(const QString &requestId,
+                                   const QJsonArray &providerIds) {
+  QSet<QString> seen;
+  if (!validModelRequest(requestId) || providerIds.size() > 1000) {
+    emit modelResponse(requestId, {{QStringLiteral("success"), false},
+                                   {QStringLiteral("error"),
+                                    QStringLiteral("供应商排序无效。")}});
+    return;
+  }
+  for (const QJsonValue &value : providerIds) {
+    const QString providerId = value.toString();
+    if (!value.isString() || !validModelProvider(providerId) ||
+        seen.contains(providerId)) {
+      emit modelResponse(requestId, {{QStringLiteral("success"), false},
+                                     {QStringLiteral("error"),
+                                      QStringLiteral("供应商排序无效。")}});
+      return;
+    }
+    seen.insert(providerId);
+  }
+  sendNodeCommand(
+      requestId,
+      {{QStringLiteral("type"), QStringLiteral("set_provider_order")},
+       {QStringLiteral("scope"), QStringLiteral("model")},
+       {QStringLiteral("id"), requestId},
+       {QStringLiteral("providerIds"), providerIds}});
+}
+
 void AgentBridge::saveModel(const QString &requestId,
                             const QJsonObject &config) {
   if (!validModelRequest(requestId) || config.isEmpty() ||

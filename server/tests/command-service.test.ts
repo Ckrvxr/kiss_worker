@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type {
   ServerInstanceId,
   SessionId,
@@ -11,6 +11,49 @@ import { CommandService } from "../src/application/command-service.js";
 import { SessionRegistry } from "../src/pi/session-registry.js";
 
 describe("command service idempotency and receipts", () => {
+  it("routes provider ordering through the model controller", async () => {
+    const db = new AppDatabase(":memory:");
+    const broadcaster = new EventBroadcaster("test-server" as ServerInstanceId);
+    const orderedCatalog = {
+      providers: [],
+      providerPresets: [],
+      models: [],
+      availableModels: [],
+    };
+    const modelController = {
+      setProviderOrder: vi.fn(async (providerIds: string[]) => {
+        expect(providerIds).toEqual(["ollama", "openrouter"]);
+        return orderedCatalog;
+      }),
+    };
+    const registry = new SessionRegistry(
+      { create: async () => ({}) } as any,
+      () => {},
+    );
+    const sessionService = new SessionService(db, registry, broadcaster);
+    const commandService = new CommandService(
+      db,
+      sessionService,
+      broadcaster,
+      modelController as any,
+    );
+
+    const receipt = await commandService.execute({
+      clientCommandId: "cmd-provider-order",
+      command: {
+        type: "model.provider.set_order",
+        providerIds: ["ollama", "openrouter"],
+      },
+    });
+
+    expect(receipt.state).toBe("succeeded");
+    expect(modelController.setProviderOrder).toHaveBeenCalledWith([
+      "ollama",
+      "openrouter",
+    ]);
+    await registry.dispose();
+  });
+
   it("routes a runtime model update through the managed session", async () => {
     const db = new AppDatabase(":memory:");
     const broadcaster = new EventBroadcaster("test-server" as ServerInstanceId);

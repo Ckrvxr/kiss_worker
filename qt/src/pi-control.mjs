@@ -62,6 +62,7 @@ function safeMessage(command) {
     case "save_model":
       return "模型配置保存失败。";
     case "set_provider_enabled":
+    case "set_provider_order":
     case "set_model_enabled":
       return "模型接入状态更新失败。";
     case "open_session":
@@ -673,6 +674,17 @@ async function handleModelCommand(command) {
       id,
       await modelAccess.setProviderEnabled(providerId, command.enabled),
     );
+    return;
+  }
+  if (name === "set_provider_order") {
+    if (
+      !Array.isArray(command.providerIds) ||
+      command.providerIds.some((providerId) => typeof providerId !== "string")
+    ) {
+      failure(id, "供应商排序无效。");
+      return;
+    }
+    success(id, await modelAccess.setProviderOrder(command.providerIds));
     return;
   }
   if (name === "save_model") {

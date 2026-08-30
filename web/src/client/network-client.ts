@@ -647,6 +647,14 @@ export class NetworkAgentClient implements AgentBridge {
     return res as AgentModelCatalog;
   }
 
+  async setProviderOrder(providerIds: string[]): Promise<AgentModelCatalog> {
+    const res = await this.command({
+      type: "model.provider.set_order",
+      providerIds,
+    });
+    return res as AgentModelCatalog;
+  }
+
   async saveModel(input: AgentModelConfigInput): Promise<AgentModelCatalog> {
     const res = await this.command({
       type: "model.save_model",

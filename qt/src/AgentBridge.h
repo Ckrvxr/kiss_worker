@@ -58,6 +58,8 @@ class AgentBridge : public QObject {
                             const QString &providerId);
   void setProviderEnabled(const QString &requestId, const QString &providerId,
                           bool enabled);
+  void setProviderOrder(const QString &requestId,
+                        const QJsonArray &providerIds);
   void saveModel(const QString &requestId, const QJsonObject &config);
   void setModelEnabled(const QString &requestId, const QString &providerId,
                        const QString &modelId, bool enabled);

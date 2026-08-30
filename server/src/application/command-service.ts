@@ -330,6 +330,17 @@ export class CommandService {
         });
         return catalog;
       }
+      case "model.provider.set_order": {
+        if (!this.#modelController) throw new Error("Model access unavailable");
+        const catalog = await this.#modelController.setProviderOrder(
+          command.providerIds,
+        );
+        this.#broadcaster.broadcast({
+          type: "model.catalog.updated",
+          payload: catalog,
+        });
+        return catalog;
+      }
       case "model.save_model": {
         if (!this.#modelController) throw new Error("Model access unavailable");
         const catalog = await this.#modelController.saveModel(command.config);

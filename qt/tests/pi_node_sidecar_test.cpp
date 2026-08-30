@@ -1,6 +1,7 @@
 #include <QtTest/QtTest>
 
 #include <QDir>
+#include <QJsonArray>
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -286,6 +287,27 @@ void PiNodeSidecarTest::refreshesAndPersistsCustomProviderModels() {
     }
   }
   QVERIFY(foundRemoteModel);
+
+  QVERIFY(process.send({
+      {QStringLiteral("type"), QStringLiteral("set_provider_order")},
+      {QStringLiteral("scope"), QStringLiteral("model")},
+      {QStringLiteral("id"), QStringLiteral("provider-order")},
+      {QStringLiteral("providerIds"), QJsonArray{QStringLiteral("local-test")}},
+  }));
+  const QJsonObject orderResponse =
+      waitForResponse(events, QStringLiteral("provider-order"));
+  QVERIFY2(!orderResponse.isEmpty(), "Provider order response is missing.");
+  QVERIFY(orderResponse.value(QStringLiteral("success")).toBool());
+  const QJsonArray orderedProviders =
+      orderResponse.value(QStringLiteral("data"))
+          .toObject()
+          .value(QStringLiteral("providers"))
+          .toArray();
+  QCOMPARE(orderedProviders.size(), 1);
+  QCOMPARE(orderedProviders.first().toObject()
+               .value(QStringLiteral("availableModelCount"))
+               .toInt(),
+           1);
 
   QVERIFY(process.send({
       {QStringLiteral("type"), QStringLiteral("set_api_key")},

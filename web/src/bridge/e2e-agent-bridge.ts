@@ -45,6 +45,7 @@ export function createE2EAgentBridge(): RuntimeAgentBridge {
         status: "ready",
         credentialType: "api_key",
         modelCount: 2,
+        availableModelCount: 2,
         enabledModelCount: 2,
       },
     ],
@@ -166,6 +167,17 @@ export function createE2EAgentBridge(): RuntimeAgentBridge {
         throw new Error("Unknown provider preset");
       hasAddedBuiltinProvider = true;
       return modelCatalog;
+    },
+    setProviderOrder: async (providerIds) => {
+      const providers = providerIds
+        .map((providerId) =>
+          modelCatalog.providers.find((provider) => provider.id === providerId),
+        )
+        .filter(
+          (provider): provider is AgentModelCatalog["providers"][number] =>
+            Boolean(provider),
+        );
+      return { ...modelCatalog, providers };
     },
     deleteCustomProvider: async () => {
       hasAddedBuiltinProvider = false;

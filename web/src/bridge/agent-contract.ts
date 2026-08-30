@@ -108,6 +108,7 @@ export type AgentProvider = {
   status: "ready" | "not_configured" | "error" | "disabled";
   credentialType: "api_key" | "oauth" | null;
   modelCount: number;
+  availableModelCount: number;
   enabledModelCount: number;
   config?: AgentProviderConfig;
   refreshError?: string;
@@ -305,6 +306,7 @@ export interface AgentBridge {
     providerId: string;
     enabled: boolean;
   }): Promise<AgentModelCatalog>;
+  setProviderOrder?(providerIds: string[]): Promise<AgentModelCatalog>;
   saveModel?(input: AgentModelConfigInput): Promise<AgentModelCatalog>;
   setModelEnabled?(input: {
     providerId: string;

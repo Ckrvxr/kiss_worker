@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   AppSnapshotSchema,
+  AgentProviderSchema,
   CommandEnvelopeSchema,
   CommandReceiptSchema,
   EnvironmentIntegrityResponseSchema,
@@ -90,6 +91,36 @@ describe("official protocol schemas", () => {
       }),
     ).toBe(true);
     expect(Value.Check(AppSnapshotSchema, snapshot)).toBe(true);
+  });
+
+  it("accepts provider availability counts and an explicit provider order command", () => {
+    expect(
+      Value.Check(AgentProviderSchema, {
+        id: "openrouter",
+        name: "OpenRouter",
+        alias: "",
+        isBuiltin: true,
+        enabled: true,
+        auth: { apiKey: true, oauth: false },
+        status: "ready",
+        credentialType: "api_key",
+        modelCount: 3,
+        availableModelCount: 2,
+        enabledModelCount: 1,
+      }),
+    ).toBe(true);
+    expect(
+      Value.Check(OfficialCommandSchema, {
+        type: "model.provider.set_order",
+        providerIds: ["openrouter", "ollama"],
+      }),
+    ).toBe(true);
+    expect(
+      Value.Check(OfficialCommandSchema, {
+        type: "model.provider.set_order",
+        providerIds: ["openrouter", "openrouter"],
+      }),
+    ).toBe(false);
   });
 
   it("accepts optional message creation timestamps", () => {

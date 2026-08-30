@@ -167,6 +167,36 @@ describe("NetworkAgentClient", () => {
     }
   });
 
+  it("sends the complete provider order and returns the updated catalog", async () => {
+    const catalog = {
+      providers: [],
+      providerPresets: [],
+      models: [],
+      availableModels: [],
+    };
+    let postedCommand: any;
+    globalThis.fetch = vi.fn(
+      async (_url: RequestInfo | URL, init?: RequestInit) => {
+        postedCommand = JSON.parse(String(init?.body));
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ state: "succeeded", result: catalog }),
+        };
+      },
+    ) as unknown as typeof fetch;
+
+    const client = new NetworkAgentClient("http://127.0.0.1:4173");
+    await expect(
+      client.setProviderOrder(["ollama", "openrouter"]),
+    ).resolves.toEqual(catalog);
+
+    expect(postedCommand.command).toEqual({
+      type: "model.provider.set_order",
+      providerIds: ["ollama", "openrouter"],
+    });
+  });
+
   it("preserves message creation timestamps when opening a session", async () => {
     globalThis.fetch = vi.fn(
       async (_url: RequestInfo | URL, init?: RequestInit) => {

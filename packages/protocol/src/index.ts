@@ -222,6 +222,7 @@ export const AgentProviderSchema = strictObject({
     Type.Null(),
   ]),
   modelCount: Type.Integer({ minimum: 0 }),
+  availableModelCount: Type.Integer({ minimum: 0 }),
   enabledModelCount: Type.Integer({ minimum: 0 }),
   config: Type.Optional(AgentProviderConfigSchema),
   refreshError: Type.Optional(Type.String({ maxLength: 4096 })),
@@ -589,6 +590,13 @@ export const OfficialCommandSchema = Type.Union([
     type: Type.Literal("model.provider.set_enabled"),
     providerId: Type.String({ minLength: 1, maxLength: 128 }),
     enabled: Type.Boolean(),
+  }),
+  strictObject({
+    type: Type.Literal("model.provider.set_order"),
+    providerIds: Type.Array(Type.String({ minLength: 1, maxLength: 128 }), {
+      uniqueItems: true,
+      maxItems: 1000,
+    }),
   }),
   strictObject({
     type: Type.Literal("model.save_model"),

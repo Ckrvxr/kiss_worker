@@ -115,8 +115,8 @@ try {
   runBrowser(["wait", "300"]);
   const emptyModelAccessState = readBrowserJson(
     `JSON.stringify({
-      providers: document.querySelectorAll('.model-access__provider').length,
-      emptyTitle: document.querySelector('.model-access__empty-state h3')?.textContent?.trim(),
+      providers: document.querySelectorAll('.model-access__provider-card').length,
+      emptyTitle: document.querySelector('.model-access__add-card-trigger strong')?.textContent?.trim(),
       overflow: document.documentElement.scrollWidth > window.innerWidth,
     })`,
   );
@@ -131,14 +131,16 @@ try {
   }
   runBrowser(["click", 'button[aria-label="Add provider"]']);
   runBrowser(["wait", "100"]);
-  runBrowser(["click", ".model-access__provider-preset"]);
-  runBrowser(["click", ".settings-modal__footer button:last-child"]);
+  runBrowser(["click", 'button[aria-label="OpenRouter"]']);
   runBrowser(["wait", "300"]);
   const addedModelAccessState = readBrowserJson(
     `JSON.stringify({
-      providers: document.querySelectorAll('.model-access__provider').length,
+      providers: document.querySelectorAll('.model-access__provider-card').length,
       dialogs: document.querySelectorAll('[role="dialog"]').length,
-      title: document.querySelector('.model-access__detail-title h3')?.textContent?.trim(),
+      title: document.querySelector('.model-access__provider-card-heading > strong')?.textContent?.trim(),
+      expanded: document.querySelector('[aria-label="Collapse OpenRouter"]')?.getAttribute('aria-expanded'),
+      providerSearch: Boolean(document.querySelector('.model-access__provider-search')),
+      orderButtons: document.querySelectorAll('.model-access__order-button').length,
       overflow: document.documentElement.scrollWidth > window.innerWidth,
     })`,
   );
@@ -146,6 +148,9 @@ try {
     addedModelAccessState.providers !== 1 ||
     addedModelAccessState.dialogs !== 0 ||
     addedModelAccessState.title !== "OpenRouter" ||
+    addedModelAccessState.expanded !== "true" ||
+    addedModelAccessState.providerSearch ||
+    addedModelAccessState.orderButtons !== 0 ||
     addedModelAccessState.overflow
   ) {
     throw new Error(

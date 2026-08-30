@@ -1,9 +1,8 @@
 import {
   For,
   Show,
-  createMemo,
-  createSignal,
   createEffect,
+  createSignal,
   onCleanup,
   onMount,
 } from "solid-js";
@@ -13,10 +12,11 @@ import type {
   AgentModelCatalog,
   AgentProvider,
 } from "../../../bridge/agent-contract";
+import { useI18n } from "../../../i18n/i18n";
+import { Icon } from "../../components/Icon";
 import { ModelConfigDialog } from "./ModelConfigDialog";
-import { ProviderPresetDialog } from "./ProviderPresetDialog";
+import { ProviderCard } from "./ProviderCard";
 import { ProviderConfigDialog } from "./ProviderConfigDialog";
-import { useI18n, type Translate } from "../../../i18n/i18n";
 
 export type ModelAccessPanelProps = {
   agentBridge?: AgentBridge;
@@ -31,88 +31,61 @@ const emptyCatalog: AgentModelCatalog = {
   availableModels: [],
 };
 
-function apiFormatLabel(value: string | undefined, t: Translate): string {
-  if (value === "anthropic-messages")
-    return t("modelAccess.apiFormat.anthropic");
-  if (value === "openai-responses") return t("modelAccess.apiFormat.responses");
-  if (value === "openai-completions")
-    return t("modelAccess.apiFormat.completions");
-  return value || t("modelAccess.apiFormat.native");
-}
-
-function modelAvailability(model: AgentModel, t: Translate): string {
-  if (model.availability === "not_found")
-    return t("modelAccess.availability.notFound");
-  if (model.availability === "unauthenticated")
-    return t("modelAccess.availability.unauthenticated");
-  return model.source === "manual"
-    ? t("modelAccess.availability.manual")
-    : t("modelAccess.availability.connected");
-}
-
 export function ModelAccessPanel(props: ModelAccessPanelProps) {
   const { t } = useI18n();
   const [catalog, setCatalog] = createSignal<AgentModelCatalog>(emptyCatalog);
-  const [selectedProviderId, setSelectedProviderId] = createSignal<string>();
-  const [providerQuery, setProviderQuery] = createSignal("");
-  const [modelQuery, setModelQuery] = createSignal("");
-  const [apiKey, setApiKey] = createSignal("");
+  const [expandedProviderIds, setExpandedProviderIds] = createSignal<string[]>(
+    [],
+  );
+  const [modelQueries, setModelQueries] = createSignal<Record<string, string>>(
+    {},
+  );
+  const [apiKeys, setApiKeys] = createSignal<Record<string, string>>({});
   const [busy, setBusy] = createSignal(false);
   const [feedback, setFeedback] = createSignal<string>();
   const [catalogLoaded, setCatalogLoaded] = createSignal(false);
-  const [providerPresetDialogOpen, setProviderPresetDialogOpen] =
-    createSignal(false);
+  const [addProviderOpen, setAddProviderOpen] = createSignal(false);
   const [providerDialogOpen, setProviderDialogOpen] = createSignal(false);
   const [modelDialogOpen, setModelDialogOpen] = createSignal(false);
   const [editingProvider, setEditingProvider] = createSignal<AgentProvider>();
   const [editingModel, setEditingModel] = createSignal<AgentModel>();
-  let apiKeySaveTimer: number | undefined;
-  let apiKeySaveVersion = 0;
+  const [editingModelProviderId, setEditingModelProviderId] =
+    createSignal<string>();
+  const [draggedProviderId, setDraggedProviderId] = createSignal<string>();
+  const [dragOriginProviderIds, setDragOriginProviderIds] = createSignal<
+    string[]
+  >([]);
+  const [dropIndicator, setDropIndicator] = createSignal<{
+    providerId: string;
+    position: "before" | "after";
+  }>();
+  const apiKeySaveTimers = new Map<string, number>();
+  const apiKeySaveVersions = new Map<string, number>();
+  let dragPreview: HTMLDivElement | undefined;
+  let dragDropHandled = false;
 
   createEffect(() => {
     props.onFeedback?.(feedback());
   });
 
-  const selectedProvider = createMemo(() =>
-    catalog().providers.find(
-      (provider) => provider.id === selectedProviderId(),
-    ),
-  );
-  const filteredProviders = createMemo(() => {
-    const normalized = providerQuery().trim().toLowerCase();
-    return normalized
-      ? catalog().providers.filter((provider) =>
-          `${provider.name} ${provider.id} ${provider.alias}`
-            .toLowerCase()
-            .includes(normalized),
-        )
-      : catalog().providers;
-  });
-  const selectedModels = createMemo(() => {
-    const normalized = modelQuery().trim().toLowerCase();
-    const providerId = selectedProviderId();
-    return catalog()
-      .models.filter(
-        (model) => (model.providerId ?? model.provider) === providerId,
-      )
-      .filter(
-        (model) =>
-          !normalized ||
-          `${model.name} ${model.alias} ${model.id}`
-            .toLowerCase()
-            .includes(normalized),
-      )
-      .sort((left, right) => Number(right.enabled) - Number(left.enabled));
-  });
   const applyCatalog = (next: AgentModelCatalog) => {
     setCatalog(next);
     props.onCatalogChange?.(next);
-    if (
-      !selectedProviderId() ||
-      !next.providers.some((provider) => provider.id === selectedProviderId())
-    ) {
-      setSelectedProviderId(next.providers[0]?.id);
-    }
+    const providerIds = new Set(next.providers.map((provider) => provider.id));
+    setExpandedProviderIds((current) =>
+      current.filter((providerId) => providerIds.has(providerId)),
+    );
+  };
+
+  const setExpanded = (providerId: string, expanded: boolean) => {
+    setExpandedProviderIds((current) => {
+      if (expanded) {
+        return current.includes(providerId)
+          ? current
+          : [...current, providerId];
+      }
+      return current.filter((id) => id !== providerId);
+    });
   };
 
   const reload = async (providerId?: string, message?: string) => {
@@ -149,9 +122,10 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
     setBusy(true);
     setFeedback(undefined);
     try {
-      applyCatalog(await props.agentBridge.addBuiltinProvider(providerId));
-      setSelectedProviderId(providerId);
-      setProviderPresetDialogOpen(false);
+      const next = await props.agentBridge.addBuiltinProvider(providerId);
+      applyCatalog(next);
+      setExpanded(providerId, true);
+      setAddProviderOpen(false);
       setFeedback(
         t("modelAccess.providerAdded", { name: preset?.name ?? providerId }),
       );
@@ -166,27 +140,12 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
     }
   };
 
-  const selectProvider = (provider: AgentProvider) => {
-    if (provider.id === selectedProviderId()) return;
-    if (apiKeySaveTimer !== undefined) {
-      window.clearTimeout(apiKeySaveTimer);
-      apiKeySaveTimer = undefined;
-    }
-    apiKeySaveVersion += 1;
-    setApiKey("");
-    setSelectedProviderId(provider.id);
-    setModelQuery("");
-    void reload(
-      provider.id,
-      t("modelAccess.providerRefreshed", { name: provider.name }),
+  const saveApiKey = async (providerId: string, value: string) => {
+    const provider = catalog().providers.find(
+      (candidate) => candidate.id === providerId,
     );
-  };
-
-  const saveApiKey = async (value: string) => {
-    const provider = selectedProvider();
     if (!provider || !value || !props.agentBridge?.setProviderApiKey) return;
-    const providerId = provider.id;
-    const saveVersion = apiKeySaveVersion;
+    const saveVersion = apiKeySaveVersions.get(providerId) ?? 0;
     setBusy(true);
     try {
       applyCatalog(
@@ -196,15 +155,18 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
         }),
       );
       if (
-        saveVersion === apiKeySaveVersion &&
-        selectedProviderId() === providerId &&
-        apiKey() === value
+        saveVersion === (apiKeySaveVersions.get(providerId) ?? 0) &&
+        apiKeys()[providerId] === value
       ) {
-        setApiKey("");
+        setApiKeys((current) => {
+          const next = { ...current };
+          delete next[providerId];
+          return next;
+        });
         setFeedback(t("modelAccess.apiKeySaved", { name: provider.name }));
       }
     } catch (error: unknown) {
-      if (saveVersion === apiKeySaveVersion) {
+      if (saveVersion === (apiKeySaveVersions.get(providerId) ?? 0)) {
         setFeedback(
           error instanceof Error
             ? error.message
@@ -216,24 +178,30 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
     }
   };
 
-  const scheduleApiKeySave = (value: string) => {
-    setApiKey(value);
-    if (apiKeySaveTimer !== undefined) window.clearTimeout(apiKeySaveTimer);
-    apiKeySaveTimer = undefined;
+  const scheduleApiKeySave = (providerId: string, value: string) => {
+    setApiKeys((current) => ({ ...current, [providerId]: value }));
+    const timer = apiKeySaveTimers.get(providerId);
+    if (timer !== undefined) window.clearTimeout(timer);
+    apiKeySaveTimers.delete(providerId);
+    apiKeySaveVersions.set(
+      providerId,
+      (apiKeySaveVersions.get(providerId) ?? 0) + 1,
+    );
     if (!value) return;
-    apiKeySaveTimer = window.setTimeout(() => {
-      apiKeySaveTimer = undefined;
-      void saveApiKey(value);
+    const nextTimer = window.setTimeout(() => {
+      apiKeySaveTimers.delete(providerId);
+      void saveApiKey(providerId, value);
     }, 400);
+    apiKeySaveTimers.set(providerId, nextTimer);
   };
 
   onCleanup(() => {
-    if (apiKeySaveTimer !== undefined) window.clearTimeout(apiKeySaveTimer);
+    for (const timer of apiKeySaveTimers.values()) window.clearTimeout(timer);
+    dragPreview?.remove();
   });
 
-  const login = async () => {
-    const provider = selectedProvider();
-    if (!provider || !props.agentBridge?.loginProvider) return;
+  const login = async (provider: AgentProvider) => {
+    if (!props.agentBridge?.loginProvider) return;
     setBusy(true);
     setFeedback(t("modelAccess.oauthInProgress"));
     try {
@@ -248,9 +216,8 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
     }
   };
 
-  const logout = async () => {
-    const provider = selectedProvider();
-    if (!provider || !props.agentBridge?.logoutProvider) return;
+  const logout = async (provider: AgentProvider) => {
+    if (!props.agentBridge?.logoutProvider) return;
     setBusy(true);
     try {
       applyCatalog(await props.agentBridge.logoutProvider(provider.id));
@@ -287,13 +254,13 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
     }
   };
 
-  const toggleModel = async (model: AgentModel) => {
+  const toggleModel = async (model: AgentModel, providerId: string) => {
     if (!props.agentBridge?.setModelEnabled) return;
     setBusy(true);
     try {
       applyCatalog(
         await props.agentBridge.setModelEnabled({
-          providerId: model.providerId ?? model.provider ?? "",
+          providerId,
           modelId: model.id,
           enabled: !model.enabled,
         }),
@@ -320,24 +287,24 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
       setProviderDialogOpen(false);
       setEditingProvider(undefined);
       const saved = next.providers.find(
-        (provider) => provider.name === input.name,
+        (provider) =>
+          provider.id === input.providerId || provider.name === input.name,
       );
-      if (saved) setSelectedProviderId(saved.id);
+      if (saved) setExpanded(saved.id, true);
       setFeedback(t("modelAccess.providerSaved", { name: input.name }));
     } catch (error: unknown) {
       setFeedback(
         error instanceof Error
           ? error.message
-          : t("modelAccess.providerDeleteFailed"),
+          : t("modelAccess.providerSaveFailed"),
       );
     } finally {
       setBusy(false);
     }
   };
 
-  const deleteProvider = async () => {
-    const provider = selectedProvider();
-    if (!provider || !props.agentBridge?.deleteCustomProvider) return;
+  const deleteProvider = async (provider: AgentProvider) => {
+    if (!props.agentBridge?.deleteCustomProvider) return;
     if (
       !window.confirm(
         t("modelAccess.confirmDeleteProvider", { name: provider.name }),
@@ -361,6 +328,7 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
 
   const saveModel = async (
     input: Parameters<NonNullable<AgentBridge["saveModel"]>>[0],
+    providerId: string,
   ) => {
     if (!props.agentBridge?.saveModel) return;
     setBusy(true);
@@ -368,11 +336,12 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
       applyCatalog(
         await props.agentBridge.saveModel({
           ...input,
-          providerId: selectedProviderId() ?? input.providerId,
+          providerId,
         }),
       );
       setModelDialogOpen(false);
       setEditingModel(undefined);
+      setEditingModelProviderId(undefined);
       setFeedback(t("modelAccess.modelSaved", { name: input.modelId }));
     } catch (error: unknown) {
       setFeedback(
@@ -385,7 +354,205 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
     }
   };
 
-  onMount(() => void reload());
+  const setProviderOrder = async (
+    providerIds: string[],
+    rollbackOrder?: string[],
+  ) => {
+    if (!props.agentBridge?.setProviderOrder) {
+      if (rollbackOrder) reorderCatalogProviders(rollbackOrder);
+      setFeedback(t("modelAccess.noHost"));
+      return;
+    }
+    setBusy(true);
+    try {
+      applyCatalog(await props.agentBridge.setProviderOrder(providerIds));
+    } catch (error: unknown) {
+      setFeedback(
+        error instanceof Error
+          ? error.message
+          : t("modelAccess.providerOrderFailed"),
+      );
+      if (rollbackOrder) reorderCatalogProviders(rollbackOrder);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const reorderCatalogProviders = (providerIds: string[]) => {
+    const current = catalog();
+    const providerById = new Map(
+      current.providers.map((provider) => [provider.id, provider]),
+    );
+    const providers = providerIds
+      .map((providerId) => providerById.get(providerId))
+      .filter((provider): provider is AgentProvider => Boolean(provider));
+    if (providers.length !== current.providers.length) return;
+
+    const providerPositions = new Map(
+      providers.map((provider, index) => [provider.id, index]),
+    );
+    const availableModels = [...current.availableModels].sort(
+      (left, right) =>
+        (providerPositions.get(left.providerId ?? left.provider ?? "") ?? 0) -
+        (providerPositions.get(right.providerId ?? right.provider ?? "") ?? 0),
+    );
+    const next = { ...current, providers, availableModels };
+    setCatalog(next);
+    props.onCatalogChange?.(next);
+  };
+
+  const reorderProvider = (providerId: string, direction: -1 | 1) => {
+    const providerIds = catalog().providers.map((provider) => provider.id);
+    const index = providerIds.indexOf(providerId);
+    const nextIndex = index + direction;
+    if (index < 0 || nextIndex < 0 || nextIndex >= providerIds.length) return;
+    [providerIds[index], providerIds[nextIndex]] = [
+      providerIds[nextIndex],
+      providerIds[index],
+    ];
+    void setProviderOrder(providerIds);
+  };
+
+  const handleProviderDragStart = (providerId: string, event: DragEvent) => {
+    const provider = catalog().providers.find(
+      (candidate) => candidate.id === providerId,
+    );
+    setDragOriginProviderIds(
+      catalog().providers.map((candidate) => candidate.id),
+    );
+    dragDropHandled = false;
+    setDraggedProviderId(providerId);
+    setDropIndicator(undefined);
+    event.dataTransfer?.setData("text/plain", providerId);
+    if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
+    if (dragPreview && provider) {
+      dragPreview.textContent = provider.alias || provider.name;
+      event.dataTransfer?.setDragImage(dragPreview, 18, 18);
+    }
+  };
+
+  const providerIdFromDrag = (event: DragEvent) =>
+    event.dataTransfer?.getData?.("text/plain") || draggedProviderId();
+
+  const handleProviderDragOver = (
+    targetProviderId: string,
+    event: DragEvent,
+  ) => {
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+    const sourceProviderId = providerIdFromDrag(event);
+    if (!sourceProviderId) return;
+
+    const target = event.currentTarget as HTMLElement;
+    const bounds = target.getBoundingClientRect();
+    const position =
+      event.clientY < bounds.top + bounds.height / 2 ? "before" : "after";
+    setDropIndicator({ providerId: targetProviderId, position });
+
+    if (sourceProviderId === targetProviderId) return;
+    const providerIds = catalog().providers.map((provider) => provider.id);
+    const sourceIndex = providerIds.indexOf(sourceProviderId);
+    const targetIndex = providerIds.indexOf(targetProviderId);
+    if (sourceIndex < 0 || targetIndex < 0) return;
+    providerIds.splice(sourceIndex, 1);
+    const insertionIndex =
+      targetIndex -
+      (sourceIndex < targetIndex ? 1 : 0) +
+      (position === "after" ? 1 : 0);
+    providerIds.splice(insertionIndex, 0, sourceProviderId);
+    reorderCatalogProviders(providerIds);
+  };
+
+  const handleProviderDragOverEnd = (event: DragEvent) => {
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+    const sourceProviderId = providerIdFromDrag(event);
+    const lastProviderId = catalog().providers.at(-1)?.id;
+    if (!sourceProviderId || !lastProviderId) return;
+    setDropIndicator({ providerId: lastProviderId, position: "after" });
+    if (sourceProviderId === lastProviderId) return;
+
+    const providerIds = catalog().providers.map((provider) => provider.id);
+    const sourceIndex = providerIds.indexOf(sourceProviderId);
+    if (sourceIndex < 0) return;
+    providerIds.splice(sourceIndex, 1);
+    providerIds.push(sourceProviderId);
+    reorderCatalogProviders(providerIds);
+  };
+
+  const persistDraggedOrder = () => {
+    const providerIds = catalog().providers.map((provider) => provider.id);
+    if (
+      providerIds.length === dragOriginProviderIds().length &&
+      providerIds.every(
+        (providerId, index) => providerId === dragOriginProviderIds()[index],
+      )
+    )
+      return;
+    void setProviderOrder(providerIds, dragOriginProviderIds());
+  };
+
+  const handleProviderDrop = (event: DragEvent) => {
+    event.preventDefault();
+    if (!providerIdFromDrag(event)) return;
+    dragDropHandled = true;
+    persistDraggedOrder();
+    setDropIndicator(undefined);
+  };
+
+  const handleProviderDragEnd = () => {
+    const currentProviderIds = catalog().providers.map(
+      (provider) => provider.id,
+    );
+    const originProviderIds = dragOriginProviderIds();
+    if (
+      !dragDropHandled &&
+      originProviderIds.length > 0 &&
+      currentProviderIds.length === originProviderIds.length &&
+      currentProviderIds.some(
+        (providerId, index) => providerId !== originProviderIds[index],
+      )
+    ) {
+      reorderCatalogProviders(originProviderIds);
+    }
+    setDraggedProviderId(undefined);
+    setDragOriginProviderIds([]);
+    setDropIndicator(undefined);
+    dragDropHandled = false;
+  };
+
+  const modelsForProvider = (providerId: string) => {
+    const normalized = (modelQueries()[providerId] ?? "").trim().toLowerCase();
+    return catalog()
+      .models.filter(
+        (model) => (model.providerId ?? model.provider) === providerId,
+      )
+      .filter(
+        (model) =>
+          !normalized ||
+          `${model.name} ${model.alias} ${model.id}`
+            .toLowerCase()
+            .includes(normalized),
+      );
+  };
+
+  const closeProviderDialog = () => {
+    setProviderDialogOpen(false);
+    setEditingProvider(undefined);
+  };
+
+  const closeModelDialog = () => {
+    setModelDialogOpen(false);
+    setEditingModel(undefined);
+    setEditingModelProviderId(undefined);
+  };
+
+  onMount(() => {
+    dragPreview = document.createElement("div");
+    dragPreview.className = "model-access__drag-preview";
+    document.body.append(dragPreview);
+    void reload();
+  });
 
   return (
     <section aria-label={t("modelAccess.aria")} class="model-access">
@@ -396,29 +563,6 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
         </div>
       </div>
 
-      <div class="model-access__toolbar">
-        <Show when={catalog().providers.length > 0}>
-          <label class="model-access__search">
-            <span class="sr-only">{t("modelAccess.searchProviders")}</span>
-            <input
-              aria-label={t("modelAccess.searchProviders")}
-              placeholder={t("modelAccess.searchProviders")}
-              type="search"
-              value={providerQuery()}
-              onInput={(event) => setProviderQuery(event.currentTarget.value)}
-            />
-          </label>
-        </Show>
-        <button
-          aria-label={t("modelAccess.addProvider")}
-          class="settings-action settings-action--muted"
-          type="button"
-          onClick={() => setProviderPresetDialogOpen(true)}
-        >
-          ＋ {t("modelAccess.addProvider")}
-        </button>
-      </div>
-
       <Show
         when={catalogLoaded()}
         fallback={
@@ -427,433 +571,177 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
           </p>
         }
       >
-        <Show
-          when={catalog().providers.length > 0}
-          fallback={
-            <div class="model-access__empty-state" role="status">
-              <h3>{t("modelAccess.emptyTitle")}</h3>
-              <p>{t("modelAccess.emptyDescription")}</p>
-              <button
-                class="settings-action"
-                type="button"
-                onClick={() => setProviderPresetDialogOpen(true)}
-              >
-                ＋ {t("modelAccess.chooseProviderPreset")}
-              </button>
-            </div>
-          }
+        <div
+          aria-label={t("modelAccess.providerList")}
+          class="model-access__provider-list"
+          role="list"
         >
-          <div class="model-access__layout">
-            <aside
-              class="model-access__providers"
-              aria-label={t("modelAccess.providerList")}
-            >
-              <Show
-                when={filteredProviders().some(
-                  (provider) => provider.isBuiltin,
-                )}
-              >
-                <p class="model-access__group-label">
-                  {t("modelAccess.builtInProviders")}
-                </p>
-                <For
-                  each={filteredProviders().filter(
-                    (provider) => provider.isBuiltin,
-                  )}
-                >
-                  {(provider) => (
-                    <div
-                      class={`model-access__provider ${selectedProviderId() === provider.id ? "is-selected" : ""}`}
-                    >
-                      <button
-                        aria-current={
-                          selectedProviderId() === provider.id
-                            ? "true"
-                            : undefined
-                        }
-                        type="button"
-                        onClick={() => selectProvider(provider)}
-                      >
-                        <span>
-                          <strong>{provider.alias || provider.name}</strong>
-                        </span>
-                      </button>
-                      <label class="settings-toggle settings-toggle--compact">
-                        <span class="sr-only">
-                          {t("modelAccess.enableProvider", {
-                            name: provider.name,
-                          })}
-                        </span>
-                        <input
-                          checked={provider.enabled}
-                          disabled={busy()}
-                          type="checkbox"
-                          onChange={() => void toggleProvider(provider)}
-                        />
-                        <span
-                          aria-hidden="true"
-                          class="settings-toggle__track"
-                        />
-                      </label>
-                    </div>
-                  )}
-                </For>
-              </Show>
-              <Show
-                when={filteredProviders().some(
-                  (provider) => !provider.isBuiltin,
-                )}
-              >
-                <p class="model-access__group-label">
-                  {t("modelAccess.customProviders")}
-                </p>
-                <For
-                  each={filteredProviders().filter(
-                    (provider) => !provider.isBuiltin,
-                  )}
-                >
-                  {(provider) => (
-                    <div
-                      class={`model-access__provider ${selectedProviderId() === provider.id ? "is-selected" : ""}`}
-                    >
-                      <button
-                        aria-current={
-                          selectedProviderId() === provider.id
-                            ? "true"
-                            : undefined
-                        }
-                        type="button"
-                        onClick={() => selectProvider(provider)}
-                      >
-                        <span>
-                          <strong>{provider.alias || provider.name}</strong>
-                        </span>
-                      </button>
-                      <label class="settings-toggle settings-toggle--compact">
-                        <span class="sr-only">
-                          {t("modelAccess.enableProvider", {
-                            name: provider.name,
-                          })}
-                        </span>
-                        <input
-                          checked={provider.enabled}
-                          disabled={busy()}
-                          type="checkbox"
-                          onChange={() => void toggleProvider(provider)}
-                        />
-                        <span
-                          aria-hidden="true"
-                          class="settings-toggle__track"
-                        />
-                      </label>
-                    </div>
-                  )}
-                </For>
-              </Show>
-              <Show when={filteredProviders().length === 0}>
-                <p class="model-access__empty">
-                  {t("modelAccess.noMatchingProviders")}
-                </p>
-              </Show>
-            </aside>
+          <For each={catalog().providers}>
+            {(provider) => {
+              return (
+                <ProviderCard
+                  provider={provider}
+                  models={modelsForProvider(provider.id)}
+                  expanded={expandedProviderIds().includes(provider.id)}
+                  busy={busy()}
+                  apiKey={apiKeys()[provider.id] ?? ""}
+                  modelQuery={modelQueries()[provider.id] ?? ""}
+                  onToggleExpanded={() =>
+                    setExpanded(
+                      provider.id,
+                      !expandedProviderIds().includes(provider.id),
+                    )
+                  }
+                  onToggleProvider={() => void toggleProvider(provider)}
+                  onToggleModel={(model) =>
+                    void toggleModel(model, provider.id)
+                  }
+                  onLogin={() => void login(provider)}
+                  onLogout={() => void logout(provider)}
+                  onEditProvider={() => {
+                    setEditingProvider(provider);
+                    setProviderDialogOpen(true);
+                  }}
+                  onDeleteProvider={() => void deleteProvider(provider)}
+                  onEditModel={(model) => {
+                    setEditingModel(model);
+                    setEditingModelProviderId(provider.id);
+                    setModelDialogOpen(true);
+                  }}
+                  onAddModel={() => {
+                    setEditingModel(undefined);
+                    setEditingModelProviderId(provider.id);
+                    setModelDialogOpen(true);
+                  }}
+                  onApiKeyInput={(value) =>
+                    scheduleApiKeySave(provider.id, value)
+                  }
+                  onModelQueryInput={(value) =>
+                    setModelQueries((current) => ({
+                      ...current,
+                      [provider.id]: value,
+                    }))
+                  }
+                  onKeyboardReorder={(direction) =>
+                    reorderProvider(provider.id, direction)
+                  }
+                  onDragStart={(event) =>
+                    handleProviderDragStart(provider.id, event)
+                  }
+                  onDragEnd={handleProviderDragEnd}
+                  onDragOver={(event) =>
+                    handleProviderDragOver(provider.id, event)
+                  }
+                  onDrop={handleProviderDrop}
+                  dragging={draggedProviderId() === provider.id}
+                  dropPosition={
+                    dropIndicator()?.providerId === provider.id
+                      ? dropIndicator()?.position
+                      : undefined
+                  }
+                />
+              );
+            }}
+          </For>
 
+          <article
+            class="model-access__add-card"
+            role="listitem"
+            onDragOver={handleProviderDragOverEnd}
+            onDrop={handleProviderDrop}
+          >
             <Show
-              when={selectedProvider()}
+              when={addProviderOpen()}
               fallback={
-                <p class="model-access__empty">
-                  {t("modelAccess.loadingProviders")}
-                </p>
+                <button
+                  aria-label={t("modelAccess.addProvider")}
+                  class="model-access__add-card-trigger"
+                  type="button"
+                  onClick={() => setAddProviderOpen(true)}
+                >
+                  <span
+                    aria-hidden="true"
+                    class="model-access__add-card-icon model-access__icon-tile"
+                  >
+                    <Icon name="plus" size={18} />
+                  </span>
+                  <span>
+                    <Show when={catalog().providers.length === 0}>
+                      <strong>{t("modelAccess.emptyTitle")}</strong>
+                    </Show>
+                    <strong>{t("modelAccess.addProvider")}</strong>
+                    <small>
+                      {catalog().providers.length === 0
+                        ? t("modelAccess.emptyDescription")
+                        : t("modelAccess.addProviderDescription")}
+                    </small>
+                  </span>
+                </button>
               }
             >
-              {(provider) => (
-                <div class="model-access__detail">
-                  <div class="model-access__detail-heading">
-                    <div class="model-access__detail-title">
-                      <h3>{provider().alias || provider().name}</h3>
-                      <p>
-                        {t("modelAccess.providerModelCount", {
-                          enabled: provider().enabledModelCount,
-                          total: provider().modelCount,
-                        })}
-                      </p>
-                    </div>
-                    <div class="model-access__detail-top-actions">
-                      <button
-                        class="settings-action settings-action--muted"
-                        disabled={busy()}
-                        type="button"
-                        onClick={() =>
-                          void reload(
-                            provider().id,
-                            t("modelAccess.providerRefreshed", {
-                              name: provider().name,
-                            }),
-                          )
-                        }
-                      >
-                        {t("modelAccess.refreshProvider")}
-                      </button>
-                      <Show when={props.agentBridge?.deleteCustomProvider}>
-                        <button
-                          aria-label={t("modelAccess.deleteProvider")}
-                          class="settings-action settings-action--muted model-access__delete-provider-action"
-                          disabled={busy()}
-                          type="button"
-                          onClick={() => void deleteProvider()}
-                        >
-                          {t("common.delete")}
-                        </button>
-                      </Show>
-                    </div>
-                    <div class="model-access__detail-actions">
-                      <div class="model-access__detail-action-buttons">
-                        <button
-                          class="settings-icon-button"
-                          disabled={
-                            busy() ||
-                            !provider().credentialType ||
-                            !props.agentBridge?.logoutProvider
-                          }
-                          type="button"
-                          onClick={() => void logout()}
-                        >
-                          {t("modelAccess.logout")}
-                        </button>
-                        <Show when={!provider().isBuiltin}>
-                          <button
-                            aria-label={t("modelAccess.editProvider")}
-                            class="settings-icon-button"
-                            type="button"
-                            onClick={() => {
-                              setEditingProvider(provider());
-                              setProviderDialogOpen(true);
-                            }}
-                          >
-                            {t("common.edit")}
-                          </button>
-                        </Show>
-                      </div>
-                    </div>
-                  </div>
-
-                  <Show when={provider().config}>
-                    {(config) => (
-                      <div class="model-access__provider-summary">
-                        <span>{apiFormatLabel(config().apiFormat, t)}</span>
-                        <span>{config().baseUrl}</span>
-                        <span>
-                          {t("modelAccess.modelsUrl", {
-                            url: config().modelsUrl,
-                          })}
-                        </span>
-                        <button
-                          class="settings-action settings-action--link"
-                          type="button"
-                          onClick={() => {
-                            setEditingProvider(provider());
-                            setProviderDialogOpen(true);
-                          }}
-                        >
-                          {t("common.edit")}
-                        </button>
-                      </div>
-                    )}
-                  </Show>
-
-                  <Show when={provider().auth.apiKey}>
-                    <form
-                      class="model-access__auth-row"
-                      onSubmit={(event) => event.preventDefault()}
-                    >
-                      <div class="model-access__auth-control">
-                        <input
-                          aria-label={`${provider().name} ${t("modelAccess.apiKey")}`}
-                          autocomplete="off"
-                          placeholder={t("modelAccess.apiKeyPlaceholder")}
-                          type="password"
-                          value={apiKey()}
-                          onInput={(event) =>
-                            scheduleApiKeySave(event.currentTarget.value)
-                          }
-                        />
-                      </div>
-                    </form>
-                  </Show>
-
-                  <Show when={provider().auth.oauth}>
-                    <div class="model-access__actions">
-                      <button
-                        class="settings-action"
-                        disabled={busy()}
-                        type="button"
-                        onClick={() => void login()}
-                      >
-                        {t("modelAccess.loginOAuth")}
-                      </button>
-                    </div>
-                  </Show>
-
-                  <div class="model-access__models">
-                    <div class="model-access__models-heading">
-                      <h4>{t("modelAccess.modelList")}</h4>
-                      <div class="model-access__model-tools">
-                        <label class="model-access__search model-access__search--model">
-                          <span class="sr-only">
-                            {t("modelAccess.searchModels")}
-                          </span>
-                          <input
-                            aria-label={t("modelAccess.searchModels")}
-                            placeholder={t("modelAccess.searchModels")}
-                            type="search"
-                            value={modelQuery()}
-                            onInput={(event) =>
-                              setModelQuery(event.currentTarget.value)
-                            }
-                          />
-                        </label>
-                      </div>
-                    </div>
-                    <div class="model-access__model-list">
-                      <For each={selectedModels()}>
-                        {(model) => (
-                          <div
-                            class={`model-access__model-row ${model.enabled ? "" : "is-disabled"}`}
-                          >
-                            <label class="settings-toggle settings-toggle--model">
-                              <span class="sr-only">
-                                {t("modelAccess.enableModel", {
-                                  label: model.alias || model.name,
-                                })}
-                              </span>
-                              <input
-                                checked={model.enabled}
-                                disabled={busy()}
-                                type="checkbox"
-                                onChange={() => void toggleModel(model)}
-                              />
-                              <span
-                                aria-hidden="true"
-                                class="settings-toggle__track"
-                              />
-                            </label>
-                            <div class="model-access__model-copy">
-                              <strong>{model.alias || model.name}</strong>
-                              <small>
-                                {model.alias ? `${model.name} · ` : ""}
-                                {model.id}
-                              </small>
-                              <div class="model-access__badges">
-                                <span>
-                                  {model.contextWindow.toLocaleString()}{" "}
-                                  {t("modelAccess.context")}
-                                </span>
-                                <span>
-                                  {model.maxTokens.toLocaleString()}{" "}
-                                  {t("modelAccess.output")}
-                                </span>
-                                <span>
-                                  {model.input
-                                    .map((input) => t(`common.${input}`))
-                                    .join(" / ")}
-                                </span>
-                                <Show when={model.reasoning}>
-                                  <span>
-                                    {t("modelAccess.reasoning")} ·{" "}
-                                    {model.thinkingLevels
-                                      .filter((level) => level !== "off")
-                                      .map((level) =>
-                                        t(`model.thinking.${level}`),
-                                      )
-                                      .join(" / ")}
-                                  </span>
-                                </Show>
-                                <Show when={model.availability !== "available"}>
-                                  <span class="is-warning">
-                                    {modelAvailability(model, t)}
-                                  </span>
-                                </Show>
-                              </div>
-                            </div>
-                            <button
-                              aria-label={t("modelAccess.editModel", {
-                                label: model.alias || model.name,
-                              })}
-                              class="settings-icon-button"
-                              type="button"
-                              onClick={() => {
-                                setEditingModel(model);
-                                setModelDialogOpen(true);
-                              }}
-                            >
-                              {t("common.edit")}
-                            </button>
-                          </div>
-                        )}
-                      </For>
-                      <Show when={selectedModels().length === 0}>
-                        <p class="model-access__empty">
-                          {t("modelAccess.noModels")}
-                        </p>
-                      </Show>
-                    </div>
-                    <button
-                      class="settings-action settings-action--muted model-access__add-model"
-                      type="button"
-                      onClick={() => {
-                        setEditingModel(undefined);
-                        setModelDialogOpen(true);
-                      }}
-                    >
-                      ＋ {t("modelAccess.addModel")}
-                    </button>
-                  </div>
-
-                  <Show when={provider().refreshError}>
-                    <p class="settings-form-error" role="alert">
-                      {t("modelAccess.refreshFailed", {
-                        error: provider().refreshError ?? "",
-                      })}
-                    </p>
-                  </Show>
+              <div class="model-access__add-card-content">
+                <div>
+                  <p class="model-access__detail-eyebrow">
+                    {t("modelAccess.addProvider")}
+                  </p>
+                  <h3>{t("modelAccess.addProviderTypeTitle")}</h3>
+                  <p>{t("modelAccess.addProviderTypeDescription")}</p>
                 </div>
-              )}
+                <div class="model-access__provider-type-list">
+                  <For each={catalog().providerPresets}>
+                    {(preset) => (
+                      <button
+                        aria-label={preset.name}
+                        class="model-access__provider-type"
+                        disabled={busy()}
+                        type="button"
+                        onClick={() => void addBuiltinProvider(preset.id)}
+                      >
+                        <strong>{preset.name}</strong>
+                        <small>{preset.id}</small>
+                      </button>
+                    )}
+                  </For>
+                  <button
+                    class="model-access__provider-type model-access__provider-type--custom"
+                    disabled={busy()}
+                    type="button"
+                    onClick={() => {
+                      setAddProviderOpen(false);
+                      setEditingProvider(undefined);
+                      setProviderDialogOpen(true);
+                    }}
+                  >
+                    <strong>{t("modelAccess.addCustomProvider")}</strong>
+                    <small>{t("modelAccess.customProvider")}</small>
+                  </button>
+                </div>
+                <button
+                  class="settings-action settings-action--link model-access__add-card-cancel"
+                  type="button"
+                  onClick={() => setAddProviderOpen(false)}
+                >
+                  {t("modelAccess.cancelAddProvider")}
+                </button>
+              </div>
             </Show>
-          </div>
-        </Show>
+          </article>
+        </div>
       </Show>
 
-      <Show when={providerPresetDialogOpen()}>
-        <ProviderPresetDialog
-          busy={busy()}
-          onClose={() => setProviderPresetDialogOpen(false)}
-          onConfirm={(providerId) => void addBuiltinProvider(providerId)}
-          onCustom={() => {
-            setProviderPresetDialogOpen(false);
-            setEditingProvider(undefined);
-            setProviderDialogOpen(true);
-          }}
-          presets={catalog().providerPresets}
-        />
-      </Show>
       <Show when={providerDialogOpen()}>
         <ProviderConfigDialog
           provider={editingProvider()}
-          onClose={() => {
-            setProviderDialogOpen(false);
-            setEditingProvider(undefined);
-          }}
+          onClose={closeProviderDialog}
           onSave={(input) => void saveProvider(input)}
         />
       </Show>
-      <Show when={modelDialogOpen() && selectedProviderId()}>
+      <Show when={modelDialogOpen() && editingModelProviderId()}>
         <ModelConfigDialog
           model={editingModel()}
-          providerId={selectedProviderId()!}
-          onClose={() => {
-            setModelDialogOpen(false);
-            setEditingModel(undefined);
-          }}
-          onSave={(input) => void saveModel(input)}
+          providerId={editingModelProviderId()!}
+          onClose={closeModelDialog}
+          onSave={(input) => void saveModel(input, editingModelProviderId()!)}
         />
       </Show>
     </section>
