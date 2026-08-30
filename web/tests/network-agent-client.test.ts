@@ -1,4 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
+import type { AgentEvent } from "../src/bridge/agent-contract";
 import { NetworkAgentClient } from "../src/client/network-client";
 
 describe("NetworkAgentClient", () => {
@@ -346,6 +347,140 @@ describe("NetworkAgentClient", () => {
       await expect(client.pickProjectDirectory()).rejects.toThrow(error);
     } finally {
       delete window.nativeShell;
+    }
+  });
+
+  it("replays buffered events after a sequence gap", async () => {
+    const originalWebSocket = window.WebSocket;
+    class MockWebSocket {
+      static instances: MockWebSocket[] = [];
+      readonly OPEN = 1;
+      readyState = 1;
+      onmessage: ((event: MessageEvent) => void) | null = null;
+      onclose: (() => void) | null = null;
+
+      constructor(readonly url: string) {
+        MockWebSocket.instances.push(this);
+      }
+
+      close() {
+        this.readyState = 3;
+        this.onclose?.();
+      }
+
+      emit(event: unknown) {
+        this.onmessage?.({ data: JSON.stringify(event) } as MessageEvent);
+      }
+    }
+    Object.defineProperty(window, "WebSocket", {
+      configurable: true,
+      value: MockWebSocket,
+    });
+
+    let snapshotCalls = 0;
+    const fetchMock = vi.fn(async (url: RequestInfo | URL) => {
+      const path = String(url);
+      if (path.includes("/api/auth/session")) {
+        return { ok: true, status: 200, json: async () => ({}) };
+      }
+      if (path.includes("/api/snapshot")) {
+        snapshotCalls += 1;
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            serverInstanceId: "srv-1",
+            stateRevision: 1,
+            eventSequence: snapshotCalls === 1 ? 5 : 7,
+            recentSessions: { items: [], nextCursor: null },
+            settings: {},
+            modelCatalog: {
+              providers: [],
+              providerPresets: [],
+              models: [],
+              availableModels: [],
+            },
+            runtime: { activeSessionIds: [] },
+          }),
+        };
+      }
+      if (path.includes("/api/events/recent/5")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            serverInstanceId: "srv-1",
+            replayable: true,
+            events: [
+              {
+                serverInstanceId: "srv-1",
+                sequence: 6,
+                stateRevision: 1,
+                eventId: "server-event-6",
+                type: "agent.event",
+                payload: {
+                  type: "agent_start",
+                  sessionId: "sess-1",
+                  turnId: "turn-1",
+                  eventId: "agent-start",
+                },
+              },
+              {
+                serverInstanceId: "srv-1",
+                sequence: 7,
+                stateRevision: 1,
+                eventId: "server-event-7",
+                type: "agent.event",
+                payload: {
+                  type: "agent_end",
+                  sessionId: "sess-1",
+                  turnId: "turn-1",
+                  eventId: "agent-end",
+                },
+              },
+            ],
+          }),
+        };
+      }
+      return { ok: false, status: 404, json: async () => ({}) };
+    });
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    try {
+      const received: AgentEvent[] = [];
+      const client = new NetworkAgentClient("http://127.0.0.1:4173");
+      client.subscribe((event) => received.push(event));
+      await client.initialize();
+      const socket = MockWebSocket.instances[0];
+      socket?.emit({
+        serverInstanceId: "srv-1",
+        sequence: 7,
+        stateRevision: 1,
+        eventId: "server-event-7",
+        type: "agent.event",
+        payload: {
+          type: "agent_end",
+          sessionId: "sess-1",
+          turnId: "turn-1",
+          eventId: "agent-end",
+        },
+      });
+
+      await vi.waitFor(() => {
+        expect(received.map((event) => event.type)).toEqual([
+          "agent_start",
+          "agent_end",
+        ]);
+      });
+      expect(fetchMock).toHaveBeenCalledWith(
+        "http://127.0.0.1:4173/api/events/recent/5",
+        expect.objectContaining({ method: "GET" }),
+      );
+    } finally {
+      Object.defineProperty(window, "WebSocket", {
+        configurable: true,
+        value: originalWebSocket,
+      });
     }
   });
 });

@@ -80,6 +80,7 @@ export class NetworkAgentClient implements AgentBridge {
   private lastSequence: number = 0;
   private pendingEventBuffer: any[] = [];
   private isSnapshotLoaded = false;
+  private snapshotRequest: Promise<any> | null = null;
   private reconnectTimer: any = null;
 
   constructor(baseUrl?: string) {
@@ -219,7 +220,8 @@ export class NetworkAgentClient implements AgentBridge {
 
     if (event.sequence && event.sequence > this.lastSequence + 1) {
       // Sequence gap detected, resync snapshot
-      void this.fetchSnapshot();
+      this.pendingEventBuffer.push(event);
+      void this.fetchSnapshot(this.lastSequence);
       return;
     }
 
@@ -314,6 +316,7 @@ export class NetworkAgentClient implements AgentBridge {
           eventId,
           toolCallId: payload.toolCallId ?? "",
           toolName: payload.toolName ?? "",
+          arguments: payload.arguments,
         };
       case "tool_execution_update":
         return {
@@ -324,6 +327,7 @@ export class NetworkAgentClient implements AgentBridge {
           eventId,
           toolCallId: payload.toolCallId ?? "",
           toolName: payload.toolName ?? "",
+          arguments: payload.arguments,
           output: payload.partialResult ?? "",
         };
       case "tool_execution_end":
@@ -335,6 +339,7 @@ export class NetworkAgentClient implements AgentBridge {
           eventId,
           toolCallId: payload.toolCallId ?? "",
           toolName: payload.toolName ?? "",
+          arguments: payload.arguments,
           output: payload.result ?? "",
           isError: Boolean(payload.isError),
         };
@@ -369,12 +374,67 @@ export class NetworkAgentClient implements AgentBridge {
     }
   }
 
-  private async fetchSnapshot(): Promise<any> {
+  private async fetchSnapshot(resumeFromSequence?: number): Promise<any> {
+    if (this.snapshotRequest) return this.snapshotRequest;
+    const request = this.loadSnapshot(resumeFromSequence);
+    this.snapshotRequest = request.finally(() => {
+      this.snapshotRequest = null;
+    });
+    return this.snapshotRequest;
+  }
+
+  private async loadSnapshot(resumeFromSequence?: number): Promise<any> {
     try {
+      const previousServerInstanceId = this.serverInstanceId;
       const snapshot = await this.get("/api/snapshot");
       this.serverInstanceId = snapshot.serverInstanceId;
-      this.lastSequence = snapshot.eventSequence;
       this.isSnapshotLoaded = true;
+
+      const canResume =
+        resumeFromSequence !== undefined &&
+        previousServerInstanceId === snapshot.serverInstanceId &&
+        resumeFromSequence < snapshot.eventSequence;
+
+      if (canResume) {
+        try {
+          const replay = await this.get(
+            `/api/events/recent/${resumeFromSequence}`,
+          );
+          if (
+            replay?.serverInstanceId === snapshot.serverInstanceId &&
+            replay?.replayable === true &&
+            Array.isArray(replay.events)
+          ) {
+            this.lastSequence = resumeFromSequence;
+            const eventsBySequence = new Map<number, any>();
+            for (const event of replay.events) {
+              if (typeof event?.sequence === "number") {
+                eventsBySequence.set(event.sequence, event);
+              }
+            }
+            for (const event of this.pendingEventBuffer) {
+              if (
+                event?.serverInstanceId === snapshot.serverInstanceId &&
+                typeof event.sequence === "number" &&
+                event.sequence > resumeFromSequence
+              ) {
+                eventsBySequence.set(event.sequence, event);
+              }
+            }
+            this.pendingEventBuffer = [];
+            for (const event of [...eventsBySequence.values()].sort(
+              (a, b) => a.sequence - b.sequence,
+            )) {
+              this.handleServerEvent(event);
+            }
+            return snapshot;
+          }
+        } catch {
+          // Fall back to the authoritative snapshot if replay is unavailable.
+        }
+      }
+
+      this.lastSequence = snapshot.eventSequence;
 
       // Drain buffer
       const buffer = this.pendingEventBuffer.filter(

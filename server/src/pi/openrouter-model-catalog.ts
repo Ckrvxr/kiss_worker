@@ -38,6 +38,14 @@ export type OpenRouterModelMetadata = {
   defaultThinking?: string;
 };
 
+export function stripOpenRouterProviderPrefix(name: string): string {
+  const normalized = name.trim();
+  const separator = normalized.indexOf(": ");
+  if (separator <= 0) return name.trim();
+  const modelName = normalized.slice(separator + 2).trim();
+  return modelName || normalized;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
@@ -168,7 +176,7 @@ export function resolveOpenRouterMetadata(
     ),
   ];
   return {
-    ...(model.name ? { name: model.name } : {}),
+    ...(model.name ? { name: stripOpenRouterProviderPrefix(model.name) } : {}),
     contextWindow: Math.min(
       model.contextLength ?? CUSTOM_PROVIDER_CONTEXT_WINDOW,
       CUSTOM_PROVIDER_CONTEXT_WINDOW,

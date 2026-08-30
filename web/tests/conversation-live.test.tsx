@@ -34,7 +34,12 @@ function createLiveBridge(
   history: AgentSessionHistory = { messages: [] },
   streamingText?: string,
   errorMessage?: string,
-  tool?: { name: string; output: string; isError: boolean },
+  tool?: {
+    name: string;
+    arguments?: string;
+    output: string;
+    isError: boolean;
+  },
   thinkingText?: string,
   finalText?: string,
 ): AgentBridge {
@@ -64,6 +69,7 @@ function createLiveBridge(
           sessionId,
           toolCallId: "tool-live",
           toolName: tool.name,
+          arguments: tool.arguments,
         });
       }
       if (thinkingText) {
@@ -82,6 +88,7 @@ function createLiveBridge(
           sessionId,
           toolCallId: "tool-live",
           toolName: tool.name,
+          arguments: tool.arguments,
           output: tool.output,
           isError: tool.isError,
         });
@@ -499,6 +506,19 @@ describe("ConversationView with AgentBridge", () => {
     expect(screen.queryByRole("status")).toBeNull();
   });
 
+  it("does not submit an empty prompt when restoring a session without history", async () => {
+    const bridge = createLiveBridge();
+    const emptyPromptTask = { ...task, prompt: "" };
+    render(() => (
+      <ConversationView session={emptyPromptTask} agentBridge={bridge} />
+    ));
+
+    await waitFor(() => expect(bridge.openSession).toHaveBeenCalled());
+    await Promise.resolve();
+    expect(bridge.prompt).not.toHaveBeenCalled();
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
   it("shows live tool names and results in the execution process", async () => {
     const bridge = createLiveBridge(
       true,
@@ -519,6 +539,55 @@ describe("ConversationView with AgentBridge", () => {
     await fireEvent.click(screen.getByRole("button", { name: "展开执行过程" }));
     expect(screen.getByText("read")).toBeTruthy();
     expect(screen.getByText("文件内容")).toBeTruthy();
+  });
+
+  it("shows tool arguments alongside structured live results", async () => {
+    const bridge = createLiveBridge(
+      true,
+      { messages: [] },
+      undefined,
+      undefined,
+      {
+        name: "bash",
+        arguments: JSON.stringify({ command: "ls -la" }),
+        output: JSON.stringify({
+          content: [{ type: "text", text: "total 48" }],
+          details: { exitCode: 0 },
+        }),
+        isError: false,
+      },
+    );
+    render(() => <ConversationView session={task} agentBridge={bridge} />);
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "展开执行过程" })).toBeTruthy();
+    });
+    await fireEvent.click(screen.getByRole("button", { name: "展开执行过程" }));
+
+    expect(screen.getByText("参数")).toBeTruthy();
+    expect(screen.getByText("command")).toBeTruthy();
+    expect(screen.getByText("ls -la")).toBeTruthy();
+    expect(screen.getByText("details.exitCode")).toBeTruthy();
+    expect(screen.getByText("0")).toBeTruthy();
+  });
+
+  it("does not label a successful empty tool result as a failure", async () => {
+    const bridge = createLiveBridge(
+      true,
+      { messages: [] },
+      undefined,
+      undefined,
+      { name: "bash", output: "", isError: false },
+    );
+    render(() => <ConversationView session={task} agentBridge={bridge} />);
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "展开执行过程" })).toBeTruthy();
+    });
+    await fireEvent.click(screen.getByRole("button", { name: "展开执行过程" }));
+
+    expect(screen.getByText("已完成，没有返回内容")).toBeTruthy();
+    expect(screen.queryByText("工具执行失败")).toBeNull();
   });
 
   it("shows every field from structured tool results without raw JSON noise", async () => {

@@ -45,8 +45,9 @@ export interface TurnContext {
   assistantSegment: number;
   messageId: MessageId;
   assistantMessageEnded: boolean;
-  ended: boolean;
+  settled: boolean;
   lastErrorMessage?: string;
+  lastErrorCode?: string;
 }
 
 export function createTurnContext(
@@ -67,7 +68,7 @@ export function createTurnContext(
     assistantSegment: 0,
     messageId: `${turnId}-assistant-0` as MessageId,
     assistantMessageEnded: false,
-    ended: false,
+    settled: false,
   };
 }
 
@@ -91,6 +92,32 @@ function textValue(value: unknown): string {
     .join("\n\n");
 }
 
+export function serializeToolValue(value: unknown): string {
+  if (value === undefined || value === null) return "";
+  if (typeof value === "string") return value;
+  try {
+    const serialized = JSON.stringify(value);
+    return serialized === undefined ? String(value) : serialized;
+  } catch {
+    return String(value);
+  }
+}
+
+function hasValue(value: unknown): boolean {
+  return value !== undefined && value !== null && value !== "";
+}
+
+function serializeToolResult(message: any): string {
+  const content = hasValue(message.content) ? message.content : message.output;
+  if (message.details !== undefined) {
+    return serializeToolValue({
+      ...(content !== undefined ? { content } : {}),
+      details: message.details,
+    });
+  }
+  return serializeToolValue(content);
+}
+
 function isoTimestamp(value: unknown): string | undefined {
   const milliseconds =
     typeof value === "number"
@@ -106,6 +133,7 @@ function isoTimestamp(value: unknown): string | undefined {
 type MutableToolCall = {
   id: string;
   name: string;
+  arguments?: string;
   output: string;
   isError: boolean;
 };
@@ -170,6 +198,9 @@ export function serializeHistory(rawMessages: any[]): SessionHistory {
               id:
                 item.id || `tool-${(currentAssistant.tools?.length ?? 0) + 1}`,
               name: item.name || "tool",
+              ...(item.arguments !== undefined
+                ? { arguments: serializeToolValue(item.arguments) }
+                : {}),
               output: "",
               isError: false,
             };
@@ -181,6 +212,8 @@ export function serializeHistory(rawMessages: any[]): SessionHistory {
       }
       if (message.errorMessage) {
         currentAssistant.errorMessage = message.errorMessage;
+      } else if (currentAssistant.errorMessage) {
+        delete currentAssistant.errorMessage;
       }
       if (message.stopReason) {
         currentAssistant.stopReason = message.stopReason;
@@ -193,10 +226,7 @@ export function serializeHistory(rawMessages: any[]): SessionHistory {
     ) {
       const toolCallId = message.toolCallId;
       const targetTool = toolCallId ? toolMap.get(toolCallId) : null;
-      const output =
-        textValue(message.content) ||
-        message.output ||
-        (message.details?.diff ? message.details.diff : "");
+      const output = serializeToolResult(message);
       const isError =
         Boolean(message.isError) ||
         Boolean(message.cancelled) ||
@@ -267,16 +297,11 @@ export function serializeAgentEvent(
       context.assistantMessageEnded = true;
       if (message.errorMessage) {
         context.lastErrorMessage = message.errorMessage;
-        return {
-          type: "agent_error",
-          sessionId,
-          turnId,
-          messageId,
-          eventId,
-          code: "MODEL_ERROR",
-          message: message.errorMessage,
-        };
+        context.lastErrorCode = "MODEL_ERROR";
+        return null;
       }
+      delete context.lastErrorMessage;
+      delete context.lastErrorCode;
       return {
         type: "assistant_message_end",
         sessionId,
@@ -290,15 +315,7 @@ export function serializeAgentEvent(
     case "auto_retry_end": {
       if (!event.success && event.finalError) {
         context.lastErrorMessage = event.finalError;
-        return {
-          type: "agent_error",
-          sessionId,
-          turnId,
-          messageId,
-          eventId,
-          code: "MODEL_RETRY_EXHAUSTED",
-          message: event.finalError,
-        };
+        context.lastErrorCode = "MODEL_RETRY_EXHAUSTED";
       }
       return null;
     }
@@ -324,6 +341,9 @@ export function serializeAgentEvent(
         eventId,
         toolCallId: event.toolCallId ?? "",
         toolName: event.toolName ?? "",
+        ...(event.args !== undefined
+          ? { arguments: serializeToolValue(event.args) }
+          : {}),
       };
     case "tool_execution_update":
       return {
@@ -334,7 +354,10 @@ export function serializeAgentEvent(
         eventId,
         toolCallId: event.toolCallId ?? "",
         toolName: event.toolName ?? "",
-        partialResult: textValue(event.partialResult),
+        ...(event.args !== undefined
+          ? { arguments: serializeToolValue(event.args) }
+          : {}),
+        partialResult: serializeToolValue(event.partialResult),
       };
     case "tool_execution_end":
       return {
@@ -345,7 +368,10 @@ export function serializeAgentEvent(
         eventId,
         toolCallId: event.toolCallId ?? "",
         toolName: event.toolName ?? "",
-        result: textValue(event.result),
+        ...(event.args !== undefined
+          ? { arguments: serializeToolValue(event.args) }
+          : {}),
+        result: serializeToolValue(event.result),
         isError: Boolean(event.isError),
       };
     case "agent_start":
@@ -356,9 +382,10 @@ export function serializeAgentEvent(
         eventId,
       };
     case "agent_end":
+      return null;
     case "agent_settled": {
-      if (context.ended) return null;
-      context.ended = true;
+      if (context.settled) return null;
+      context.settled = true;
       if (context.lastErrorMessage) {
         return {
           type: "agent_error",
@@ -366,7 +393,7 @@ export function serializeAgentEvent(
           turnId,
           messageId,
           eventId,
-          code: "MODEL_ERROR",
+          code: context.lastErrorCode ?? "MODEL_ERROR",
           message: context.lastErrorMessage,
         };
       }

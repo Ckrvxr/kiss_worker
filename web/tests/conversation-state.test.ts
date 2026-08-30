@@ -101,6 +101,7 @@ describe("conversation state", () => {
               {
                 id: "tool-1",
                 name: "read",
+                arguments: JSON.stringify({ path: "package.json" }),
                 output: "package.json",
                 isError: false,
               },
@@ -130,6 +131,7 @@ describe("conversation state", () => {
               id: "tool-1",
               kind: "tool",
               label: "read",
+              arguments: JSON.stringify({ path: "package.json" }),
               detail: "package.json",
             },
           ],
@@ -359,6 +361,99 @@ describe("conversation state", () => {
       error: "模型请求失败",
       execution: { status: "error" },
     });
+  });
+
+  it("reopens a turn when an automatic retry follows an intermediate error", () => {
+    let state = createConversationStreamState(
+      createLiveConversation("重试请求", "turn-one", "turn-1"),
+    );
+    state = reduceConversationEvent(
+      state,
+      {
+        type: "agent_error",
+        sessionId: "session-1",
+        eventId: "turn-1-error",
+        turnId: "turn-1",
+        messageId: "turn-one-assistant",
+        code: "MODEL_ERROR",
+        message: "临时失败",
+      },
+      streamLabels,
+    );
+    state = reduceConversationEvent(
+      state,
+      {
+        type: "agent_retry",
+        sessionId: "session-1",
+        eventId: "turn-1-retry",
+        turnId: "turn-1",
+        messageId: "turn-one-assistant",
+        attempt: 1,
+        maxAttempts: 3,
+        delayMs: 10,
+        errorMessage: "临时失败",
+      },
+      streamLabels,
+    );
+    state = reduceConversationEvent(
+      state,
+      {
+        type: "assistant_final",
+        sessionId: "session-1",
+        eventId: "turn-1-recovered",
+        turnId: "turn-1",
+        messageId: "turn-one-assistant",
+        content: "重试成功",
+      },
+      streamLabels,
+    );
+    state = reduceConversationEvent(
+      state,
+      {
+        type: "agent_end",
+        sessionId: "session-1",
+        eventId: "turn-1-end",
+        turnId: "turn-1",
+      },
+      streamLabels,
+    );
+
+    expect(state.status).toBe("completed");
+    expect(state.messages[1]).toMatchObject({
+      content: "重试成功",
+      error: undefined,
+      execution: { status: "completed" },
+    });
+  });
+
+  it("keeps a successful empty tool result distinct from a tool failure", () => {
+    let state = createConversationStreamState(
+      createLiveConversation("运行命令", "turn-one", "turn-1"),
+    );
+    state = reduceConversationEvent(
+      state,
+      {
+        type: "tool_end",
+        sessionId: "session-1",
+        eventId: "tool-empty-end",
+        turnId: "turn-1",
+        messageId: "turn-one-assistant",
+        toolCallId: "tool-1",
+        toolName: "bash",
+        output: "",
+        isError: false,
+      },
+      streamLabels,
+    );
+
+    expect(state.messages[1]?.execution?.steps).toEqual([
+      {
+        id: "tool-1",
+        kind: "tool",
+        label: "bash",
+        detail: "",
+      },
+    ]);
   });
 
   it("renders one assistant response when one turn emits multiple final snapshots", () => {

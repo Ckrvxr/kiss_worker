@@ -2161,6 +2161,20 @@ kbd {
   margin-top: 3px;
 }
 
+.conversation-tool-arguments {
+  display: grid;
+  gap: 4px;
+  margin: 2px 0 7px;
+}
+
+.conversation-tool-arguments__label {
+  color: var(--ink-faint);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
 .conversation-tool-result__field {
   min-width: 0;
   overflow: hidden;
@@ -2192,11 +2206,11 @@ kbd {
   font-weight: 600;
   line-height: 1.55;
   overflow: auto;
-  overflow-wrap: normal;
+  overflow-wrap: anywhere;
   scrollbar-color: rgba(32, 68, 58, 0.2) transparent;
   scrollbar-width: thin;
   tab-size: 2;
-  white-space: pre;
+  white-space: pre-wrap;
 }
 
 .conversation-tool-result__value code {

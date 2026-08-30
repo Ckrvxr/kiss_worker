@@ -98,6 +98,8 @@
   "conversation.step.execution": "执行",
   "conversation.step.tool": "工具结果",
   "conversation.stepRunning": "正在运行",
+  "conversation.toolArguments": "参数",
+  "conversation.toolNoOutput": "已完成，没有返回内容",
   "conversation.executionSummary.running": "正在执行 · {{count}} 个步骤",
   "conversation.executionSummary.completed": "已完成 · {{count}} 个步骤",
   "conversation.executionSummary.error": "执行失败 · {{count}} 个步骤",

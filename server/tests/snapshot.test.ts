@@ -8,7 +8,9 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { createCoreApp } from "../src/app.js";
 import { createBootstrapAuthority } from "../src/auth.js";
+import { EventBroadcaster } from "../src/application/event-broadcaster.js";
 import { AppDatabase } from "../src/storage/database.js";
+import type { ServerInstanceId } from "@kiss-worker/protocol";
 
 const HOST = "127.0.0.1:4173";
 const ORIGIN = `http://${HOST}`;
@@ -18,7 +20,11 @@ afterEach(async () => {
   await Promise.all(apps.splice(0).map((app) => app.close()));
 });
 
-async function authenticatedApp(database: AppDatabase, webRoot?: string) {
+async function authenticatedApp(
+  database: AppDatabase,
+  webRoot?: string,
+  broadcaster?: EventBroadcaster,
+) {
   const credential = createBootstrapAuthority();
   const app = await createCoreApp({
     bootstrapAuthority: credential.authority,
@@ -26,6 +32,7 @@ async function authenticatedApp(database: AppDatabase, webRoot?: string) {
     logger: false,
     requestId: () => "request-snapshot",
     serverInstanceId: "server-snapshot",
+    ...(broadcaster ? { broadcaster } : {}),
     ...(webRoot === undefined ? {} : { webRoot }),
   });
   apps.push(app);
@@ -95,6 +102,74 @@ describe("application snapshot transport", () => {
         ],
         nextCursor: null,
       },
+    });
+  });
+
+  it("replays recent events after a sequence gap when the buffer still covers it", async () => {
+    const broadcaster = new EventBroadcaster(
+      "server-snapshot" as ServerInstanceId,
+      3,
+    );
+    const { app, cookie } = await authenticatedApp(
+      new AppDatabase(":memory:"),
+      undefined,
+      broadcaster,
+    );
+    broadcaster.broadcast({
+      type: "settings.updated",
+      payload: { "ui.theme": "dark" },
+    });
+    broadcaster.broadcast({
+      type: "settings.updated",
+      payload: { "ui.theme": "light" },
+    });
+
+    const response = await app.inject({
+      method: "GET",
+      url: "/api/events/recent/0",
+      headers: { host: HOST, cookie },
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({
+      serverInstanceId: "server-snapshot",
+      replayable: true,
+      events: [
+        { sequence: 1, type: "settings.updated" },
+        { sequence: 2, type: "settings.updated" },
+      ],
+    });
+  });
+
+  it("reports when the recent event buffer cannot fill a gap", async () => {
+    const broadcaster = new EventBroadcaster(
+      "server-snapshot" as ServerInstanceId,
+      1,
+    );
+    const { app, cookie } = await authenticatedApp(
+      new AppDatabase(":memory:"),
+      undefined,
+      broadcaster,
+    );
+    broadcaster.broadcast({
+      type: "settings.updated",
+      payload: { "ui.theme": "dark" },
+    });
+    broadcaster.broadcast({
+      type: "settings.updated",
+      payload: { "ui.theme": "light" },
+    });
+
+    const response = await app.inject({
+      method: "GET",
+      url: "/api/events/recent/0",
+      headers: { host: HOST, cookie },
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({
+      replayable: false,
+      events: [{ sequence: 2, type: "settings.updated" }],
     });
   });
 

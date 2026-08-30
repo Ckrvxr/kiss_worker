@@ -5,6 +5,7 @@ import {
   findOpenRouterModel,
   parseOpenRouterModelCatalog,
   resolveOpenRouterMetadata,
+  stripOpenRouterProviderPrefix,
 } from "../src/pi/openrouter-model-catalog.js";
 
 describe("OpenRouter model catalog metadata", () => {
@@ -33,7 +34,7 @@ describe("OpenRouter model catalog metadata", () => {
       "openai/gpt-5.6-luna",
     );
     expect(resolveOpenRouterMetadata("gpt-5.6-luna", models)).toEqual({
-      name: "OpenAI: GPT-5.6 Luna",
+      name: "GPT-5.6 Luna",
       contextWindow: CUSTOM_PROVIDER_CONTEXT_WINDOW,
       maxTokens: 128_000,
       input: ["text", "image"],
@@ -75,5 +76,12 @@ describe("OpenRouter model catalog metadata", () => {
 
     expect(models).toHaveLength(2);
     expect(findOpenRouterModel("duplicate", models)).toBeUndefined();
+  });
+
+  it("keeps names unchanged when OpenRouter did not add a provider prefix", () => {
+    expect(stripOpenRouterProviderPrefix("Z.ai: GLM 4.7")).toBe("GLM 4.7");
+    expect(stripOpenRouterProviderPrefix("GLM 4.7")).toBe("GLM 4.7");
+    expect(stripOpenRouterProviderPrefix("GLM 4.7:")).toBe("GLM 4.7:");
+    expect(stripOpenRouterProviderPrefix("model:free")).toBe("model:free");
   });
 });

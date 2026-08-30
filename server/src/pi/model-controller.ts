@@ -29,6 +29,7 @@ import {
   CUSTOM_PROVIDER_CONTEXT_WINDOW,
   fetchOpenRouterModelCatalog,
   resolveOpenRouterMetadata,
+  stripOpenRouterProviderPrefix,
 } from "./openrouter-model-catalog.js";
 
 const STATE_VERSION = 1;
@@ -1067,10 +1068,15 @@ export class ModelController {
 
   #modelFromPi(model: any, providerId: string, source: string): any {
     const reasoning = Boolean(model?.reasoning);
+    const modelName = stringValue(model?.name);
+    const displayName = modelName || stringValue(model?.id, "未命名模型");
     return {
       providerId,
       id: stringValue(model?.id),
-      name: stringValue(model?.name || model?.id, "未命名模型"),
+      name:
+        providerId === "openrouter" && modelName
+          ? stripOpenRouterProviderPrefix(modelName)
+          : displayName,
       api: normalizeApiFormat(model?.api),
       reasoning,
       thinkingLevels: normalizeThinkingLevels(

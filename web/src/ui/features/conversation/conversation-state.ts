@@ -12,6 +12,7 @@ export type ExecutionStep = {
   kind: ExecutionStepKind;
   label: string;
   detail: string;
+  arguments?: string;
   isError?: boolean;
   error?: string;
 };
@@ -111,6 +112,7 @@ export function createConversationFromHistory(
       kind: "tool",
       label: tool.name,
       detail: tool.output,
+      ...(tool.arguments ? { arguments: tool.arguments } : {}),
       ...(tool.isError
         ? { isError: true, error: tool.output || undefined }
         : {}),
@@ -214,7 +216,9 @@ function isCurrentTurn(
   event: AgentEvent,
 ): boolean {
   if (!event.turnId) return true;
-  if (state.settledTurnIds.has(event.turnId)) return false;
+  if (state.settledTurnIds.has(event.turnId) && event.type !== "agent_retry") {
+    return false;
+  }
   return state.activeTurnId === null || state.activeTurnId === event.turnId;
 }
 
@@ -388,6 +392,9 @@ function updateAssistantSegment(
         ...ensureAssistantTimestamp(message),
         content,
         turnId: event.turnId ?? message.turnId,
+        ...(message.execution
+          ? { execution: { ...message.execution, retry: undefined } }
+          : {}),
       }),
     ),
     assistantSegmentOwners,
@@ -413,6 +420,7 @@ function updateAssistantExecution(
             execution: {
               ...message.execution,
               status: "running",
+              retry: undefined,
               summary: executionSummaryFor(
                 labels,
                 "running",
@@ -541,8 +549,9 @@ export function reduceConversationEvent(
   }
 
   if (event.type === "agent_retry") {
-    return updateActiveAssistant(state, event, (message) => ({
+    const next = updateActiveAssistant(state, event, (message) => ({
       ...message,
+      error: undefined,
       execution: message.execution
         ? {
             ...message.execution,
@@ -557,6 +566,15 @@ export function reduceConversationEvent(
           }
         : message.execution,
     }));
+    const settledTurnIds = new Set(next.settledTurnIds);
+    if (event.turnId) settledTurnIds.delete(event.turnId);
+    return {
+      ...next,
+      status: "running",
+      activeTurnId: event.turnId ?? next.activeTurnId,
+      activeTurnHadError: false,
+      settledTurnIds,
+    };
   }
 
   if (event.type === "text_delta") {
@@ -618,6 +636,7 @@ export function reduceConversationEvent(
         execution: {
           ...message.execution,
           status: "running",
+          retry: undefined,
           steps,
           summary: executionSummaryFor(labels, "running", steps),
         },
@@ -637,6 +656,9 @@ export function reduceConversationEvent(
               ? {
                   ...step,
                   label: event.toolName,
+                  ...(event.arguments !== undefined
+                    ? { arguments: event.arguments }
+                    : {}),
                   detail: step.detail || labels.stepRunning,
                 }
               : step,
@@ -648,6 +670,9 @@ export function reduceConversationEvent(
               kind: "tool" as const,
               label: event.toolName,
               detail: labels.stepRunning,
+              ...(event.arguments !== undefined
+                ? { arguments: event.arguments }
+                : {}),
             },
           ];
       return {
@@ -656,6 +681,7 @@ export function reduceConversationEvent(
         execution: {
           ...message.execution,
           status: "running",
+          retry: undefined,
           steps,
           summary: executionSummaryFor(labels, "running", steps),
         },
@@ -675,7 +701,13 @@ export function reduceConversationEvent(
               ? {
                   ...step,
                   label: event.toolName,
-                  detail: event.output || step.detail,
+                  ...(event.arguments !== undefined
+                    ? { arguments: event.arguments }
+                    : {}),
+                  detail:
+                    event.type === "tool_end"
+                      ? event.output
+                      : event.output || step.detail,
                   ...(event.type === "tool_end"
                     ? event.isError
                       ? { isError: true, error: event.output || undefined }
@@ -690,7 +722,13 @@ export function reduceConversationEvent(
               id: event.toolCallId,
               kind: "tool" as const,
               label: event.toolName,
-              detail: event.output || labels.stepRunning,
+              detail:
+                event.type === "tool_end"
+                  ? event.output
+                  : event.output || labels.stepRunning,
+              ...(event.arguments !== undefined
+                ? { arguments: event.arguments }
+                : {}),
               ...(event.type === "tool_end" && event.isError
                 ? { isError: true, error: event.output || undefined }
                 : {}),
@@ -702,6 +740,7 @@ export function reduceConversationEvent(
         execution: {
           ...message.execution,
           status: "running",
+          retry: undefined,
           steps,
           summary: executionSummaryFor(labels, "running", steps),
         },

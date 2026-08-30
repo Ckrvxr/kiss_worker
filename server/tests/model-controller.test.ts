@@ -95,6 +95,25 @@ function jsonResponse(payload: unknown, status = 200): Response {
 }
 
 describe("ModelController provider ordering", () => {
+  it("removes the provider prefix from built-in OpenRouter model names", async () => {
+    const runtime = createRuntime();
+    runtime.models.set("openrouter", [
+      {
+        ...providerModel("gpt-5.6-luna"),
+        name: "OpenAI: GPT-5.6 Luna",
+      },
+    ]);
+    const agentDir = await mkdtemp(
+      path.join(os.tmpdir(), "kiss-worker-model-"),
+    );
+    const controller = new ModelController(runtime, agentDir);
+    await controller.initialize();
+
+    const catalog = await controller.addBuiltinProvider("openrouter");
+
+    expect(catalog.models[0]?.name).toBe("GPT-5.6 Luna");
+  });
+
   it("enriches custom provider models from OpenRouter without forwarding credentials", async () => {
     const runtime = createCustomRuntime();
     const fetchMock = vi
@@ -146,7 +165,7 @@ describe("ModelController provider ordering", () => {
     );
     const fallback = catalog.models.find((model) => model.id === "local-only");
     expect(enriched).toMatchObject({
-      name: "OpenAI: GPT-5.6 Luna",
+      name: "GPT-5.6 Luna",
       contextWindow: 262_144,
       maxTokens: 128_000,
       input: ["text", "image"],

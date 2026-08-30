@@ -42,7 +42,11 @@ export function ConversationMessageCard(props: {
     });
   };
   const stepDetail = (step: ExecutionStep) =>
-    step.error || step.detail || t("conversation.toolFailedWithoutMessage");
+    step.error ||
+    step.detail ||
+    (step.isError
+      ? t("conversation.toolFailedWithoutMessage")
+      : t("conversation.toolNoOutput"));
 
   return (
     <article
@@ -154,6 +158,21 @@ export function ConversationMessageCard(props: {
                                       </span>
                                     }
                                   >
+                                    <Show
+                                      when={
+                                        step().kind === "tool" &&
+                                        step().arguments
+                                      }
+                                    >
+                                      <div class="conversation-tool-arguments">
+                                        <span class="conversation-tool-arguments__label">
+                                          {t("conversation.toolArguments")}
+                                        </span>
+                                        <ToolResultDetail
+                                          output={step().arguments ?? ""}
+                                        />
+                                      </div>
+                                    </Show>
                                     <ToolResultDetail
                                       output={stepDetail(step())}
                                     />

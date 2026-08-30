@@ -9,6 +9,7 @@ import {
   EnvironmentIntegrityResponseSchema,
   HealthResponseSchema,
   PaginatedSessionSummarySchema,
+  RecentEventsResponseSchema,
   RequestIdSchema,
   ServerInstanceIdSchema,
   SessionIdSchema,
@@ -22,6 +23,7 @@ import Fastify, {
   type FastifyInstance,
   type FastifyServerOptions,
 } from "fastify";
+import { Type } from "typebox";
 import { Value } from "typebox/value";
 
 import {
@@ -167,6 +169,28 @@ export async function createCoreApp(
       schema: { response: { 200: SkillCatalogSchema } },
     },
     async () => skillCatalogService.catalog(),
+  );
+
+  app.get(
+    "/api/events/recent/:sequence",
+    {
+      preHandler: auth.requireSession,
+      schema: {
+        params: Type.Object({
+          sequence: Type.String({ pattern: "^\\d{1,16}$" }),
+        }),
+        response: { 200: RecentEventsResponseSchema },
+      },
+    },
+    async (request) => {
+      const { sequence } = request.params as { sequence: string };
+      const since = Number(sequence);
+      return {
+        serverInstanceId: broadcaster.serverInstanceId,
+        replayable: broadcaster.canReplaySince(since),
+        events: broadcaster.getRecentEventsSince(since),
+      };
+    },
   );
 
   app.get(

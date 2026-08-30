@@ -225,15 +225,20 @@ export function ConversationView(props: ConversationViewProps) {
           );
           return;
         }
+        const prompt = initialPrompt().trim();
+        if (!prompt) {
+          setStreamState(createConversationStreamState([]));
+          return;
+        }
         const liveConversation = createLiveConversation(
-          initialPrompt(),
+          prompt,
           props.session.id,
           initialTurnId,
         );
         setStreamState(createConversationStreamState(liveConversation));
         await props.agentBridge.prompt({
           sessionId: session.sessionId,
-          message: initialPrompt(),
+          message: prompt,
           turnId: initialTurnId,
         });
       })

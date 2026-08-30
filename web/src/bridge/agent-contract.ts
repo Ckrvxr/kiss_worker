@@ -19,6 +19,7 @@ export type AgentSessionState = "ready" | "running" | "stopped" | "error";
 export type AgentHistoryTool = {
   id: string;
   name: string;
+  arguments?: string;
   output: string;
   isError: boolean;
 };
@@ -205,6 +206,7 @@ export type AgentEvent =
       messageId?: string;
       toolCallId: string;
       toolName: string;
+      arguments?: string;
     }
   | {
       type: "tool_update";
@@ -214,6 +216,7 @@ export type AgentEvent =
       messageId?: string;
       toolCallId: string;
       toolName: string;
+      arguments?: string;
       output: string;
     }
   | {
@@ -224,6 +227,7 @@ export type AgentEvent =
       messageId?: string;
       toolCallId: string;
       toolName: string;
+      arguments?: string;
       output: string;
       isError: boolean;
     }

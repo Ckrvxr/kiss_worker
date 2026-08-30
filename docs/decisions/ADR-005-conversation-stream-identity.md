@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted; tool payload and settlement lifecycle details are superseded by ADR-008.
 
 ## Date
 

@@ -81,4 +81,9 @@ export class EventBroadcaster {
   getRecentEventsSince(sequence: number): ServerEvent[] {
     return this.#eventBuffer.filter((event) => event.sequence > sequence);
   }
+
+  canReplaySince(sequence: number): boolean {
+    const firstEvent = this.#eventBuffer[0];
+    return !firstEvent || sequence >= firstEvent.sequence - 1;
+  }
 }

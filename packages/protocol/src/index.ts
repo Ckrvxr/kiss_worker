@@ -302,6 +302,7 @@ export const AppSnapshotSchema = strictObject({
 export const SessionToolCallSchema = strictObject({
   id: Type.String({ maxLength: 256 }),
   name: Type.String({ maxLength: 256 }),
+  arguments: Type.Optional(Type.String({ maxLength: 10_000_000 })),
   output: Type.String({ maxLength: 10_000_000 }),
   isError: Type.Boolean(),
 });
@@ -377,6 +378,7 @@ export const AgentToolExecutionStartSchema = strictObject({
   eventId: EventIdSchema,
   toolCallId: Type.String({ maxLength: 256 }),
   toolName: Type.String({ maxLength: 256 }),
+  arguments: Type.Optional(Type.String({ maxLength: 10_000_000 })),
 });
 
 export const AgentToolExecutionUpdateSchema = strictObject({
@@ -387,6 +389,7 @@ export const AgentToolExecutionUpdateSchema = strictObject({
   eventId: EventIdSchema,
   toolCallId: Type.String({ maxLength: 256 }),
   toolName: Type.String({ maxLength: 256 }),
+  arguments: Type.Optional(Type.String({ maxLength: 10_000_000 })),
   partialResult: Type.String({ maxLength: 10_000_000 }),
 });
 
@@ -398,6 +401,7 @@ export const AgentToolExecutionEndSchema = strictObject({
   eventId: EventIdSchema,
   toolCallId: Type.String({ maxLength: 256 }),
   toolName: Type.String({ maxLength: 256 }),
+  arguments: Type.Optional(Type.String({ maxLength: 10_000_000 })),
   result: Type.String({ maxLength: 10_000_000 }),
   isError: Type.Boolean(),
 });
@@ -518,6 +522,12 @@ export const ServerEventSchema = Type.Union([
     }),
   }),
 ]);
+
+export const RecentEventsResponseSchema = strictObject({
+  serverInstanceId: ServerInstanceIdSchema,
+  replayable: Type.Boolean(),
+  events: Type.Array(ServerEventSchema, { maxItems: 500 }),
+});
 
 export const OfficialCommandSchema = Type.Union([
   strictObject({
@@ -769,6 +779,7 @@ export type SessionSelectedModel = Static<typeof SessionSelectedModelSchema>;
 export type SessionSnapshot = Static<typeof SessionSnapshotSchema>;
 export type AgentEvent = Static<typeof AgentEventSchema>;
 export type ServerEvent = Static<typeof ServerEventSchema>;
+export type RecentEventsResponse = Static<typeof RecentEventsResponseSchema>;
 export type OfficialCommand = Static<typeof OfficialCommandSchema>;
 export type CommandEnvelope = Static<typeof CommandEnvelopeSchema>;
 export type CommandReceipt = Static<typeof CommandReceiptSchema>;

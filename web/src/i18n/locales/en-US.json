@@ -98,6 +98,8 @@
   "conversation.step.execution": "Execution",
   "conversation.step.tool": "Tool result",
   "conversation.stepRunning": "Running",
+  "conversation.toolArguments": "Arguments",
+  "conversation.toolNoOutput": "Completed without output",
   "conversation.executionSummary.running": "Running · {{count}} steps",
   "conversation.executionSummary.completed": "Completed · {{count}} steps",
   "conversation.executionSummary.error": "Failed · {{count}} steps",
