@@ -266,6 +266,36 @@ describe("NetworkAgentClient", () => {
     });
   });
 
+  it("sends a built-in provider delete command", async () => {
+    const catalog = {
+      providers: [],
+      providerPresets: [],
+      models: [],
+      availableModels: [],
+    };
+    let postedCommand: any;
+    globalThis.fetch = vi.fn(
+      async (_url: RequestInfo | URL, init?: RequestInit) => {
+        postedCommand = JSON.parse(String(init?.body));
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ state: "succeeded", result: catalog }),
+        };
+      },
+    ) as unknown as typeof fetch;
+
+    const client = new NetworkAgentClient("http://127.0.0.1:4173");
+    await expect(client.deleteBuiltinProvider("openrouter")).resolves.toEqual(
+      catalog,
+    );
+
+    expect(postedCommand.command).toEqual({
+      type: "model.provider.delete_builtin",
+      providerId: "openrouter",
+    });
+  });
+
   it("preserves message creation timestamps when opening a session", async () => {
     globalThis.fetch = vi.fn(
       async (_url: RequestInfo | URL, init?: RequestInit) => {

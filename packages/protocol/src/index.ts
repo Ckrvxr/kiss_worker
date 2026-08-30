@@ -581,6 +581,10 @@ export const OfficialCommandSchema = Type.Union([
     providerId: Type.String({ minLength: 1, maxLength: 128 }),
   }),
   strictObject({
+    type: Type.Literal("model.provider.delete_builtin"),
+    providerId: Type.String({ minLength: 1, maxLength: 128 }),
+  }),
+  strictObject({
     type: Type.Literal("model.provider.set_api_key"),
     providerId: Type.String({ minLength: 1, maxLength: 128 }),
     apiKey: Type.String({ minLength: 1, maxLength: 8192 }),

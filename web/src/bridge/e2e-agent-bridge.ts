@@ -175,6 +175,10 @@ export function createE2EAgentBridge(): RuntimeAgentBridge {
       hasAddedBuiltinProvider = true;
       return modelCatalog;
     },
+    deleteBuiltinProvider: async () => {
+      hasAddedBuiltinProvider = false;
+      return emptyModelCatalog;
+    },
     setProviderOrder: async (providerIds) => {
       const providers = providerIds
         .map((providerId) =>

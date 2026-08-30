@@ -966,11 +966,22 @@ button:disabled {
   position: relative;
   width: 100%;
   min-height: 0;
-  transition: min-height 220ms var(--ease-spring);
+  --task-composer-reveal-height: 12px;
+  transition: transform 500ms var(--ease-spring);
 }
 
 .task-composer-shell[data-collapsed="true"] {
-  min-height: 48px;
+  transform: translateY(8px);
+}
+
+.task-composer-shell__content {
+  height: var(--task-composer-expanded-height, auto);
+  overflow: visible;
+  transition: height 500ms ease-out;
+}
+
+.task-composer-shell[data-collapsed="true"] .task-composer-shell__content {
+  height: var(--task-composer-reveal-height);
   overflow: hidden;
 }
 
@@ -986,18 +997,10 @@ button:disabled {
   transition:
     border-color 180ms ease,
     box-shadow 180ms ease,
-    opacity 180ms ease,
-    transform 220ms var(--ease-spring);
+    opacity 180ms ease;
 }
 
-.task-composer-shell[data-collapsed="true"] .task-composer {
-  position: absolute;
-  opacity: 0;
-  pointer-events: none;
-  transform: translateY(calc(100% + 16px));
-}
-
-.task-composer__collapse {
+.task-composer__toggle {
   position: absolute;
   z-index: 4;
   top: -14px;
@@ -1020,39 +1023,13 @@ button:disabled {
     transform 180ms var(--ease-spring);
 }
 
-.task-composer__collapse:hover,
-.task-composer__collapse:focus-visible {
+.task-composer-shell[data-collapsed="true"] .task-composer__toggle,
+.task-composer-shell:hover .task-composer__toggle,
+.task-composer__toggle:focus-visible {
   color: var(--green-strong);
   background: var(--green-pale);
   opacity: 1;
   transform: translate(-50%, 0);
-}
-
-.task-composer__expand {
-  position: absolute;
-  right: 50%;
-  bottom: 0;
-  display: grid;
-  place-items: center;
-  width: 88px;
-  height: 42px;
-  color: var(--green-strong);
-  background: var(--surface);
-  border: 1px solid var(--line-strong);
-  border-radius: 16px;
-  box-shadow: var(--conversation-float-shadow);
-  transform: translateX(50%);
-  transition:
-    color 150ms ease,
-    background 150ms ease,
-    transform 180ms var(--ease-spring);
-}
-
-.task-composer__expand:hover,
-.task-composer__expand:focus-visible {
-  color: var(--ink);
-  background: var(--green-pale);
-  transform: translateX(50%) translateY(-2px);
 }
 
 .task-composer:focus-within {
@@ -4161,6 +4138,9 @@ kbd {
 }
 
 .model-access__sync-models {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   min-height: 32px;
   padding: 0 9px;
   color: var(--ink-soft);
@@ -4178,6 +4158,17 @@ kbd {
   background: var(--green-pale);
   transform: none;
   outline: none;
+}
+
+.model-access__metadata-warning {
+  margin: 0 0 9px;
+  padding: 7px 9px;
+  color: var(--ink-soft);
+  background: var(--green-pale);
+  border-radius: 8px;
+  font-size: 10px;
+  font-weight: 750;
+  line-height: 1.4;
 }
 
 .model-access__model-order {
@@ -4538,6 +4529,29 @@ kbd {
   border-radius: 9px;
   font-size: 11px;
   font-weight: 800;
+}
+
+.settings-auth-methods .settings-chip {
+  cursor: pointer;
+}
+
+.settings-auth-methods .settings-chip.is-selected {
+  color: var(--ink);
+  background: var(--green-pale);
+  border-color: var(--green);
+}
+
+.settings-auth-method-action {
+  display: grid;
+  gap: 8px;
+}
+
+.settings-auth-method-action[hidden] {
+  display: none;
+}
+
+.settings-auth-method-action .settings-field-hint {
+  margin: 0;
 }
 
 .settings-chip--readonly {

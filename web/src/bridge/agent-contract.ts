@@ -301,6 +301,8 @@ export interface AgentBridge {
   getModelCatalog?(providerId?: string): Promise<AgentModelCatalog>;
   /** Activates one built-in provider and returns its refreshed catalog. */
   addBuiltinProvider?(providerId: string): Promise<AgentModelCatalog>;
+  /** Removes one built-in provider from the active provider list. */
+  deleteBuiltinProvider?(providerId: string): Promise<AgentModelCatalog>;
   setProviderApiKey?(input: {
     providerId: string;
     apiKey: string;

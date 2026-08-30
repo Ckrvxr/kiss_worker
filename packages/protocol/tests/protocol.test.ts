@@ -123,6 +123,12 @@ describe("official protocol schemas", () => {
     ).toBe(false);
     expect(
       Value.Check(OfficialCommandSchema, {
+        type: "model.provider.delete_builtin",
+        providerId: "openrouter",
+      }),
+    ).toBe(true);
+    expect(
+      Value.Check(OfficialCommandSchema, {
         type: "model.provider.get_api_key",
         providerId: "custom",
       }),

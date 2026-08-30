@@ -222,8 +222,21 @@ describe("ModelAccessPanel", () => {
     expect(
       expandedCard?.querySelector('[data-icon="chevron-up"]'),
     ).toBeTruthy();
+    const providerSummary = expandedCard?.querySelector(
+      ".model-access__provider-summary",
+    );
+    expect(providerSummary).toBeTruthy();
+    expect(
+      providerSummary?.querySelectorAll(".model-access__provider-summary-item"),
+    ).toHaveLength(2);
+    expect(providerSummary?.textContent).toContain("内置供应商");
+    expect(providerSummary?.textContent).toContain("可用模型数量");
+    expect(providerSummary?.textContent).toContain("2 个");
+    expect(
+      expandedCard?.querySelector(".model-access__detail-eyebrow"),
+    ).toBeNull();
     expect(expandedCard?.querySelector('[data-icon="search"]')).toBeTruthy();
-    expect(screen.getByLabelText("OpenRouter API Key")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "编辑配置" })).toBeTruthy();
     expect(screen.getAllByText("openrouter-first").length).toBeGreaterThan(0);
     expect(screen.queryByRole("button", { name: "刷新此供应商" })).toBeNull();
     expect(screen.queryByRole("button", { name: "移除凭据" })).toBeNull();
@@ -239,6 +252,32 @@ describe("ModelAccessPanel", () => {
       modelId: "openrouter-first",
       enabled: false,
     });
+  });
+
+  it("shows the custom provider refresh action and metadata warning", async () => {
+    const bridge = createExplicitTestBridge();
+    bridge.getModelCatalog = vi
+      .fn()
+      .mockResolvedValueOnce(customProviderCatalog)
+      .mockResolvedValueOnce(customProviderCatalog);
+
+    renderSettings(bridge);
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "展开 Custom provider" }),
+      ).toBeTruthy(),
+    );
+    await fireEvent.click(
+      screen.getByRole("button", { name: "展开 Custom provider" }),
+    );
+
+    expect(screen.getByRole("button", { name: "刷新此供应商" })).toBeTruthy();
+    expect(screen.getByText(/OpenRouter/)).toBeTruthy();
+
+    await fireEvent.click(screen.getByRole("button", { name: "刷新此供应商" }));
+    await waitFor(() =>
+      expect(bridge.getModelCatalog).toHaveBeenLastCalledWith("custom"),
+    );
   });
 
   it("switches between independent model orders and keeps manual dragging available", async () => {
@@ -495,6 +534,47 @@ describe("ModelAccessPanel", () => {
 
     expect(screen.getByRole("button", { name: "移除凭据" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "刷新此供应商" })).toBeNull();
+  });
+
+  it("shows a delete action for built-in providers and removes them after confirmation", async () => {
+    const bridge = createExplicitTestBridge();
+    bridge.getModelCatalog = vi.fn(async () => providerCatalog);
+    let deleteCallThis: unknown;
+    bridge.deleteBuiltinProvider = vi.fn(function (
+      this: AgentBridge,
+      _providerId: string,
+    ) {
+      deleteCallThis = this;
+      return Promise.resolve({
+        ...providerCatalog,
+        providers: [providerCatalog.providers[1]],
+        models: providerCatalog.models.filter(
+          (model) => model.providerId === "ollama",
+        ),
+        availableModels: providerCatalog.availableModels.filter(
+          (model) => model.providerId === "ollama",
+        ),
+      });
+    });
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+
+    renderSettings(bridge);
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "展开 OpenRouter" }),
+      ).toBeTruthy(),
+    );
+    await fireEvent.click(
+      screen.getByRole("button", { name: "展开 OpenRouter" }),
+    );
+
+    expect(screen.getByRole("button", { name: "删除供应商" })).toBeTruthy();
+    await fireEvent.click(screen.getByRole("button", { name: "删除供应商" }));
+
+    await waitFor(() =>
+      expect(bridge.deleteBuiltinProvider).toHaveBeenCalledWith("openrouter"),
+    );
+    expect(deleteCallThis).toBe(bridge);
   });
 
   it("keeps custom provider configuration inside the edit dialog", async () => {
@@ -764,10 +844,13 @@ describe("ModelAccessPanel", () => {
     });
   });
 
-  it("keeps API keys out of the rendered document while auto-saving them", async () => {
+  it("lets OAuth and API Key users choose their authentication method in edit configuration", async () => {
     const bridge = createExplicitTestBridge();
     bridge.getModelCatalog = vi.fn(async () => providerCatalog);
+    bridge.getProviderApiKeyLength = vi.fn(async () => 15);
+    bridge.getProviderApiKey = vi.fn(async () => "current-api-key");
     bridge.setProviderApiKey = vi.fn(async () => providerCatalog);
+    bridge.loginProvider = vi.fn(async () => providerCatalog);
 
     renderSettings(bridge);
     await waitFor(() =>
@@ -778,8 +861,40 @@ describe("ModelAccessPanel", () => {
     await fireEvent.click(
       screen.getByRole("button", { name: "展开 OpenRouter" }),
     );
-    const input = screen.getByLabelText("OpenRouter API Key");
+
+    expect(screen.queryByLabelText("OpenRouter API Key")).toBeNull();
+    await fireEvent.click(screen.getByRole("button", { name: "编辑配置" }));
+
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    const oauthOption = screen.getByRole("radio", { name: "OAuth" });
+    const apiKeyOption = screen.getByRole("radio", { name: "API Key" });
+    expect((oauthOption as HTMLInputElement).checked).toBe(true);
+    expect((apiKeyOption as HTMLInputElement).checked).toBe(false);
+    expect(screen.getByRole("button", { name: "OAuth 登录" })).toBeTruthy();
+    expect(bridge.loginProvider).not.toHaveBeenCalled();
+    expect(
+      document
+        .querySelector<HTMLInputElement>(".settings-secret-control input")
+        ?.closest("[hidden]"),
+    ).not.toBeNull();
+
+    await fireEvent.click(apiKeyOption);
+    const input = await waitFor(() => {
+      const candidate = document.querySelector<HTMLInputElement>(
+        ".settings-secret-control input",
+      );
+      if (!candidate || candidate.closest("[hidden]")) {
+        throw new Error("API Key control is not visible");
+      }
+      return candidate;
+    });
+    expect((input as HTMLInputElement).type).toBe("password");
+    await waitFor(() =>
+      expect(input.getAttribute("placeholder")).toBe("***************"),
+    );
+
     await fireEvent.input(input, { target: { value: "secret-api-key" } });
+    await fireEvent.click(screen.getByRole("button", { name: "保存" }));
 
     await waitFor(() =>
       expect(bridge.setProviderApiKey).toHaveBeenCalledWith({
@@ -787,7 +902,81 @@ describe("ModelAccessPanel", () => {
         apiKey: "secret-api-key",
       }),
     );
-    await waitFor(() => expect((input as HTMLInputElement).value).toBe(""));
-    expect(screen.queryByText("secret-api-key")).toBeNull();
+  });
+
+  it("keeps OAuth-only providers inside edit configuration", async () => {
+    const bridge = createExplicitTestBridge();
+    const oauthProvider = {
+      ...providerCatalog.providers[0]!,
+      auth: { apiKey: false, oauth: true },
+      credentialType: "oauth" as const,
+    };
+    const oauthCatalog = {
+      ...providerCatalog,
+      providers: [oauthProvider],
+      models: providerCatalog.models.filter(
+        (model) => model.providerId === oauthProvider.id,
+      ),
+      availableModels: providerCatalog.availableModels.filter(
+        (model) => model.providerId === oauthProvider.id,
+      ),
+    };
+    bridge.getModelCatalog = vi.fn(async () => oauthCatalog);
+    bridge.loginProvider = vi.fn(async () => oauthCatalog);
+
+    renderSettings(bridge);
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "展开 OpenRouter" }),
+      ).toBeTruthy(),
+    );
+    await fireEvent.click(
+      screen.getByRole("button", { name: "展开 OpenRouter" }),
+    );
+    await fireEvent.click(screen.getByRole("button", { name: "编辑配置" }));
+
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(screen.queryByLabelText("API Key")).toBeNull();
+    await fireEvent.click(screen.getByRole("button", { name: "OAuth 登录" }));
+    await waitFor(() =>
+      expect(bridge.loginProvider).toHaveBeenCalledWith("openrouter"),
+    );
+  });
+
+  it("keeps API-only providers inside edit configuration", async () => {
+    const bridge = createExplicitTestBridge();
+    const apiProvider = {
+      ...providerCatalog.providers[0]!,
+      auth: { apiKey: true, oauth: false },
+      credentialType: "api_key" as const,
+    };
+    const apiCatalog = {
+      ...providerCatalog,
+      providers: [apiProvider],
+      models: providerCatalog.models.filter(
+        (model) => model.providerId === apiProvider.id,
+      ),
+      availableModels: providerCatalog.availableModels.filter(
+        (model) => model.providerId === apiProvider.id,
+      ),
+    };
+    bridge.getModelCatalog = vi.fn(async () => apiCatalog);
+    bridge.getProviderApiKeyLength = vi.fn(async () => 15);
+    bridge.setProviderApiKey = vi.fn(async () => apiCatalog);
+
+    renderSettings(bridge);
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "展开 OpenRouter" }),
+      ).toBeTruthy(),
+    );
+    await fireEvent.click(
+      screen.getByRole("button", { name: "展开 OpenRouter" }),
+    );
+    await fireEvent.click(screen.getByRole("button", { name: "编辑配置" }));
+
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(screen.queryByRole("button", { name: "OAuth 登录" })).toBeNull();
+    expect(screen.getByLabelText("API Key")).toBeTruthy();
   });
 });

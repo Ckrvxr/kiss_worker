@@ -523,40 +523,44 @@ try {
 
   const composerCollapseButtonState = readBrowserJson(
     `JSON.stringify({
-      present: Boolean(document.querySelector('.task-composer__collapse')),
-      opacity: getComputedStyle(document.querySelector('.task-composer__collapse')).opacity,
-      expandPresent: Boolean(document.querySelector('.task-composer__expand')),
+      present: Boolean(document.querySelector('.task-composer__toggle')),
+      opacity: getComputedStyle(document.querySelector('.task-composer__toggle')).opacity,
+      icon: document.querySelector('.task-composer__toggle [data-icon]')?.dataset.icon,
     })`,
   );
   if (
     composerCollapseButtonState.present !== true ||
     composerCollapseButtonState.opacity !== "0" ||
-    composerCollapseButtonState.expandPresent
+    composerCollapseButtonState.icon !== "chevron-down"
   ) {
     throw new Error(
       `Composer collapse control should stay hidden until approached: ${JSON.stringify(composerCollapseButtonState)}`,
     );
   }
-  runBrowser(["click", ".task-composer__collapse"]);
-  runBrowser(["wait", "300"]);
+  runBrowser(["click", ".task-composer__toggle"]);
+  runBrowser(["wait", "700"]);
   const collapsedComposerState = readBrowserJson(
     `JSON.stringify({
       collapsed: document.querySelector('.task-composer-shell')?.dataset.collapsed,
       formHidden: document.querySelector('.task-composer')?.getAttribute('aria-hidden'),
-      expandVisible: document.querySelector('.task-composer__expand')?.getBoundingClientRect().height > 0,
+      revealHeight: document.querySelector('.task-composer-shell__content')?.getBoundingClientRect().height,
+      icon: document.querySelector('.task-composer__toggle [data-icon]')?.dataset.icon,
+      label: document.querySelector('.task-composer__toggle')?.getAttribute('aria-label'),
     })`,
   );
   if (
     collapsedComposerState.collapsed !== "true" ||
     collapsedComposerState.formHidden !== "true" ||
-    collapsedComposerState.expandVisible !== true
+    collapsedComposerState.revealHeight !== 12 ||
+    collapsedComposerState.icon !== "chevron-up" ||
+    !["Expand composer", "展开输入框"].includes(collapsedComposerState.label)
   ) {
     throw new Error(
-      `Composer should sink into a persistent expand control: ${JSON.stringify(collapsedComposerState)}`,
+      `Composer should sink while leaving a 12px reveal: ${JSON.stringify(collapsedComposerState)}`,
     );
   }
-  runBrowser(["click", ".task-composer__expand"]);
-  runBrowser(["wait", "300"]);
+  runBrowser(["click", ".task-composer__toggle"]);
+  runBrowser(["wait", "700"]);
   if (
     readBrowserJson(
       `JSON.stringify({ collapsed: document.querySelector('.task-composer-shell')?.dataset.collapsed })`,

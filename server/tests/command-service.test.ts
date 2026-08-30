@@ -157,6 +157,48 @@ describe("command service idempotency and receipts", () => {
     await registry.dispose();
   });
 
+  it("routes built-in provider deletion through the model controller", async () => {
+    const db = new AppDatabase(":memory:");
+    const broadcaster = new EventBroadcaster("test-server" as ServerInstanceId);
+    const deletedCatalog = {
+      providers: [],
+      providerPresets: [],
+      models: [],
+      availableModels: [],
+    };
+    const modelController = {
+      deleteBuiltinProvider: vi.fn(async (providerId: string) => {
+        expect(providerId).toBe("openrouter");
+        return deletedCatalog;
+      }),
+    };
+    const registry = new SessionRegistry(
+      { create: async () => ({}) } as any,
+      () => {},
+    );
+    const sessionService = new SessionService(db, registry, broadcaster);
+    const commandService = new CommandService(
+      db,
+      sessionService,
+      broadcaster,
+      modelController as any,
+    );
+
+    const receipt = await commandService.execute({
+      clientCommandId: "cmd-builtin-provider-delete",
+      command: {
+        type: "model.provider.delete_builtin",
+        providerId: "openrouter",
+      },
+    });
+
+    expect(receipt.state).toBe("succeeded");
+    expect(modelController.deleteBuiltinProvider).toHaveBeenCalledWith(
+      "openrouter",
+    );
+    await registry.dispose();
+  });
+
   it("returns an API key without persisting it in the command receipt", async () => {
     const db = new AppDatabase(":memory:");
     const broadcaster = new EventBroadcaster("test-server" as ServerInstanceId);

@@ -7,13 +7,18 @@ import type {
 import { useI18n } from "../../../i18n/i18n";
 import { Icon } from "../../components/Icon";
 
+type ProviderAuthMethod = "oauth" | "api_key";
+
 export type ProviderConfigDialogProps = {
   provider?: AgentProvider;
   apiKey?: string;
+  apiKeyOnly?: boolean;
   onClose: () => void;
   onRevealApiKeyLength?: () => Promise<number | undefined>;
   onRevealApiKey?: () => Promise<string | undefined>;
+  onLoginOAuth?: () => void;
   onSave: (input: AgentProviderConfigInput, apiKey?: string) => void;
+  onSaveApiKey?: (apiKey?: string) => void;
 };
 
 const apiFormats: { id: ModelApiFormat; label: string; path: string }[] = [
@@ -47,6 +52,11 @@ function defaultHeader(format: ModelApiFormat) {
 export function ProviderConfigDialog(props: ProviderConfigDialogProps) {
   const { t } = useI18n();
   const provider = () => props.provider;
+  const supportsOAuth = () => Boolean(provider()?.auth.oauth);
+  const supportsApiKey = () => !provider() || Boolean(provider()?.auth.apiKey);
+  const [authMethod, setAuthMethod] = createSignal<ProviderAuthMethod>(
+    supportsOAuth() ? "oauth" : "api_key",
+  );
   const [providerId, setProviderId] = createSignal(provider()?.id ?? "");
   const [name, setName] = createSignal(provider()?.name ?? "");
   const [baseUrl, setBaseUrl] = createSignal(provider()?.config?.baseUrl ?? "");
@@ -66,23 +76,38 @@ export function ProviderConfigDialog(props: ProviderConfigDialogProps) {
   const [apiKeyLoading, setApiKeyLoading] = createSignal(false);
   const [error, setError] = createSignal<string>();
   const hasStoredApiKey = () => provider()?.credentialType === "api_key";
+  const showAuthMethodSelector = () => supportsOAuth() && supportsApiKey();
+
+  const loadApiKeyLength = async () => {
+    if (
+      !hasStoredApiKey() ||
+      !props.onRevealApiKeyLength ||
+      apiKeyLength() !== undefined
+    )
+      return;
+    try {
+      const length = await props.onRevealApiKeyLength();
+      if (
+        typeof length === "number" &&
+        Number.isInteger(length) &&
+        length > 0 &&
+        length <= 8192
+      ) {
+        setApiKeyLength(length);
+      }
+    } catch {
+      // A missing length is safe; the input will use a generic mask.
+    }
+  };
 
   onMount(() => {
-    if (!hasStoredApiKey() || !props.onRevealApiKeyLength) return;
-    void props
-      .onRevealApiKeyLength()
-      .then((length) => {
-        if (
-          typeof length === "number" &&
-          Number.isInteger(length) &&
-          length > 0 &&
-          length <= 8192
-        ) {
-          setApiKeyLength(length);
-        }
-      })
-      .catch(() => undefined);
+    if (authMethod() === "api_key") void loadApiKeyLength();
   });
+
+  const selectAuthMethod = (method: ProviderAuthMethod) => {
+    setAuthMethod(method);
+    if (method === "api_key") void loadApiKeyLength();
+  };
 
   const toggleApiKeyVisibility = async () => {
     if (apiKeyVisible()) {
@@ -123,6 +148,10 @@ export function ProviderConfigDialog(props: ProviderConfigDialogProps) {
 
   const submit = (event: SubmitEvent) => {
     event.preventDefault();
+    if (props.apiKeyOnly) {
+      props.onSaveApiKey?.(apiKeyChanged() ? apiKey() : undefined);
+      return;
+    }
     if (!name().trim() || !baseUrl().trim()) {
       setError(t("providerDialog.validation"));
       return;
@@ -151,9 +180,11 @@ export function ProviderConfigDialog(props: ProviderConfigDialogProps) {
         <div class="settings-modal__header">
           <div>
             <h3 id="provider-config-dialog-title">
-              {provider()
-                ? t("providerDialog.editTitle")
-                : t("providerDialog.addTitle")}
+              {props.apiKeyOnly
+                ? t("providerDialog.editConfigTitle")
+                : provider()
+                  ? t("providerDialog.editTitle")
+                  : t("providerDialog.addTitle")}
             </h3>
           </div>
           <button
@@ -166,112 +197,174 @@ export function ProviderConfigDialog(props: ProviderConfigDialogProps) {
           </button>
         </div>
         <form class="settings-modal__form" onSubmit={submit}>
-          <label class="settings-field settings-field--wide">
-            <span>{t("providerDialog.name")}</span>
-            <input
-              aria-label={t("providerDialog.name")}
-              required
-              value={name()}
-              onInput={(event) => setName(event.currentTarget.value)}
-            />
-          </label>
-          <label class="settings-field settings-field--wide">
-            <span>{t("providerDialog.id")}</span>
-            <input
-              aria-label={t("providerDialog.id")}
-              disabled={Boolean(provider())}
-              placeholder={t("providerDialog.idPlaceholder")}
-              value={providerId()}
-              onInput={(event) => setProviderId(event.currentTarget.value)}
-            />
-          </label>
-          <label class="settings-field settings-field--wide">
-            <span>{t("providerDialog.baseUrl")}</span>
-            <input
-              aria-label={t("providerDialog.baseUrl")}
-              placeholder={t("providerDialog.baseUrlPlaceholder")}
-              required
-              type="url"
-              value={baseUrl()}
-              onInput={(event) => setBaseUrl(event.currentTarget.value)}
-            />
-          </label>
-          <label class="settings-field settings-field--wide">
-            <span>{t("providerDialog.modelsUrl")}</span>
-            <input
-              aria-label={t("providerDialog.modelsUrl")}
-              placeholder={t("providerDialog.modelsUrlPlaceholder")}
-              type="url"
-              value={modelsUrl()}
-              onInput={(event) => setModelsUrl(event.currentTarget.value)}
-            />
-          </label>
-          <label class="settings-field settings-field--wide">
-            <span>{t("providerDialog.apiFormat")}</span>
-            <select
-              aria-label={t("providerDialog.apiFormat")}
-              value={apiFormat()}
-              onChange={(event) =>
-                changeFormat(event.currentTarget.value as ModelApiFormat)
-              }
-            >
-              {apiFormats.map((format) => (
-                <option value={format.id}>
-                  {t(apiFormatLabelKeys[format.id])}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label class="settings-field settings-field--wide">
-            <span>{t("providerDialog.authHeader")}</span>
-            <input
-              aria-label={t("providerDialog.authHeader")}
-              placeholder={defaultHeader(apiFormat())}
-              value={authHeaderName()}
-              onInput={(event) => setAuthHeaderName(event.currentTarget.value)}
-            />
-            <small>{t("providerDialog.authHeaderHelp")}</small>
-          </label>
-          <Show when={!provider() || provider()?.auth.apiKey}>
+          <Show when={!props.apiKeyOnly}>
             <label class="settings-field settings-field--wide">
-              <span>{t("providerDialog.apiKey")}</span>
-              <div class="settings-secret-control">
-                <input
-                  aria-label={t("providerDialog.apiKey")}
-                  autocomplete="new-password"
-                  placeholder={
-                    hasStoredApiKey()
-                      ? "*".repeat(apiKeyLength() ?? 3)
-                      : t("providerDialog.apiKeyPlaceholder")
-                  }
-                  type={apiKeyVisible() ? "text" : "password"}
-                  value={apiKey()}
-                  onInput={(event) => {
-                    setApiKey(event.currentTarget.value);
-                    setApiKeyChanged(true);
-                  }}
-                />
-                <button
-                  aria-busy={apiKeyLoading()}
-                  aria-label={t(
-                    apiKeyVisible()
-                      ? "providerDialog.hideApiKey"
-                      : "providerDialog.showApiKey",
-                  )}
-                  class="settings-secret-toggle"
-                  disabled={apiKeyLoading()}
-                  title={t(
-                    apiKeyVisible()
-                      ? "providerDialog.hideApiKey"
-                      : "providerDialog.showApiKey",
-                  )}
-                  type="button"
-                  onClick={() => void toggleApiKeyVisibility()}
-                >
-                  <Icon name={apiKeyVisible() ? "eye-off" : "eye"} size={18} />
-                </button>
-              </div>
+              <span>{t("providerDialog.name")}</span>
+              <input
+                aria-label={t("providerDialog.name")}
+                required
+                value={name()}
+                onInput={(event) => setName(event.currentTarget.value)}
+              />
             </label>
+            <label class="settings-field settings-field--wide">
+              <span>{t("providerDialog.id")}</span>
+              <input
+                aria-label={t("providerDialog.id")}
+                disabled={Boolean(provider())}
+                placeholder={t("providerDialog.idPlaceholder")}
+                value={providerId()}
+                onInput={(event) => setProviderId(event.currentTarget.value)}
+              />
+            </label>
+            <label class="settings-field settings-field--wide">
+              <span>{t("providerDialog.baseUrl")}</span>
+              <input
+                aria-label={t("providerDialog.baseUrl")}
+                placeholder={t("providerDialog.baseUrlPlaceholder")}
+                required
+                type="url"
+                value={baseUrl()}
+                onInput={(event) => setBaseUrl(event.currentTarget.value)}
+              />
+            </label>
+            <label class="settings-field settings-field--wide">
+              <span>{t("providerDialog.modelsUrl")}</span>
+              <input
+                aria-label={t("providerDialog.modelsUrl")}
+                placeholder={t("providerDialog.modelsUrlPlaceholder")}
+                type="url"
+                value={modelsUrl()}
+                onInput={(event) => setModelsUrl(event.currentTarget.value)}
+              />
+            </label>
+            <label class="settings-field settings-field--wide">
+              <span>{t("providerDialog.apiFormat")}</span>
+              <select
+                aria-label={t("providerDialog.apiFormat")}
+                value={apiFormat()}
+                onChange={(event) =>
+                  changeFormat(event.currentTarget.value as ModelApiFormat)
+                }
+              >
+                {apiFormats.map((format) => (
+                  <option value={format.id}>
+                    {t(apiFormatLabelKeys[format.id])}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label class="settings-field settings-field--wide">
+              <span>{t("providerDialog.authHeader")}</span>
+              <input
+                aria-label={t("providerDialog.authHeader")}
+                placeholder={defaultHeader(apiFormat())}
+                value={authHeaderName()}
+                onInput={(event) =>
+                  setAuthHeaderName(event.currentTarget.value)
+                }
+              />
+              <small>{t("providerDialog.authHeaderHelp")}</small>
+            </label>
+          </Show>
+          <Show when={showAuthMethodSelector()}>
+            <fieldset class="settings-fieldset settings-auth-methods">
+              <legend>{t("providerDialog.authMethod")}</legend>
+              <div class="settings-chip-list">
+                <label
+                  class={`settings-chip ${authMethod() === "oauth" ? "is-selected" : ""}`}
+                >
+                  <input
+                    aria-label={t("providerDialog.oauth")}
+                    checked={authMethod() === "oauth"}
+                    name="provider-auth-method"
+                    type="radio"
+                    value="oauth"
+                    onClick={() => selectAuthMethod("oauth")}
+                    onChange={() => selectAuthMethod("oauth")}
+                  />
+                  <span>{t("providerDialog.oauth")}</span>
+                </label>
+                <label
+                  class={`settings-chip ${authMethod() === "api_key" ? "is-selected" : ""}`}
+                >
+                  <input
+                    aria-label={t("providerDialog.apiKeyMethod")}
+                    checked={authMethod() === "api_key"}
+                    name="provider-auth-method"
+                    type="radio"
+                    value="api_key"
+                    onClick={() => selectAuthMethod("api_key")}
+                    onChange={() => selectAuthMethod("api_key")}
+                  />
+                  <span>{t("providerDialog.apiKeyMethod")}</span>
+                </label>
+              </div>
+            </fieldset>
+          </Show>
+          <Show when={supportsOAuth()}>
+            <div
+              class="settings-auth-method-action"
+              hidden={authMethod() !== "oauth"}
+            >
+              <p class="settings-field-hint">
+                {t("providerDialog.oauthDescription")}
+              </p>
+              <button
+                class="settings-action"
+                disabled={!props.onLoginOAuth}
+                type="button"
+                onClick={props.onLoginOAuth}
+              >
+                {t("modelAccess.loginOAuth")}
+              </button>
+            </div>
+          </Show>
+          <Show when={supportsApiKey()}>
+            <div hidden={authMethod() !== "api_key"}>
+              <label class="settings-field settings-field--wide">
+                <span>{t("providerDialog.apiKey")}</span>
+                <div class="settings-secret-control">
+                  <input
+                    aria-label={t("providerDialog.apiKey")}
+                    autocomplete="new-password"
+                    placeholder={
+                      hasStoredApiKey()
+                        ? "*".repeat(apiKeyLength() ?? 3)
+                        : t("providerDialog.apiKeyPlaceholder")
+                    }
+                    type={apiKeyVisible() ? "text" : "password"}
+                    value={apiKey()}
+                    onInput={(event) => {
+                      setApiKey(event.currentTarget.value);
+                      setApiKeyChanged(true);
+                    }}
+                  />
+                  <button
+                    aria-busy={apiKeyLoading()}
+                    aria-label={t(
+                      apiKeyVisible()
+                        ? "providerDialog.hideApiKey"
+                        : "providerDialog.showApiKey",
+                    )}
+                    class="settings-secret-toggle"
+                    disabled={apiKeyLoading()}
+                    title={t(
+                      apiKeyVisible()
+                        ? "providerDialog.hideApiKey"
+                        : "providerDialog.showApiKey",
+                    )}
+                    type="button"
+                    onClick={() => void toggleApiKeyVisibility()}
+                  >
+                    <Icon
+                      name={apiKeyVisible() ? "eye-off" : "eye"}
+                      size={18}
+                    />
+                  </button>
+                </div>
+              </label>
+            </div>
           </Show>
           {error() && (
             <p class="settings-form-error" role="alert">
@@ -288,6 +381,7 @@ export function ProviderConfigDialog(props: ProviderConfigDialogProps) {
             </button>
             <button
               class="settings-button settings-button--primary"
+              hidden={props.apiKeyOnly && authMethod() !== "api_key"}
               type="submit"
             >
               {t("common.save")}

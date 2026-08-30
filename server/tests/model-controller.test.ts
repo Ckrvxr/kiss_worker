@@ -57,7 +57,127 @@ function createRuntime() {
   };
 }
 
+function createCustomRuntime() {
+  const models = new Map<string, any[]>([["custom", []]]);
+  const providers = [
+    {
+      id: "custom",
+      name: "Custom provider",
+      auth: { apiKey: true, oauth: false },
+    },
+  ];
+
+  return {
+    models,
+    getProviders: () => providers,
+    getProvider: (providerId: string) =>
+      providers.find((provider) => provider.id === providerId),
+    getModels: (providerId: string) => models.get(providerId) ?? [],
+    listCredentials: vi.fn(async () => []),
+    checkAuth: vi.fn(async () => true),
+    refresh: vi.fn(async () => ({ errors: new Map() })),
+    registerNativeProvider: vi.fn(),
+    getModel: vi.fn(),
+    logout: vi.fn(async () => undefined),
+    getAuth: vi.fn(async (providerId: string) =>
+      providerId === "custom"
+        ? { auth: { headers: { Authorization: "Bearer custom-secret" } } }
+        : undefined,
+    ),
+  };
+}
+
+function jsonResponse(payload: unknown, status = 200): Response {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
 describe("ModelController provider ordering", () => {
+  it("enriches custom provider models from OpenRouter without forwarding credentials", async () => {
+    const runtime = createCustomRuntime();
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        jsonResponse({
+          data: [
+            null,
+            { id: "gpt-5.6-luna" },
+            { id: "local-only", max_tokens: 1000, reasoning: false },
+          ],
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          data: [
+            {
+              id: "openai/gpt-5.6-luna",
+              name: "OpenAI: GPT-5.6 Luna",
+              context_length: 1_050_000,
+              top_provider: { max_completion_tokens: 128_000 },
+              architecture: { input_modalities: ["text", "image"] },
+              reasoning: {
+                default_effort: "medium",
+                supported_efforts: ["medium", "none"],
+              },
+            },
+          ],
+        }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const agentDir = await mkdtemp(
+      path.join(os.tmpdir(), "kiss-worker-custom-model-"),
+    );
+    const controller = new ModelController(runtime, agentDir);
+    await controller.initialize();
+
+    const catalog = await controller.saveCustomProvider({
+      id: "custom",
+      name: "Custom provider",
+      baseUrl: "https://custom.example.com/v1",
+      modelsUrl: "https://custom.example.com/v1/models",
+      apiFormat: "openai-completions",
+    });
+
+    const enriched = catalog.models.find(
+      (model) => model.id === "gpt-5.6-luna",
+    );
+    const fallback = catalog.models.find((model) => model.id === "local-only");
+    expect(enriched).toMatchObject({
+      name: "OpenAI: GPT-5.6 Luna",
+      contextWindow: 262_144,
+      maxTokens: 128_000,
+      input: ["text", "image"],
+      reasoning: true,
+      thinkingLevels: ["off", "medium"],
+      defaultThinking: "medium",
+    });
+    expect(fallback).toMatchObject({
+      contextWindow: 262_144,
+      maxTokens: 65_536,
+      reasoning: true,
+      thinkingLevels: ["off", "max"],
+      defaultThinking: "max",
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(
+      "https://custom.example.com/v1/models",
+    );
+    expect(fetchMock.mock.calls[1]?.[0]).toContain(
+      "https://openrouter.ai/api/v1/models",
+    );
+    expect(fetchMock.mock.calls[1]?.[1]).toMatchObject({
+      headers: { Accept: "application/json" },
+    });
+    expect(fetchMock.mock.calls[1]?.[1]).not.toHaveProperty(
+      "headers.Authorization",
+    );
+
+    vi.unstubAllGlobals();
+  });
+
   it("reads the current API key from resolved runtime auth on demand", async () => {
     const runtime = createRuntime();
     runtime.listCredentials = vi.fn(async () => [
@@ -219,5 +339,37 @@ describe("ModelController provider ordering", () => {
     expect(
       refreshed.models.some((model) => model.id === "openrouter-first"),
     ).toBe(false);
+  });
+
+  it("removes an added built-in provider while keeping it available for re-adding", async () => {
+    const runtime = createRuntime();
+    const agentDir = await mkdtemp(
+      path.join(os.tmpdir(), "kiss-worker-model-"),
+    );
+    const controller = new ModelController(runtime, agentDir);
+    await controller.initialize();
+    await controller.addBuiltinProvider("openrouter");
+
+    const removed = await controller.deleteBuiltinProvider("openrouter");
+
+    expect(removed.providers).toHaveLength(0);
+    expect(removed.providerPresets).toEqual([
+      {
+        id: "openrouter",
+        name: "OpenRouter",
+        auth: { apiKey: true, oauth: false },
+      },
+      {
+        id: "ollama",
+        name: "Ollama",
+        auth: { apiKey: true, oauth: false },
+      },
+    ]);
+    expect(runtime.logout).toHaveBeenCalledWith("openrouter");
+
+    const restored = await controller.addBuiltinProvider("openrouter");
+    expect(restored.providers.map((provider) => provider.id)).toEqual([
+      "openrouter",
+    ]);
   });
 });

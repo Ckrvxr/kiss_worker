@@ -110,7 +110,6 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
   const [modelQueries, setModelQueries] = createSignal<Record<string, string>>(
     {},
   );
-  const [apiKeys, setApiKeys] = createSignal<Record<string, string>>({});
   const [busy, setBusy] = createSignal(false);
   const [feedback, setFeedback] = createSignal<string>();
   const [catalogLoaded, setCatalogLoaded] = createSignal(false);
@@ -140,8 +139,6 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
     modelId: string;
     position: "before" | "after";
   }>();
-  const apiKeySaveTimers = new Map<string, number>();
-  const apiKeySaveVersions = new Map<string, number>();
   let dragPreview: HTMLDivElement | undefined;
   let dragDropHandled = false;
   let modelDragDropHandled = false;
@@ -182,8 +179,13 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
     setBusy(true);
     setFeedback(undefined);
     try {
-      applyCatalog(await props.agentBridge.getModelCatalog(providerId));
-      if (message) setFeedback(message);
+      const next = await props.agentBridge.getModelCatalog(providerId);
+      applyCatalog(next);
+      const refreshError = providerId
+        ? next.providers.find((provider) => provider.id === providerId)
+            ?.refreshError
+        : undefined;
+      if (message && !refreshError) setFeedback(message);
     } catch (error: unknown) {
       setFeedback(
         error instanceof Error
@@ -225,63 +227,7 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
     }
   };
 
-  const saveApiKey = async (providerId: string, value: string) => {
-    const provider = catalog().providers.find(
-      (candidate) => candidate.id === providerId,
-    );
-    if (!provider || !value || !props.agentBridge?.setProviderApiKey) return;
-    const saveVersion = apiKeySaveVersions.get(providerId) ?? 0;
-    setBusy(true);
-    try {
-      applyCatalog(
-        await props.agentBridge.setProviderApiKey({
-          providerId,
-          apiKey: value,
-        }),
-      );
-      if (
-        saveVersion === (apiKeySaveVersions.get(providerId) ?? 0) &&
-        apiKeys()[providerId] === value
-      ) {
-        setApiKeys((current) => {
-          const next = { ...current };
-          delete next[providerId];
-          return next;
-        });
-        setFeedback(t("modelAccess.apiKeySaved", { name: provider.name }));
-      }
-    } catch (error: unknown) {
-      if (saveVersion === (apiKeySaveVersions.get(providerId) ?? 0)) {
-        setFeedback(
-          error instanceof Error
-            ? error.message
-            : t("modelAccess.apiKeySaveFailed"),
-        );
-      }
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const scheduleApiKeySave = (providerId: string, value: string) => {
-    setApiKeys((current) => ({ ...current, [providerId]: value }));
-    const timer = apiKeySaveTimers.get(providerId);
-    if (timer !== undefined) window.clearTimeout(timer);
-    apiKeySaveTimers.delete(providerId);
-    apiKeySaveVersions.set(
-      providerId,
-      (apiKeySaveVersions.get(providerId) ?? 0) + 1,
-    );
-    if (!value) return;
-    const nextTimer = window.setTimeout(() => {
-      apiKeySaveTimers.delete(providerId);
-      void saveApiKey(providerId, value);
-    }, 400);
-    apiKeySaveTimers.set(providerId, nextTimer);
-  };
-
   onCleanup(() => {
-    for (const timer of apiKeySaveTimers.values()) window.clearTimeout(timer);
     dragPreview?.remove();
   });
 
@@ -399,6 +345,41 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
     }
   };
 
+  const saveProviderApiKey = async (providerId: string, apiKey?: string) => {
+    const provider = catalog().providers.find(
+      (candidate) => candidate.id === providerId,
+    );
+    const bridge = props.agentBridge;
+    if (!provider || !bridge) {
+      setFeedback(t("modelAccess.noHost"));
+      return;
+    }
+    if (!apiKey) {
+      setProviderDialogOpen(false);
+      setEditingProvider(undefined);
+      return;
+    }
+    if (!bridge.setProviderApiKey) {
+      setFeedback(t("modelAccess.noHost"));
+      return;
+    }
+    setBusy(true);
+    try {
+      applyCatalog(await bridge.setProviderApiKey({ providerId, apiKey }));
+      setProviderDialogOpen(false);
+      setEditingProvider(undefined);
+      setFeedback(t("modelAccess.apiKeySaved", { name: provider.name }));
+    } catch (error: unknown) {
+      setFeedback(
+        error instanceof Error
+          ? error.message
+          : t("modelAccess.apiKeySaveFailed"),
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const revealProviderApiKey = async (providerId: string) => {
     if (!props.agentBridge?.getProviderApiKey) {
       throw new Error(t("modelAccess.apiKeyRevealUnavailable"));
@@ -414,7 +395,11 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
   };
 
   const deleteProvider = async (provider: AgentProvider) => {
-    if (!props.agentBridge?.deleteCustomProvider) return;
+    const bridge = props.agentBridge;
+    const deleteProviderAction = provider.isBuiltin
+      ? bridge?.deleteBuiltinProvider
+      : bridge?.deleteCustomProvider;
+    if (!bridge || !deleteProviderAction) return;
     if (
       !window.confirm(
         t("modelAccess.confirmDeleteProvider", { name: provider.name }),
@@ -423,7 +408,7 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
       return;
     setBusy(true);
     try {
-      applyCatalog(await props.agentBridge.deleteCustomProvider(provider.id));
+      applyCatalog(await deleteProviderAction.call(bridge, provider.id));
       setFeedback(t("modelAccess.providerDeleted"));
     } catch (error: unknown) {
       setFeedback(
@@ -924,7 +909,6 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
                   models={modelsForProvider(provider.id)}
                   expanded={expandedProviderIds().includes(provider.id)}
                   busy={busy()}
-                  apiKey={apiKeys()[provider.id] ?? ""}
                   modelQuery={modelQueries()[provider.id] ?? ""}
                   onToggleExpanded={() =>
                     setExpanded(
@@ -936,7 +920,9 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
                   onToggleModel={(model) =>
                     void toggleModel(model, provider.id)
                   }
-                  onLogin={() => void login(provider)}
+                  onRefresh={() =>
+                    void reload(provider.id, t("modelAccess.catalogRefreshed"))
+                  }
                   onLogout={() => void logout(provider)}
                   onEditProvider={() => {
                     setEditingProvider(provider);
@@ -956,9 +942,6 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
                     setEditingModelProviderId(provider.id);
                     setModelDialogOpen(true);
                   }}
-                  onApiKeyInput={(value) =>
-                    scheduleApiKeySave(provider.id, value)
-                  }
                   onModelQueryInput={(value) =>
                     setModelQueries((current) => ({
                       ...current,
@@ -1100,18 +1083,34 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
 
       <Show when={providerDialogOpen()}>
         <ProviderConfigDialog
-          apiKey={
-            editingProvider()
-              ? (apiKeys()[editingProvider()!.id] ?? "")
-              : undefined
-          }
+          apiKeyOnly={editingProvider()?.isBuiltin ?? false}
           provider={editingProvider()}
           onClose={closeProviderDialog}
-          onRevealApiKeyLength={() =>
-            revealProviderApiKeyLength(editingProvider()!.id)
-          }
-          onRevealApiKey={() => revealProviderApiKey(editingProvider()!.id)}
+          onRevealApiKeyLength={() => {
+            const provider = editingProvider();
+            return provider
+              ? revealProviderApiKeyLength(provider.id)
+              : Promise.resolve(undefined);
+          }}
+          onRevealApiKey={() => {
+            const provider = editingProvider();
+            return provider
+              ? revealProviderApiKey(provider.id)
+              : Promise.resolve(undefined);
+          }}
+          onLoginOAuth={() => {
+            const provider = editingProvider();
+            if (provider) void login(provider);
+          }}
           onSave={(input, apiKey) => void saveProvider(input, apiKey)}
+          onSaveApiKey={
+            editingProvider()?.isBuiltin
+              ? (apiKey) => {
+                  const provider = editingProvider();
+                  if (provider) void saveProviderApiKey(provider.id, apiKey);
+                }
+              : undefined
+          }
         />
       </Show>
       <Show when={modelDialogOpen() && editingModelProviderId()}>

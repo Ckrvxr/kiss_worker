@@ -5,34 +5,50 @@ import { TaskComposer } from "../src/ui/components/TaskComposer";
 import type { AgentModel } from "../src/bridge/agent-contract";
 
 describe("TaskComposer", () => {
-  it("collapses into a persistent expand control for the current view", async () => {
+  it("slides down to a 12px reveal and reuses the same toggle control", async () => {
     const { container } = render(() => (
       <TaskComposer collapsible onSubmit={vi.fn()} />
     ));
 
     const form = screen.getByRole("form", { name: "创建新任务" });
-    expect(screen.queryByRole("button", { name: "展开输入框" })).toBeNull();
-
-    await fireEvent.click(screen.getByRole("button", { name: "收起输入框" }));
+    const shell = container.querySelector(".task-composer-shell");
+    const toggleButton = screen.getByRole("button", { name: "收起输入框" });
+    const promptInput = screen.getByRole("textbox", {
+      name: "任务提示",
+    }) as HTMLTextAreaElement;
 
     expect(
-      container
-        .querySelector(".task-composer-shell")
-        ?.getAttribute("data-collapsed"),
-    ).toBe("true");
+      toggleButton.querySelector('[data-icon="chevron-down"]'),
+    ).toBeTruthy();
+    expect(toggleButton.getAttribute("aria-expanded")).toBe("true");
+    expect(
+      (shell as HTMLElement | null)?.style.getPropertyValue(
+        "--task-composer-reveal-height",
+      ),
+    ).toBe("12px");
+
+    await fireEvent.input(promptInput, { target: { value: "保留这段草稿" } });
+    await fireEvent.click(toggleButton);
+
+    expect(shell?.getAttribute("data-collapsed")).toBe("true");
     expect(form.getAttribute("aria-hidden")).toBe("true");
     const expandButton = screen.getByRole("button", { name: "展开输入框" });
-    expect(expandButton).toBeTruthy();
+    expect(expandButton).toBe(toggleButton);
+    expect(expandButton.querySelector('[data-icon="chevron-up"]')).toBeTruthy();
+    expect(expandButton.getAttribute("aria-expanded")).toBe("false");
 
     await fireEvent.click(expandButton);
 
-    expect(
-      container
-        .querySelector(".task-composer-shell")
-        ?.getAttribute("data-collapsed"),
-    ).toBe("false");
+    expect(shell?.getAttribute("data-collapsed")).toBe("false");
     expect(form.getAttribute("aria-hidden")).toBeNull();
-    expect(screen.queryByRole("button", { name: "展开输入框" })).toBeNull();
+    expect(screen.getByRole("button", { name: "收起输入框" })).toBe(
+      toggleButton,
+    );
+    expect(toggleButton.getAttribute("aria-expanded")).toBe("true");
+    expect(
+      toggleButton.querySelector('[data-icon="chevron-down"]'),
+    ).toBeTruthy();
+    expect(promptInput.value).toBe("保留这段草稿");
   });
 
   it("submits a prompt together with the selected project folder", async () => {

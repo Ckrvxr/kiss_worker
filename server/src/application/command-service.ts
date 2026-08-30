@@ -267,6 +267,17 @@ export class CommandService {
         });
         return catalog;
       }
+      case "model.provider.delete_builtin": {
+        if (!this.#modelController) throw new Error("Model access unavailable");
+        const catalog = await this.#modelController.deleteBuiltinProvider(
+          command.providerId,
+        );
+        this.#broadcaster.broadcast({
+          type: "model.catalog.updated",
+          payload: catalog,
+        });
+        return catalog;
+      }
       case "model.provider.set_api_key": {
         if (!this.#modelController) throw new Error("Model access unavailable");
         const catalog = await this.#modelController.setProviderApiKey(

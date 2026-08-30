@@ -84,6 +84,33 @@ describe("conversation layout styling", () => {
   });
 });
 
+describe("composer collapse styling", () => {
+  it("uses the measured composer height for a visible 500ms spring transition", () => {
+    const shell = getCssBlock("\\.task-composer-shell");
+    const collapsedShell = getCssBlock(
+      '\\.task-composer-shell\\[data-collapsed="true"\\]',
+    );
+    const content = getCssBlock("\\.task-composer-shell__content");
+
+    expect(shell).toContain("--task-composer-reveal-height: 12px;");
+    expect(shell).toContain("transition: transform 500ms var(--ease-spring);");
+    expect(collapsedShell).toContain("transform: translateY(8px);");
+    expect(content).toContain(
+      "height: var(--task-composer-expanded-height, auto);",
+    );
+    expect(content).toContain("transition: height 500ms ease-out;");
+    expect(globalStyles).toContain(
+      '.task-composer-shell[data-collapsed="true"] .task-composer-shell__content',
+    );
+    expect(globalStyles).toContain(
+      "height: var(--task-composer-reveal-height);",
+    );
+    expect(globalStyles).toContain(
+      "--ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);",
+    );
+  });
+});
+
 describe("model picker popover styling", () => {
   it("opens above the composer trigger", () => {
     const trigger = getCssBlock("\\.model-picker__trigger");
@@ -121,5 +148,15 @@ describe("model access heading styling", () => {
     expect(globalStyles).not.toContain(
       ".model-access__provider-card-detail .model-access__models-heading h4",
     );
+  });
+});
+
+describe("provider authentication styling", () => {
+  it("keeps a hidden OAuth action hidden when the visible state uses grid", () => {
+    const hiddenAction = getCssBlock(
+      "\\.settings-auth-method-action\\[hidden\\]",
+    );
+
+    expect(hiddenAction).toContain("display: none;");
   });
 });

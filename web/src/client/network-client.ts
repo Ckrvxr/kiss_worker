@@ -589,6 +589,14 @@ export class NetworkAgentClient implements AgentBridge {
     return res as AgentModelCatalog;
   }
 
+  async deleteBuiltinProvider(providerId: string): Promise<AgentModelCatalog> {
+    const res = await this.command({
+      type: "model.provider.delete_builtin",
+      providerId,
+    });
+    return res as AgentModelCatalog;
+  }
+
   async setProviderApiKey(input: {
     providerId: string;
     apiKey: string;

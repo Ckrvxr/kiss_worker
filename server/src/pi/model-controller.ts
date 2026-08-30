@@ -25,6 +25,11 @@ import {
   validateModelOrder,
   type PersistedModelOrder,
 } from "./model-order.js";
+import {
+  CUSTOM_PROVIDER_CONTEXT_WINDOW,
+  fetchOpenRouterModelCatalog,
+  resolveOpenRouterMetadata,
+} from "./openrouter-model-catalog.js";
 
 const STATE_VERSION = 1;
 const MODEL_INPUTS = ["text", "image", "video"] as const;
@@ -44,6 +49,8 @@ const API_FORMATS: ApiFormat[] = [
 ];
 const DEFAULT_CONTEXT_WINDOW = 128_000;
 const DEFAULT_MAX_TOKENS = 16_384;
+const DEFAULT_CUSTOM_MAX_TOKENS = 65_536;
+const DEFAULT_CUSTOM_THINKING_LEVELS: ThinkingLevel[] = ["max"];
 const MAX_URL_LENGTH = 2048;
 
 export interface CustomProviderConfigInput {
@@ -555,6 +562,30 @@ export class ModelController {
     ]);
     await this.#persistConfiguration();
     return this.refresh(providerId);
+  }
+
+  async deleteBuiltinProvider(providerId: string): Promise<AgentModelCatalog> {
+    const provider = this.#runtime.getProvider(providerId);
+    if (!provider || this.#providerIsCustom(providerId)) {
+      throw new Error("只能删除内置供应商。");
+    }
+    if (!this.#providerIsAdded(providerId)) {
+      throw new Error("未知的已添加供应商。");
+    }
+
+    await this.#runtime.logout(providerId).catch(() => undefined);
+    delete this.#state.providers[providerId];
+    this.#state.providerOrder = (this.#state.providerOrder ?? []).filter(
+      (id) => id !== providerId,
+    );
+    delete this.#state.modelOrderByProvider?.[providerId];
+    for (const key of Object.keys(this.#state.models)) {
+      if (this.#state.models[key]?.providerId === providerId) {
+        delete this.#state.models[key];
+      }
+    }
+    await this.#persistConfiguration();
+    return this.catalog();
   }
 
   async setProviderOrder(
@@ -1106,20 +1137,25 @@ export class ModelController {
     const input = normalizeInput(record.input).filter(
       (item) => item !== "video",
     );
+    const reasoning =
+      record.reasoning === undefined ? true : Boolean(record.reasoning);
     return {
       id: record.id,
       name: record.name || record.id,
       api: record.api || providerConfig.apiFormat,
       baseUrl: providerConfig.baseUrl,
-      reasoning: Boolean(record.reasoning),
-      thinkingLevelMap: piThinkingMap(record.thinkingLevels, record.reasoning),
+      reasoning,
+      thinkingLevelMap: piThinkingMap(
+        record.thinkingLevels ?? DEFAULT_CUSTOM_THINKING_LEVELS,
+        reasoning,
+      ),
       input: input.length > 0 ? input : ["text"],
       cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
       contextWindow: positiveNumber(
         record.contextWindow,
-        DEFAULT_CONTEXT_WINDOW,
+        CUSTOM_PROVIDER_CONTEXT_WINDOW,
       ),
-      maxTokens: positiveNumber(record.maxTokens, DEFAULT_MAX_TOKENS),
+      maxTokens: positiveNumber(record.maxTokens, DEFAULT_CUSTOM_MAX_TOKENS),
     };
   }
 
@@ -1190,38 +1226,89 @@ export class ModelController {
           : [];
     if (items.length === 0) throw new Error("模型列表为空或格式不受支持。");
 
+    // OpenRouter is only used as a public metadata catalog. Never forward the
+    // custom provider credential to this request, and keep /models usable if
+    // the optional enrichment service is unavailable.
+    const openRouterAuth = await this.#runtime
+      .getAuth("openrouter")
+      .catch(() => undefined);
+    const authorizationHeader = Object.entries(
+      openRouterAuth?.auth?.headers ?? {},
+    ).find(([name]) => name.toLowerCase() === "authorization")?.[1];
+    const openRouterAuthorization =
+      typeof authorizationHeader === "string" && authorizationHeader.length > 0
+        ? authorizationHeader
+        : typeof openRouterAuth?.auth?.apiKey === "string" &&
+            openRouterAuth.auth.apiKey.length > 0
+          ? `Bearer ${openRouterAuth.auth.apiKey}`
+          : undefined;
+    const openRouterModels = await fetchOpenRouterModelCatalog(
+      openRouterAuthorization,
+    ).catch(() => []);
+
     const remoteModels = new Map<string, any>();
     for (const item of items) {
-      const id = stringValue(item.id || item.model || item.name).trim();
-      if (!id) continue;
+      if (!isRecord(item)) continue;
+      let id: string;
+      try {
+        id = normalizeModelId(item.id || item.model || item.name);
+      } catch {
+        continue;
+      }
+      const metadata = resolveOpenRouterMetadata(id, openRouterModels);
       const levels =
         item.thinkingLevels || item.thinking_levels || item.reasoningLevels;
-      const reasoning = Boolean(
+      const localReasoning = Boolean(
         item.reasoning ||
         item.thinking ||
         (Array.isArray(levels) && levels.length > 0),
       );
+      const hasOpenRouterMatch = Boolean(metadata);
+      const reasoning =
+        metadata?.reasoning ?? (hasOpenRouterMatch ? localReasoning : true);
+      const input = metadata?.input?.length
+        ? normalizeInput(metadata.input)
+        : normalizeInput(item.input || item.input_types);
+      const thinkingLevels = normalizeThinkingLevels(
+        metadata?.thinkingLevels ??
+          (hasOpenRouterMatch ? levels : DEFAULT_CUSTOM_THINKING_LEVELS),
+        reasoning,
+      );
+      const metadataDefaultThinking = THINKING_LEVELS.includes(
+        metadata?.defaultThinking as ThinkingLevel,
+      )
+        ? (metadata?.defaultThinking as ThinkingLevel)
+        : undefined;
+      const defaultThinking = metadataDefaultThinking
+        ? metadataDefaultThinking
+        : hasOpenRouterMatch
+          ? (thinkingLevels.find((level) => level !== "off") ?? "off")
+          : "max";
       remoteModels.set(id, {
         providerId,
         id,
-        name: stringValue(item.name || item.display_name || id, id),
+        name: stringValue(
+          item.name || item.display_name || metadata?.name || id,
+          id,
+        ),
         api: normalizeApiFormat(item.api, config.apiFormat),
         reasoning,
-        thinkingLevels: normalizeThinkingLevels(levels, reasoning),
-        input: normalizeInput(item.input || item.input_types),
-        contextWindow: positiveNumber(
-          item.contextWindow || item.context_window,
-          DEFAULT_CONTEXT_WINDOW,
-        ),
+        thinkingLevels,
+        input,
+        contextWindow:
+          metadata?.contextWindow ?? CUSTOM_PROVIDER_CONTEXT_WINDOW,
         maxTokens: positiveNumber(
-          item.maxTokens || item.max_tokens,
-          DEFAULT_MAX_TOKENS,
+          metadata?.maxTokens ??
+            (hasOpenRouterMatch
+              ? (item.maxTokens ?? item.max_tokens)
+              : undefined),
+          DEFAULT_CUSTOM_MAX_TOKENS,
         ),
         source: "remote",
         unavailable: false,
         enabled: true,
         alias: "",
-        defaultThinking: "off",
+        defaultThinking,
         overrides: {},
       });
     }
@@ -1241,7 +1328,7 @@ export class ModelController {
         alias: stringValue(previous?.alias),
         defaultThinking: THINKING_LEVELS.includes(previous?.defaultThinking)
           ? previous.defaultThinking
-          : "off",
+          : remote.defaultThinking,
         overrides: isRecord(previous?.overrides) ? previous.overrides : {},
       };
     }

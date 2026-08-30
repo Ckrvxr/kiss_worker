@@ -12,19 +12,17 @@ export type ProviderCardProps = {
   models: AgentModel[];
   expanded: boolean;
   busy: boolean;
-  apiKey: string;
   modelQuery: string;
   onToggleExpanded: () => void;
   onToggleProvider: () => void;
   onToggleModel: (model: AgentModel) => void;
-  onLogin: () => void;
+  onRefresh: () => void;
   onLogout: () => void;
   onEditProvider: () => void;
   onDeleteProvider: () => void;
   onEditModel: (model: AgentModel) => void;
   onDeleteModel: (model: AgentModel) => void;
   onAddModel: () => void;
-  onApiKeyInput: (value: string) => void;
   onModelQueryInput: (value: string) => void;
   modelOrderMode: AgentModelOrderMode;
   onModelOrderModeChange: (mode: AgentModelOrderMode) => void;
@@ -179,38 +177,29 @@ export function ProviderCard(props: ProviderCardProps) {
       <Show when={props.expanded}>
         <div class="model-access__provider-card-detail" id={detailId()}>
           <div class="model-access__detail-actions">
-            <Show when={!props.provider.isBuiltin}>
-              <div class="model-access__provider-summary">
-                <div class="model-access__provider-summary-item">
-                  <strong>{t("modelAccess.customProvider")}</strong>
-                </div>
+            <div class="model-access__provider-summary">
+              <div class="model-access__provider-summary-item">
+                <strong>
+                  {props.provider.isBuiltin
+                    ? t("modelAccess.builtInProvider")
+                    : t("modelAccess.customProvider")}
+                </strong>
+              </div>
+              <Show when={!props.provider.isBuiltin}>
                 <div class="model-access__provider-summary-item">
                   <span>{t("modelAccess.providerDomain")}</span>
                   <strong>{providerDomain(props.provider)}</strong>
                 </div>
-                <div class="model-access__provider-summary-item">
-                  <span>{t("modelAccess.availableModelCount")}</span>
-                  <strong>
-                    {t("modelAccess.availableModelValue", {
-                      count: props.provider.availableModelCount,
-                    })}
-                  </strong>
-                </div>
-              </div>
-            </Show>
-            <Show when={props.provider.isBuiltin}>
-              <div>
-                <p class="model-access__detail-eyebrow">
-                  {t("modelAccess.builtInProvider")}
-                </p>
-                <p class="model-access__detail-hint">
-                  {t("modelAccess.providerModelCount", {
-                    enabled: props.provider.enabledModelCount,
-                    available: props.provider.availableModelCount,
+              </Show>
+              <div class="model-access__provider-summary-item">
+                <span>{t("modelAccess.availableModelCount")}</span>
+                <strong>
+                  {t("modelAccess.availableModelValue", {
+                    count: props.provider.availableModelCount,
                   })}
-                </p>
+                </strong>
               </div>
-            </Show>
+            </div>
             <div class="model-access__detail-action-buttons">
               <Show when={props.provider.credentialType === "oauth"}>
                 <button
@@ -222,7 +211,13 @@ export function ProviderCard(props: ProviderCardProps) {
                   {t("modelAccess.logout")}
                 </button>
               </Show>
-              <Show when={!props.provider.isBuiltin}>
+              <Show
+                when={
+                  !props.provider.isBuiltin ||
+                  props.provider.auth.oauth ||
+                  props.provider.auth.apiKey
+                }
+              >
                 <button
                   aria-label={t("modelAccess.editProvider")}
                   class="settings-icon-button"
@@ -231,49 +226,18 @@ export function ProviderCard(props: ProviderCardProps) {
                 >
                   {t("modelAccess.editProvider")}
                 </button>
-                <button
-                  aria-label={t("modelAccess.deleteProvider")}
-                  class="settings-icon-button model-access__danger-button"
-                  disabled={props.busy}
-                  type="button"
-                  onClick={props.onDeleteProvider}
-                >
-                  {t("modelAccess.deleteProvider")}
-                </button>
               </Show>
-            </div>
-          </div>
-
-          <Show when={props.provider.isBuiltin && props.provider.auth.apiKey}>
-            <div class="model-access__auth-row">
-              <label class="settings-field settings-field--wide">
-                <span>{t("modelAccess.apiKey")}</span>
-                <input
-                  aria-label={`${props.provider.name} ${t("modelAccess.apiKey")}`}
-                  autocomplete="off"
-                  placeholder={t("modelAccess.apiKeyPlaceholder")}
-                  type="password"
-                  value={props.apiKey}
-                  onInput={(event) =>
-                    props.onApiKeyInput(event.currentTarget.value)
-                  }
-                />
-              </label>
-            </div>
-          </Show>
-
-          <Show when={props.provider.auth.oauth}>
-            <div class="model-access__actions">
               <button
-                class="settings-action"
+                aria-label={t("modelAccess.deleteProvider")}
+                class="settings-icon-button model-access__danger-button"
                 disabled={props.busy}
                 type="button"
-                onClick={props.onLogin}
+                onClick={props.onDeleteProvider}
               >
-                {t("modelAccess.loginOAuth")}
+                {t("modelAccess.deleteProvider")}
               </button>
             </div>
-          </Show>
+          </div>
 
           <section
             aria-label={`${props.provider.name} ${t("modelAccess.modelList")}`}
@@ -284,6 +248,18 @@ export function ProviderCard(props: ProviderCardProps) {
                 <h4>{t("modelAccess.modelList")}</h4>
               </div>
               <div class="model-access__model-tools">
+                <Show when={!props.provider.isBuiltin}>
+                  <button
+                    aria-label={t("modelAccess.refreshProvider")}
+                    class="model-access__sync-models"
+                    disabled={props.busy}
+                    type="button"
+                    onClick={props.onRefresh}
+                  >
+                    <Icon name="refresh" size={14} />
+                    {t("modelAccess.refreshProviderShort")}
+                  </button>
+                </Show>
                 <label class="model-access__search model-access__search--model">
                   <Icon name="search" size={15} />
                   <span class="sr-only">{t("modelAccess.searchModels")}</span>
@@ -319,6 +295,11 @@ export function ProviderCard(props: ProviderCardProps) {
                 </label>
               </div>
             </div>
+            <Show when={!props.provider.isBuiltin}>
+              <p class="model-access__metadata-warning" role="note">
+                {t("modelAccess.modelMetadataWarning")}
+              </p>
+            </Show>
             <div class="model-access__model-list">
               <For each={props.models}>
                 {(model) => (

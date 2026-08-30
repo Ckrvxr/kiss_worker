@@ -20,6 +20,7 @@ import message from "@tabler/icons/outline/message.svg?raw";
 import pin from "@tabler/icons/outline/pin.svg?raw";
 import plus from "@tabler/icons/outline/plus.svg?raw";
 import puzzle from "@tabler/icons/outline/puzzle.svg?raw";
+import refresh from "@tabler/icons/outline/refresh.svg?raw";
 import school from "@tabler/icons/outline/school.svg?raw";
 import search from "@tabler/icons/outline/search.svg?raw";
 import settings from "@tabler/icons/outline/settings.svg?raw";
@@ -49,6 +50,7 @@ export type IconName =
   | "pin"
   | "plus"
   | "puzzle"
+  | "refresh"
   | "search"
   | "spark"
   | "settings"
@@ -77,6 +79,7 @@ const icons: Record<IconName, string> = {
   pin,
   plus,
   puzzle,
+  refresh,
   search,
   spark: sparkles,
   settings,
