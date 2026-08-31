@@ -364,6 +364,7 @@ try {
   }
 
   runBrowser(["open", e2eUrl]);
+  runBrowser(["wait", ".new-chat"]);
   runBrowser(["set", "viewport", "1000", "800"]);
   runBrowser(["wait", "300"]);
   runBrowser(["click", ".sidebar__toggle"]);
@@ -452,6 +453,7 @@ try {
   runBrowser(["wait", "500"]);
   runBrowser(["click", ".send-button"]);
   runBrowser(["wait", "--text", "Pi 已处理：验证本地目录和首条任务流程"]);
+  runBrowser(["wait", "300"]);
   const snapshot = runBrowser(["snapshot", "-i", "--compact"]);
   const pageText = runBrowser(["eval", "document.body.innerText"]);
   const conversationUrl = runBrowser(["get", "url"]).trim();
@@ -479,6 +481,16 @@ try {
       markdownTables: document.querySelectorAll('.conversation-markdown table').length,
       streaming: document.querySelector('.conversation-markdown')?.dataset.streaming,
       revealTransition: getComputedStyle(document.querySelector('.conversation-process-reveal')).transitionProperty,
+      turnItems: [...document.querySelectorAll('.conversation-message--assistant [data-turn-item]')].map((item) => item.getAttribute('data-turn-item')),
+      processSurface: (() => {
+        const process = document.querySelector('.conversation-message--assistant .conversation-process');
+        const styles = process ? getComputedStyle(process) : null;
+        return {
+          background: styles?.backgroundColor,
+          border: styles?.borderStyle,
+          boxShadow: styles?.boxShadow,
+        };
+      })(),
     })`,
   );
   if (
@@ -487,7 +499,13 @@ try {
     richConversationState.markdownCodeBlocks < 1 ||
     richConversationState.markdownTables < 1 ||
     richConversationState.streaming !== "false" ||
-    !richConversationState.revealTransition.includes("grid-template-rows")
+    !richConversationState.revealTransition.includes("grid-template-rows") ||
+    JSON.stringify(richConversationState.turnItems) !==
+      JSON.stringify(["activity", "body", "activity", "final"]) ||
+    richConversationState.processSurface.background !==
+      "rgba(255, 253, 249, 0.76)" ||
+    richConversationState.processSurface.border !== "solid" ||
+    !richConversationState.processSurface.boxShadow.includes("rgba(72, 108, 78, 0.05)")
   ) {
     throw new Error(
       `Conversation should render one stable rich answer: ${JSON.stringify(richConversationState)}`,

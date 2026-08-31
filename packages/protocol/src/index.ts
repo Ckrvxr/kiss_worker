@@ -66,12 +66,30 @@ export const HealthResponseSchema = strictObject({
   uptimeSeconds: Type.Number({ minimum: 0 }),
 });
 
+export const SessionExecutionStateSchema = Type.Union([
+  Type.Literal("idle"),
+  Type.Literal("running"),
+  Type.Literal("aborting"),
+]);
+
+export const SessionAttentionStateSchema = Type.Union([
+  Type.Literal("none"),
+  Type.Literal("completed"),
+  Type.Literal("error"),
+  Type.Literal("interrupted"),
+  Type.Literal("unknown"),
+]);
+
 export const SessionSummarySchema = strictObject({
   id: SessionIdSchema,
   title: Type.String({ minLength: 1, maxLength: 500 }),
   cwd: Type.String({ minLength: 1, maxLength: 4096 }),
   updatedAt: Type.String({ minLength: 1, maxLength: 64 }),
   isStreaming: Type.Boolean(),
+  executionState: Type.Optional(SessionExecutionStateSchema),
+  attentionState: Type.Optional(SessionAttentionStateSchema),
+  activeTurnId: Type.Optional(TurnIdSchema),
+  attentionTurnId: Type.Optional(TurnIdSchema),
 });
 
 export const SkillScopeSchema = Type.Union([
@@ -307,11 +325,46 @@ export const SessionToolCallSchema = strictObject({
   isError: Type.Boolean(),
 });
 
+export const SessionTimelineItemSchema = Type.Union([
+  strictObject({
+    type: Type.Literal("thinking"),
+    content: Type.String({ maxLength: 10_000_000 }),
+  }),
+  strictObject({
+    type: Type.Literal("text"),
+    content: Type.String({ maxLength: 10_000_000 }),
+  }),
+  strictObject({
+    type: Type.Literal("tool"),
+    tool: SessionToolCallSchema,
+  }),
+]);
+
+export const SessionLiveTurnStatusSchema = Type.Union([
+  Type.Literal("running"),
+  Type.Literal("completed"),
+  Type.Literal("error"),
+  Type.Literal("interrupted"),
+  Type.Literal("unknown"),
+]);
+
+export const SessionLiveTurnSchema = strictObject({
+  turnId: TurnIdSchema,
+  prompt: Type.String({ maxLength: 1_000_000 }),
+  status: SessionLiveTurnStatusSchema,
+  content: Type.String({ maxLength: 10_000_000 }),
+  thinking: Type.String({ maxLength: 10_000_000 }),
+  tools: Type.Array(SessionToolCallSchema),
+  timeline: Type.Optional(Type.Array(SessionTimelineItemSchema)),
+  error: Type.Optional(Type.String({ maxLength: 4096 })),
+});
+
 export const SessionMessageSchema = strictObject({
   role: Type.Union([Type.Literal("user"), Type.Literal("assistant")]),
   content: Type.String({ maxLength: 10_000_000 }),
   createdAt: Type.Optional(Type.String({ minLength: 1, maxLength: 64 })),
   tools: Type.Optional(Type.Array(SessionToolCallSchema)),
+  timeline: Type.Optional(Type.Array(SessionTimelineItemSchema)),
   stopReason: Type.Optional(Type.String({ maxLength: 128 })),
   errorMessage: Type.Optional(Type.String({ maxLength: 4096 })),
 });
@@ -342,6 +395,11 @@ export const SessionSnapshotSchema = strictObject({
   ]),
   isStreaming: Type.Boolean(),
   updatedAt: Type.String({ minLength: 1, maxLength: 64 }),
+  executionState: Type.Optional(SessionExecutionStateSchema),
+  attentionState: Type.Optional(SessionAttentionStateSchema),
+  activeTurnId: Type.Optional(TurnIdSchema),
+  attentionTurnId: Type.Optional(TurnIdSchema),
+  liveTurn: Type.Optional(SessionLiveTurnSchema),
 });
 
 export const AgentMessageUpdateSchema = strictObject({
@@ -559,6 +617,11 @@ export const OfficialCommandSchema = Type.Union([
     sessionId: SessionIdSchema,
   }),
   strictObject({
+    type: Type.Literal("session.mark-read"),
+    sessionId: SessionIdSchema,
+    turnId: Type.Optional(TurnIdSchema),
+  }),
+  strictObject({
     type: Type.Literal("session.delete"),
     sessionId: SessionIdSchema,
   }),
@@ -773,6 +836,11 @@ export type RuntimeSnapshot = Static<typeof RuntimeSnapshotSchema>;
 export type AuthSessionResponse = Static<typeof AuthSessionResponseSchema>;
 export type AppSnapshot = Static<typeof AppSnapshotSchema>;
 export type SessionToolCall = Static<typeof SessionToolCallSchema>;
+export type SessionTimelineItem = Static<typeof SessionTimelineItemSchema>;
+export type SessionExecutionState = Static<typeof SessionExecutionStateSchema>;
+export type SessionAttentionState = Static<typeof SessionAttentionStateSchema>;
+export type SessionLiveTurnStatus = Static<typeof SessionLiveTurnStatusSchema>;
+export type SessionLiveTurn = Static<typeof SessionLiveTurnSchema>;
 export type SessionMessage = Static<typeof SessionMessageSchema>;
 export type SessionHistory = Static<typeof SessionHistorySchema>;
 export type SessionSelectedModel = Static<typeof SessionSelectedModelSchema>;

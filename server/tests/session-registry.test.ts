@@ -16,6 +16,7 @@ class FakeSession implements ManagedSession<FakeEvent> {
   bindCount = 0;
   unsubscribeCount = 0;
   reloadCount = 0;
+  abortCount = 0;
 
   constructor(
     readonly sessionId: string,
@@ -32,6 +33,10 @@ class FakeSession implements ManagedSession<FakeEvent> {
 
   async reloadSkills(): Promise<void> {
     this.reloadCount += 1;
+  }
+
+  async abort(): Promise<void> {
+    this.abortCount += 1;
   }
 
   subscribe(listener: (event: FakeEvent) => void): () => void {
@@ -179,6 +184,43 @@ describe("SessionRegistry", () => {
     expect(replacement.bindCount).toBe(1);
     expect(events).toEqual([{ type: "current" }]);
     expect(registry.list()[0]?.piSessionId).toBe("pi-replacement");
+    await registry.dispose();
+  });
+
+  it("interrupts the active operation without waiting behind the session queue", async () => {
+    const factory = new FakeFactory();
+    const registry = new SessionRegistry(factory, () => {});
+    const id = sessionId("session-a");
+    await registry.open({ sessionId: id, cwd: "/a" });
+    const running = deferred();
+    const active = registry.execute(id, async () => running.promise);
+    await Promise.resolve();
+
+    await registry.interrupt(id, (runtime) =>
+      (runtime.session as FakeSession).abort(),
+    );
+
+    expect(factory.runtimes.get(id)?.session.abortCount).toBe(1);
+    running.release();
+    await active;
+    await registry.dispose();
+  });
+
+  it("inspects the active runtime without waiting behind the session queue", async () => {
+    const factory = new FakeFactory();
+    const registry = new SessionRegistry(factory, () => {});
+    const id = sessionId("session-a");
+    await registry.open({ sessionId: id, cwd: "/a" });
+    const running = deferred();
+    const active = registry.execute(id, async () => running.promise);
+    await Promise.resolve();
+
+    await expect(registry.inspect(id, () => "snapshot")).resolves.toBe(
+      "snapshot",
+    );
+
+    running.release();
+    await active;
     await registry.dispose();
   });
 

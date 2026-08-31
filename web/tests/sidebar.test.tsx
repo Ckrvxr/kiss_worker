@@ -160,6 +160,58 @@ describe("Sidebar", () => {
     expect(onSessionSelect).toHaveBeenCalledWith(sidebarTasks[0]);
   });
 
+  it("renders the selected lifecycle indicators for persisted sessions", () => {
+    const sessions = [
+      {
+        ...session("Running"),
+        executionState: "running" as const,
+      },
+      {
+        ...session("Completed"),
+        attentionState: "completed" as const,
+      },
+      {
+        ...session("Error"),
+        attentionState: "error" as const,
+      },
+      {
+        ...session("Interrupted"),
+        attentionState: "interrupted" as const,
+      },
+      {
+        ...session("Unknown"),
+        attentionState: "unknown" as const,
+      },
+    ];
+
+    render(() => <Sidebar sessions={sessions} />);
+
+    expect(
+      document.querySelector(".sidebar-session-indicator--running")
+        ?.textContent,
+    ).toBe("◉");
+    expect(
+      document.querySelector(".sidebar-session-indicator--completed")
+        ?.textContent,
+    ).toBe("✓");
+    expect(
+      document.querySelector(".sidebar-session-indicator--error")?.textContent,
+    ).toBe("!");
+    expect(
+      document.querySelector(".sidebar-session-indicator--interrupted")
+        ?.textContent,
+    ).toBe("—");
+    expect(document.querySelector(".sidebar-session-indicator--unknown")).toBe(
+      null,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "加载更多" }));
+    expect(
+      document.querySelector(".sidebar-session-indicator--unknown")
+        ?.textContent,
+    ).toBe("?");
+  });
+
   it("uses one context-menu component for deletion and confirmation", async () => {
     const onSessionDelete = vi.fn(async () => undefined);
     render(() => (

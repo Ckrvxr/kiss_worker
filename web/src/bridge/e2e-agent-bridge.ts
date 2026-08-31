@@ -293,7 +293,27 @@ export function createE2EAgentBridge(): RuntimeAgentBridge {
           emitStreamEvent({
             type: "text_delta",
             messageId,
-            delta: "## 执行结果\n\n",
+            delta: "## 阶段一\n\n",
+          });
+          emitStreamEvent({
+            type: "thinking_delta",
+            messageId,
+            delta: "再确认关键状态",
+          });
+          const secondToolCallId = `e2e-tool-second-${Date.now()}`;
+          emitStreamEvent({
+            type: "tool_start",
+            messageId,
+            toolCallId: secondToolCallId,
+            toolName: "verify",
+          });
+          emitStreamEvent({
+            type: "tool_end",
+            messageId,
+            toolCallId: secondToolCallId,
+            toolName: "verify",
+            output: "第二阶段检查完成",
+            isError: false,
           });
           window.setTimeout(() => {
             emitStreamEvent({

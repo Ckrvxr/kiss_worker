@@ -48,7 +48,8 @@ export type ConversationViewProps = {
 export function ConversationView(props: ConversationViewProps) {
   const { locale, t } = useI18n();
   const initialPrompt = () => props.session.prompt;
-  const initialTurnId = `${props.session.id}-turn-1`;
+  const createTurnId = () => `turn-${crypto.randomUUID()}`;
+  const initialTurnId = createTurnId();
   const initialMessages = createLiveConversation(
     initialPrompt(),
     props.session.id,
@@ -83,13 +84,31 @@ export function ConversationView(props: ConversationViewProps) {
     });
   };
 
-  const toggleMessageExecution = (messageId: string) => {
+  const toggleMessageExecution = (messageId: string, activityId?: string) => {
     setStreamState((current) => ({
       ...current,
       messages: current.messages.map((message) =>
-        message.id === messageId && message.execution
-          ? { ...message, execution: toggleExecutionProcess(message.execution) }
-          : message,
+        message.id !== messageId
+          ? message
+          : {
+              ...message,
+              ...(message.execution &&
+              (!activityId || activityId === `${message.id}-activity-0`)
+                ? { execution: toggleExecutionProcess(message.execution) }
+                : {}),
+              ...(activityId && message.turnItems
+                ? {
+                    turnItems: message.turnItems.map((item) =>
+                      item.type === "activity" && item.id === activityId
+                        ? {
+                            ...item,
+                            execution: toggleExecutionProcess(item.execution),
+                          }
+                        : item,
+                    ),
+                  }
+                : {}),
+            },
       ),
     }));
   };
@@ -115,7 +134,7 @@ export function ConversationView(props: ConversationViewProps) {
   const appendLiveConversation = (prompt: string) => {
     const turnNumber = turn();
     const idPrefix = `${props.session.id}-follow-up-${turnNumber}`;
-    const turnId = `${props.session.id}-turn-${turnNumber + 1}`;
+    const turnId = createTurnId();
     followsLatestOutput = true;
     setTurn((value) => value + 1);
     setStreamState((current) =>
@@ -213,14 +232,16 @@ export function ConversationView(props: ConversationViewProps) {
           throw new Error("Session could not be restored");
         }
         if (disposed) {
-          await props.agentBridge.close({ sessionId: session.sessionId });
           return;
         }
         setLiveSessionId(session.sessionId);
-        if (session.history?.messages.length) {
+        if (session.history?.messages.length || session.liveTurn) {
           setStreamState(
             createConversationStreamState(
-              createConversationFromHistory(session.history),
+              createConversationFromHistory(
+                session.history ?? { messages: [] },
+                session.liveTurn,
+              ),
             ),
           );
           return;
@@ -257,8 +278,6 @@ export function ConversationView(props: ConversationViewProps) {
   onCleanup(() => {
     disposed = true;
     unsubscribe();
-    const sessionId = liveSessionId();
-    if (sessionId) void props.agentBridge.close({ sessionId });
     messageObserver?.disconnect();
     messageList = undefined;
   });

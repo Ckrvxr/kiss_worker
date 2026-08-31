@@ -1,52 +1,51 @@
 import { Index, Show } from "solid-js";
-import { Icon, type IconName } from "../../components/Icon";
-import type {
-  ConversationMessage,
-  ExecutionStep,
-  ExecutionStepKind,
-} from "./conversation-state";
 import { useI18n } from "../../../i18n/i18n";
 import { MarkdownContent } from "./MarkdownContent";
-import { ToolResultDetail } from "./ToolResultDetail";
 import { parseAgentError } from "./error-formatter";
+import { ConversationActivityCard } from "./ConversationActivityCard";
+import type {
+  ConversationActivityItem,
+  ConversationBodyItem,
+  ConversationMessage,
+  ConversationTurnItem,
+} from "./conversation-state";
 
-const stepIcons: Record<ExecutionStepKind, IconName> = {
-  thinking: "spark",
-  execution: "code",
-  tool: "message",
-};
+function fallbackTurnItems(
+  message: ConversationMessage,
+): ConversationTurnItem[] {
+  return [
+    ...(message.execution
+      ? [
+          {
+            type: "activity" as const,
+            id: `${message.id}-activity-0`,
+            execution: message.execution,
+          },
+        ]
+      : []),
+    ...(message.content
+      ? [
+          {
+            type: "final" as const,
+            id: `${message.id}-body-0`,
+            content: message.content,
+          },
+        ]
+      : []),
+  ];
+}
 
 export function ConversationMessageCard(props: {
   message: ConversationMessage;
-  onToggleExecution: (messageId: string) => void;
+  onToggleExecution: (messageId: string, activityId?: string) => void;
 }) {
   const { t } = useI18n();
-  const execution = () => props.message.execution;
-  const isRunning = () => execution()?.status === "running";
-  const isError = () => execution()?.status === "error";
-  const processLabel = () =>
-    execution()?.isExpanded
-      ? t("conversation.collapse")
-      : t("conversation.expand");
-  const executionSummary = () => {
-    const process = execution();
-    if (!process) return "";
-    if (process.retry) {
-      return t("conversation.retrying", {
-        attempt: process.retry.attempt,
-        max: process.retry.maxAttempts,
-      });
-    }
-    return t(`conversation.executionSummary.${process.status}`, {
-      count: process.steps.length,
-    });
-  };
-  const stepDetail = (step: ExecutionStep) =>
-    step.error ||
-    step.detail ||
-    (step.isError
-      ? t("conversation.toolFailedWithoutMessage")
-      : t("conversation.toolNoOutput"));
+  const turnItems = () =>
+    props.message.turnItems ?? fallbackTurnItems(props.message);
+  const visibleTurnItems = () =>
+    turnItems().filter(
+      (item) => item.type !== "activity" || item.execution.steps.length > 0,
+    );
 
   return (
     <article
@@ -66,157 +65,35 @@ export function ConversationMessageCard(props: {
           </strong>
         </div>
         <div class="conversation-message__body">
-          <Show when={props.message.role === "user"}>
-            <p>{props.message.content}</p>
-          </Show>
-
-          <Show when={props.message.role === "assistant"}>
-            <Show when={execution()}>
-              {(process) => (
-                <>
-                  <button
-                    aria-controls={`execution-process-${props.message.id}`}
-                    aria-expanded={process().isExpanded}
-                    aria-label={processLabel()}
-                    class={`conversation-process-toggle ${
-                      isRunning()
-                        ? "conversation-process-toggle--running"
-                        : isError()
-                          ? "conversation-process-toggle--error"
-                          : ""
-                    }`}
-                    type="button"
-                    onClick={() => props.onToggleExecution(props.message.id)}
+          <Show
+            when={props.message.role === "assistant"}
+            fallback={<p>{props.message.content}</p>}
+          >
+            <div class="conversation-turn-stream">
+              <Index each={visibleTurnItems()}>
+                {(item) => (
+                  <Show
+                    when={item().type === "activity"}
+                    fallback={
+                      <ConversationBodyBlock
+                        item={item() as ConversationBodyItem}
+                        isStreaming={
+                          props.message.execution?.status === "running" &&
+                          item().type === "body"
+                        }
+                      />
+                    }
                   >
-                    <span class="conversation-process-toggle__status" />
-                    <span class="conversation-process-toggle__summary">
-                      {executionSummary()}
-                    </span>
-                    <Icon
-                      class="conversation-process-toggle__chevron"
-                      name="chevron-down"
-                      size={16}
+                    <ConversationActivityCard
+                      item={item() as ConversationActivityItem}
+                      onToggle={(activityId) =>
+                        props.onToggleExecution(props.message.id, activityId)
+                      }
                     />
-                  </button>
-
-                  <div
-                    class="conversation-process-reveal"
-                    data-expanded={process().isExpanded ? "true" : "false"}
-                  >
-                    <div class="conversation-process-reveal__inner">
-                      <div
-                        aria-label={t("conversation.process")}
-                        aria-hidden={process().isExpanded ? "false" : "true"}
-                        class="conversation-process"
-                        id={`execution-process-${props.message.id}`}
-                        role="region"
-                      >
-                        <Show when={process().steps.length === 0}>
-                          <p class="conversation-process__empty">
-                            {isRunning()
-                              ? t("conversation.waitingResponse")
-                              : t("conversation.noTools")}
-                          </p>
-                        </Show>
-                        <ol class="conversation-process__steps">
-                          <Index each={process().steps}>
-                            {(step) => (
-                              <li
-                                class={`conversation-process__step conversation-process__step--${step().kind}`}
-                                data-error={step().isError ? "true" : undefined}
-                                data-kind={step().kind}
-                              >
-                                <span class="conversation-process__step-icon">
-                                  <Icon
-                                    name={
-                                      stepIcons[
-                                        step().kind as ExecutionStepKind
-                                      ] ?? "spark"
-                                    }
-                                    size={15}
-                                  />
-                                </span>
-                                <span class="conversation-process__step-copy">
-                                  <span class="conversation-process__step-label">
-                                    {t(`conversation.step.${step().kind}`)}
-                                    <Show when={step().kind !== "thinking"}>
-                                      <strong>{step().label}</strong>
-                                    </Show>
-                                    <Show when={step().isError}>
-                                      <span class="conversation-process__step-error">
-                                        {t(
-                                          "conversation.toolFailedWithoutMessage",
-                                        )}
-                                      </span>
-                                    </Show>
-                                  </span>
-                                  <Show
-                                    when={step().kind === "tool"}
-                                    fallback={
-                                      <span class="conversation-process__step-detail">
-                                        {stepDetail(step())}
-                                      </span>
-                                    }
-                                  >
-                                    <Show
-                                      when={
-                                        step().kind === "tool" &&
-                                        step().arguments
-                                      }
-                                    >
-                                      <div class="conversation-tool-arguments">
-                                        <span class="conversation-tool-arguments__label">
-                                          {t("conversation.toolArguments")}
-                                        </span>
-                                        <ToolResultDetail
-                                          output={step().arguments ?? ""}
-                                        />
-                                      </div>
-                                    </Show>
-                                    <ToolResultDetail
-                                      output={stepDetail(step())}
-                                    />
-                                  </Show>
-                                </span>
-                              </li>
-                            )}
-                          </Index>
-                        </ol>
-                      </div>
-                    </div>
-                  </div>
-                </>
-              )}
-            </Show>
-
-            <Show when={isRunning() && !props.message.content}>
-              <div
-                aria-live="polite"
-                class="conversation-generating-indicator"
-                role="status"
-              >
-                <div class="conversation-generating-indicator__dots">
-                  <span class="generating-dot" />
-                  <span class="generating-dot" />
-                  <span class="generating-dot" />
-                </div>
-                <span class="conversation-generating-indicator__text">
-                  {execution()?.retry
-                    ? t("conversation.retrying", {
-                        attempt: execution()!.retry!.attempt,
-                        max: execution()!.retry!.maxAttempts,
-                      })
-                    : t("conversation.generating")}
-                </span>
-              </div>
-            </Show>
-
-            <Show when={props.message.content}>
-              <MarkdownContent
-                content={props.message.content}
-                isStreaming={isRunning()}
-              />
-            </Show>
+                  </Show>
+                )}
+              </Index>
+            </div>
 
             <Show when={props.message.error}>
               {(error) => {
@@ -251,5 +128,22 @@ export function ConversationMessageCard(props: {
         </div>
       </div>
     </article>
+  );
+}
+
+function ConversationBodyBlock(props: {
+  item: ConversationBodyItem;
+  isStreaming: boolean;
+}) {
+  return (
+    <div
+      class={`conversation-turn-item conversation-turn-body conversation-turn-body--${props.item.type}`}
+      data-turn-item={props.item.type}
+    >
+      <MarkdownContent
+        content={props.item.content}
+        isStreaming={props.isStreaming}
+      />
+    </div>
   );
 }

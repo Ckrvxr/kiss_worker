@@ -10,7 +10,7 @@ import { createCoreApp } from "../src/app.js";
 import { createBootstrapAuthority } from "../src/auth.js";
 import { EventBroadcaster } from "../src/application/event-broadcaster.js";
 import { AppDatabase } from "../src/storage/database.js";
-import type { ServerInstanceId } from "@kiss-worker/protocol";
+import type { ServerInstanceId, TurnId } from "@kiss-worker/protocol";
 
 const HOST = "127.0.0.1:4173";
 const ORIGIN = `http://${HOST}`;
@@ -103,6 +103,90 @@ describe("application snapshot transport", () => {
         nextCursor: null,
       },
     });
+  });
+
+  it("exposes persisted attention through list and session snapshots and clears it by turn", async () => {
+    const database = new AppDatabase(":memory:");
+    database.upsertTask({
+      id: "session-attention",
+      title: "Attention session",
+      cwd: "/tmp/project",
+      piSessionFile: null,
+      createdAt: "2026-08-31T00:00:00.000Z",
+      updatedAt: "2026-08-31T01:00:00.000Z",
+    });
+    database.upsertSessionRuntime({
+      sessionId: "session-attention",
+      executionState: "idle",
+      attentionState: "completed",
+      activeTurnId: null,
+      attentionTurnId: "turn-1",
+      attentionOccurredAt: "2026-08-31T01:00:00.000Z",
+      liveTurn: {
+        turnId: "turn-1" as TurnId,
+        prompt: "Finish the task",
+        status: "completed",
+        content: "Done",
+        thinking: "",
+        tools: [],
+      },
+      updatedAt: "2026-08-31T01:00:00.000Z",
+    });
+    const { app, cookie } = await authenticatedApp(database);
+
+    const sessions = await app.inject({
+      method: "GET",
+      url: "/api/sessions",
+      headers: { host: HOST, cookie },
+    });
+    const snapshot = await app.inject({
+      method: "GET",
+      url: "/api/sessions/session-attention",
+      headers: { host: HOST, cookie },
+    });
+
+    expect(sessions.statusCode).toBe(200);
+    expect(sessions.json().items[0]).toMatchObject({
+      id: "session-attention",
+      executionState: "idle",
+      attentionState: "completed",
+      attentionTurnId: "turn-1",
+    });
+    expect(snapshot.statusCode).toBe(200);
+    expect(snapshot.json()).toMatchObject({
+      executionState: "idle",
+      attentionState: "completed",
+      attentionTurnId: "turn-1",
+      liveTurn: { content: "Done", status: "completed" },
+    });
+
+    const markRead = await app.inject({
+      method: "POST",
+      url: "/api/commands",
+      headers: {
+        host: HOST,
+        origin: ORIGIN,
+        cookie,
+        "content-type": "application/json",
+      },
+      payload: {
+        clientCommandId: "attention-mark-read",
+        command: {
+          type: "session.mark-read",
+          sessionId: "session-attention",
+          turnId: "turn-1",
+        },
+      },
+    });
+
+    expect(markRead.statusCode).toBe(200);
+    expect(markRead.json().state).toBe("succeeded");
+    expect(database.getSessionRuntime("session-attention")).toMatchObject({
+      attentionState: "none",
+    });
+    expect(
+      database.getSessionRuntime("session-attention")?.attentionTurnId,
+    ).toBeUndefined();
   });
 
   it("replays recent events after a sequence gap when the buffer still covers it", async () => {

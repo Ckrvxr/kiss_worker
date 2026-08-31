@@ -123,6 +123,28 @@ export class SessionRegistry<Event> {
     return execution;
   }
 
+  inspect<Result>(
+    sessionId: SessionId,
+    operation: (runtime: ManagedRuntime<Event>) => Result | Promise<Result>,
+  ): Promise<Result> {
+    this.#assertActive();
+    const entry = this.#entries.get(sessionId);
+    if (entry === undefined)
+      throw new Error(`Session is not open: ${sessionId}`);
+    return Promise.resolve(operation(entry.runtime));
+  }
+
+  interrupt<Result>(
+    sessionId: SessionId,
+    operation: (runtime: ManagedRuntime<Event>) => Result | Promise<Result>,
+  ): Promise<Result> {
+    this.#assertActive();
+    const entry = this.#entries.get(sessionId);
+    if (entry === undefined)
+      throw new Error(`Session is not open: ${sessionId}`);
+    return Promise.resolve(operation(entry.runtime));
+  }
+
   async close(sessionId: SessionId): Promise<void> {
     const entry = this.#entries.get(sessionId);
     if (entry === undefined) return;

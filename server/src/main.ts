@@ -11,6 +11,7 @@ import { EventBroadcaster } from "./application/event-broadcaster.js";
 import { SessionService } from "./application/session-service.js";
 import { SnapshotService } from "./application/snapshot.js";
 import { SkillCatalogService } from "./application/skill-catalog-service.js";
+import { SessionStateService } from "./application/session-state-service.js";
 import { PiSdkAdapter } from "./pi/pi-sdk-adapter.js";
 import { SessionRegistry } from "./pi/session-registry.js";
 import { AppDatabase } from "./storage/database.js";
@@ -102,8 +103,10 @@ async function start(): Promise<void> {
     getSettings: () => database.getAllSettings(),
   });
   const broadcaster = new EventBroadcaster(serverInstanceId);
+  const sessionStateService = new SessionStateService(database, broadcaster);
 
   const sessionRegistry = new SessionRegistry(piAdapter, (sessionId, event) => {
+    sessionStateService.applyAgentEvent(event);
     broadcaster.broadcast({
       type: "agent.event",
       payload: event,
@@ -114,6 +117,7 @@ async function start(): Promise<void> {
     database,
     sessionRegistry,
     broadcaster,
+    sessionStateService,
   );
   const commandService = new CommandService(
     database,
@@ -127,6 +131,7 @@ async function start(): Promise<void> {
     broadcaster,
     piAdapter.controller,
     sessionRegistry,
+    sessionStateService,
   );
 
   const app = await createCoreApp({
@@ -136,6 +141,7 @@ async function start(): Promise<void> {
     sessionRegistry,
     sessionService,
     commandService,
+    sessionStateService,
     skillCatalogService,
     modelController: piAdapter.controller,
     snapshotService,
@@ -197,8 +203,10 @@ try {
   await start();
 } catch (error) {
   const errorName = error instanceof Error ? error.name : "UnknownError";
+  const errorMessage =
+    error instanceof Error ? error.message : "Unknown startup error";
   process.stderr.write(
-    `${JSON.stringify({ event: "server.start_failed", errorName })}\n`,
+    `${JSON.stringify({ event: "server.start_failed", errorName, errorMessage })}\n`,
   );
   process.exitCode = 1;
 }

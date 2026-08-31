@@ -559,6 +559,46 @@ button:disabled {
   white-space: nowrap;
 }
 
+.sidebar-session-indicator {
+  flex: 0 0 22px;
+  margin-left: auto;
+  color: var(--green-strong);
+  font-family: var(--font-mono);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1;
+  text-align: center;
+}
+
+.sidebar-session-indicator--running {
+  animation: sidebar-session-indicator-breathe 1.7s ease-in-out infinite;
+}
+
+.sidebar-session-indicator--error {
+  color: var(--coral);
+}
+
+.sidebar-session-indicator--interrupted {
+  color: var(--yellow);
+}
+
+.sidebar-session-indicator--unknown {
+  color: var(--purple);
+}
+
+@keyframes sidebar-session-indicator-breathe {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scale(0.92);
+  }
+
+  50% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+}
+
 .sidebar-link:hover,
 .sidebar-link--active {
   color: var(--ink);
@@ -1944,6 +1984,32 @@ kbd {
   border-radius: 17px 5px 17px 17px;
 }
 
+.conversation-turn-stream {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+.conversation-turn-item {
+  min-width: 0;
+}
+
+.conversation-turn-body {
+  padding: 2px 0;
+}
+
+.conversation-turn-body--final {
+  padding-top: 4px;
+}
+
+.conversation-activity-card {
+  min-width: 0;
+}
+
+.conversation-activity-status {
+  margin: 0;
+}
+
 .conversation-process-toggle {
   display: inline-flex;
   align-items: center;
@@ -2118,6 +2184,51 @@ kbd {
   flex-direction: column;
   min-width: 0;
   gap: 2px;
+}
+
+.conversation-process__step-toggle {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  gap: 9px;
+  padding: 0;
+  color: inherit;
+  background: transparent;
+  border-radius: 8px;
+  text-align: left;
+}
+
+.conversation-process__step-toggle:hover,
+.conversation-process__step-toggle:focus-visible {
+  background: rgba(255, 253, 249, 0.62);
+}
+
+.conversation-process__step-toggle .conversation-process__step-icon {
+  flex: 0 0 24px;
+}
+
+.conversation-process__step-toggle .conversation-process__step-label {
+  flex: 1;
+  min-width: 0;
+}
+
+.conversation-process__step-chevron {
+  flex: 0 0 auto;
+  margin-left: auto;
+  color: var(--ink-faint);
+  transition: transform 180ms var(--ease-spring);
+}
+
+.conversation-process__step-toggle[aria-expanded="true"]
+  .conversation-process__step-chevron {
+  transform: rotate(180deg);
+}
+
+.conversation-process__step-content {
+  min-width: 0;
+  margin-left: 33px;
+  padding-top: 2px;
 }
 
 .conversation-process__step-label {

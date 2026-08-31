@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
+import type { TurnId } from "@kiss-worker/protocol";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { AppDatabase } from "../src/storage/database.js";
@@ -77,6 +78,96 @@ describe("AppDatabase", () => {
     });
   });
 
+  it("persists live turn projections and attention state across a restart", async () => {
+    const path = await databasePath();
+    const first = new AppDatabase(path);
+    first.upsertSessionRuntime({
+      sessionId: "session-live",
+      executionState: "running",
+      attentionState: "none",
+      activeTurnId: "turn-1",
+      liveTurn: {
+        turnId: "turn-1" as TurnId,
+        prompt: "Keep going",
+        status: "running",
+        content: "Partial answer",
+        thinking: "Thinking",
+        tools: [
+          {
+            id: "tool-1",
+            name: "read",
+            output: "partial",
+            isError: false,
+          },
+        ],
+      },
+      updatedAt: "2026-08-31T00:00:00.000Z",
+    });
+    first.close();
+
+    const reopened = new AppDatabase(path);
+    databases.push(reopened);
+
+    expect(reopened.getSessionRuntime("session-live")).toEqual({
+      sessionId: "session-live",
+      executionState: "running",
+      attentionState: "none",
+      activeTurnId: "turn-1",
+      liveTurn: {
+        turnId: "turn-1",
+        prompt: "Keep going",
+        status: "running",
+        content: "Partial answer",
+        thinking: "Thinking",
+        tools: [
+          {
+            id: "tool-1",
+            name: "read",
+            output: "partial",
+            isError: false,
+          },
+        ],
+      },
+      updatedAt: "2026-08-31T00:00:00.000Z",
+    });
+  });
+
+  it("marks a matching attention turn as read without clearing a newer result", async () => {
+    const database = new AppDatabase(await databasePath());
+    databases.push(database);
+    database.upsertSessionRuntime({
+      sessionId: "session-read",
+      executionState: "idle",
+      attentionState: "completed",
+      activeTurnId: null,
+      attentionTurnId: "turn-1",
+      attentionOccurredAt: "2026-08-31T00:00:00.000Z",
+      liveTurn: null,
+      updatedAt: "2026-08-31T00:00:00.000Z",
+    });
+
+    expect(
+      database.markSessionAttentionRead(
+        "session-read",
+        "turn-2",
+        "2026-08-31T00:00:01.000Z",
+      ),
+    ).toBe(false);
+    expect(database.getSessionRuntime("session-read")?.attentionState).toBe(
+      "completed",
+    );
+    expect(
+      database.markSessionAttentionRead(
+        "session-read",
+        "turn-1",
+        "2026-08-31T00:00:02.000Z",
+      ),
+    ).toBe(true);
+    expect(database.getSessionRuntime("session-read")?.attentionState).toBe(
+      "none",
+    );
+  });
+
   it("rolls back every write when a transaction fails", async () => {
     const database = new AppDatabase(await databasePath());
     databases.push(database);
@@ -143,12 +234,12 @@ describe("AppDatabase", () => {
     const raw = new DatabaseSync(path);
     raw.exec(`
       CREATE TABLE app_schema (singleton INTEGER PRIMARY KEY, version INTEGER NOT NULL);
-      INSERT INTO app_schema (singleton, version) VALUES (1, 2);
+      INSERT INTO app_schema (singleton, version) VALUES (1, 3);
     `);
     raw.close();
 
     expect(() => new AppDatabase(path)).toThrow(
-      "Unsupported application database schema version: 2",
+      "Unsupported application database schema version: 3",
     );
     expect(readFileSync(path).byteLength).toBeGreaterThan(0);
   });

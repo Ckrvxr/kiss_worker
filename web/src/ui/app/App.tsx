@@ -20,6 +20,7 @@ import type {
   AgentBridge,
   AgentModel,
   AgentModelCatalog,
+  AgentSessionRecord,
   AgentSettings,
   ThinkingLevel,
 } from "../../bridge/agent-contract";
@@ -73,12 +74,78 @@ export function App(props: AppProps) {
     createSignal<string>();
   const [startupSessionDecisionPending, setStartupSessionDecisionPending] =
     createSignal(true);
+  const attentionClearTimers = new Map<string, ReturnType<typeof setTimeout>>();
   const initialRoute = router.route();
+
+  const currentActiveSessionId = () => {
+    const route = router.route();
+    return route.name === "conversation" ? route.sessionId : undefined;
+  };
+
+  const attentionIsUnread = (session: AgentSessionRecord) =>
+    session.attentionState !== undefined && session.attentionState !== "none";
+
+  const clearAttentionTimer = (sessionId: string) => {
+    const timer = attentionClearTimers.get(sessionId);
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      attentionClearTimers.delete(sessionId);
+    }
+  };
+
+  const clearSessionAttention = (session: AgentSessionRecord) => {
+    clearAttentionTimer(session.id);
+    if (!attentionIsUnread(session)) return;
+
+    setSessions((currentSessions) =>
+      currentSessions.map((currentSession) => {
+        if (
+          currentSession.id !== session.id ||
+          currentSession.attentionState !== session.attentionState ||
+          currentSession.attentionTurnId !== session.attentionTurnId
+        ) {
+          return currentSession;
+        }
+        const { attentionTurnId: _attentionTurnId, ...withoutTurn } =
+          currentSession;
+        return { ...withoutTurn, attentionState: "none" };
+      }),
+    );
+    if (props.agentBridge.markSessionRead) {
+      void props.agentBridge
+        .markSessionRead({
+          sessionId: session.id,
+          ...(session.attentionTurnId
+            ? { turnId: session.attentionTurnId }
+            : {}),
+        })
+        .catch(() => undefined);
+    }
+  };
+
+  const scheduleAttentionClear = (session: AgentSessionRecord) => {
+    clearAttentionTimer(session.id);
+    if (
+      !attentionIsUnread(session) ||
+      currentActiveSessionId() !== session.id
+    ) {
+      return;
+    }
+    attentionClearTimers.set(
+      session.id,
+      setTimeout(() => clearSessionAttention(session), 3_000),
+    );
+  };
 
   const navigateFromUser = (
     route: Parameters<typeof router.navigate>[0],
     mode: Parameters<typeof router.navigate>[1] = "push",
   ) => {
+    const currentId = currentActiveSessionId();
+    if (currentId) {
+      const current = sessions().find((session) => session.id === currentId);
+      if (current) clearSessionAttention(current);
+    }
     setStartupSessionDecisionPending(false);
     router.navigate(route, mode);
   };
@@ -162,6 +229,7 @@ export function App(props: AppProps) {
   };
 
   const openPersistedSession = (session: SessionRecord) => {
+    clearSessionAttention(session);
     navigateFromUser({ name: "conversation", sessionId: session.id });
   };
 
@@ -173,8 +241,38 @@ export function App(props: AppProps) {
     void props.agentBridge
       .listSessions()
       .then((loadedSessions) => {
-        setSessions(loadedSessions);
+        let effectiveSessions = loadedSessions;
+        setSessions((currentSessions) => {
+          const currentById = new Map(
+            currentSessions.map((session) => [session.id, session]),
+          );
+          const loadedIds = new Set(
+            loadedSessions.map((session) => session.id),
+          );
+          effectiveSessions = [
+            ...loadedSessions.map((session) => {
+              const live = currentById.get(session.id);
+              if (!live) return session;
+              return {
+                ...session,
+                ...live,
+                prompt: live.prompt || session.prompt,
+                folderPath: live.folderPath || session.folderPath,
+              };
+            }),
+            ...currentSessions.filter((session) => !loadedIds.has(session.id)),
+          ];
+          return effectiveSessions;
+        });
         setStorageError(undefined);
+
+        const currentRoute = router.route();
+        if (currentRoute.name === "conversation") {
+          const currentSession = effectiveSessions.find(
+            (session) => session.id === currentRoute.sessionId,
+          );
+          if (currentSession) clearSessionAttention(currentSession);
+        }
 
         if (
           initialRoute.name === "home" &&
@@ -183,10 +281,14 @@ export function App(props: AppProps) {
         ) {
           const startupRoute = resolveStartupRoute(
             getStartupSessionPreference(props.initialSettings),
-            loadedSessions,
+            effectiveSessions,
           );
           if (startupRoute.name === "conversation") {
             setStartupRestoreSessionId(startupRoute.sessionId);
+            const startupSession = effectiveSessions.find(
+              (session) => session.id === startupRoute.sessionId,
+            );
+            if (startupSession) clearSessionAttention(startupSession);
             router.navigate(startupRoute, "replace");
           }
         }
@@ -212,6 +314,41 @@ export function App(props: AppProps) {
       const unsub = props.agentBridge.subscribeModelCatalog(applyModelCatalog);
       onCleanup(unsub);
     }
+    if (props.agentBridge.subscribeSessionUpdates) {
+      const unsubscribe = props.agentBridge.subscribeSessionUpdates(
+        (updated) => {
+          let effective = updated;
+          setSessions((currentSessions) => {
+            const existing = currentSessions.find(
+              (session) => session.id === updated.id,
+            );
+            if (!existing) {
+              return [updated, ...currentSessions];
+            }
+            effective = {
+              ...existing,
+              ...updated,
+              prompt: existing.prompt || updated.prompt,
+              folderPath: updated.folderPath || existing.folderPath,
+            };
+            return currentSessions.map((session) =>
+              session.id === updated.id ? effective : session,
+            );
+          });
+          if (effective.attentionState === "none") {
+            clearAttentionTimer(effective.id);
+          } else {
+            scheduleAttentionClear(effective);
+          }
+        },
+      );
+      onCleanup(unsubscribe);
+    }
+    onCleanup(() => {
+      for (const sessionId of attentionClearTimers.keys()) {
+        clearAttentionTimer(sessionId);
+      }
+    });
   });
 
   const goHome = () => navigateFromUser({ name: "home" }, "replace");
@@ -288,6 +425,13 @@ export function App(props: AppProps) {
     return route.name === "conversation" ? route.sessionId : undefined;
   };
 
+  const activeConversationSessionId = () => {
+    const sessionId = activeSessionId();
+    return sessionId && sessions().some((session) => session.id === sessionId)
+      ? sessionId
+      : undefined;
+  };
+
   const activeSettingsEntryId = () => {
     const route = router.route();
     if (route.name !== "settings") return defaultSettingsEntryId;
@@ -356,22 +500,24 @@ export function App(props: AppProps) {
         <Show when={developmentPage()}>
           {(page) => <DevelopmentView page={page()} />}
         </Show>
-        <Show
-          when={router.route().name === "conversation" && activeSession()}
-          keyed
-        >
-          {(session) => (
-            <ConversationView
-              session={session}
-              agentBridge={props.agentBridge}
-              models={modelCatalog().availableModels}
-              selectedModel={selectedModel()}
-              thinkingLevel={thinkingLevel()}
-              onModelChange={chooseModel}
-              onThinkingChange={setThinkingLevel}
-              onOpenFailed={handleStartupSessionUnavailable}
-            />
-          )}
+        <Show when={activeConversationSessionId()} keyed>
+          {(sessionId) => {
+            const session = sessions().find(
+              (currentSession) => currentSession.id === sessionId,
+            );
+            return session ? (
+              <ConversationView
+                session={session}
+                agentBridge={props.agentBridge}
+                models={modelCatalog().availableModels}
+                selectedModel={selectedModel()}
+                thinkingLevel={thinkingLevel()}
+                onModelChange={chooseModel}
+                onThinkingChange={setThinkingLevel}
+                onOpenFailed={handleStartupSessionUnavailable}
+              />
+            ) : null;
+          }}
         </Show>
         <Show
           when={

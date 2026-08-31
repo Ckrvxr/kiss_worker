@@ -13,6 +13,7 @@ import {
   PI_BUILTIN_TOOLS,
   ServerEventSchema,
   SessionHistorySchema,
+  SessionSnapshotSchema,
   SkillCatalogSchema,
   getEnabledPiBuiltinTools,
 } from "../src/index.js";
@@ -214,6 +215,122 @@ describe("official protocol schemas", () => {
         messages: [{ role: "user", content: "hello", createdAt: "" }],
       }),
     ).toBe(false);
+  });
+
+  it("accepts session execution and attention state in snapshots", () => {
+    expect(
+      Value.Check(SessionSnapshotSchema, {
+        id: "session-running",
+        title: "Running session",
+        cwd: "/tmp/project",
+        history: { messages: [] },
+        model: null,
+        thinkingLevel: null,
+        isStreaming: true,
+        updatedAt: "2026-08-31T00:00:00.000Z",
+        executionState: "running",
+        attentionState: "none",
+        activeTurnId: "turn-1",
+        liveTurn: {
+          turnId: "turn-1",
+          prompt: "Do the work",
+          status: "running",
+          content: "Partial output",
+          thinking: "Partial thinking",
+          tools: [
+            {
+              id: "tool-1",
+              name: "read",
+              output: "partial file output",
+              isError: false,
+            },
+          ],
+        },
+      }),
+    ).toBe(true);
+    expect(
+      Value.Check(SessionSnapshotSchema, {
+        id: "session-error",
+        title: "Error session",
+        cwd: "/tmp/project",
+        history: { messages: [] },
+        model: null,
+        thinkingLevel: null,
+        isStreaming: false,
+        updatedAt: "2026-08-31T00:00:00.000Z",
+        executionState: "idle",
+        attentionState: "error",
+        liveTurn: {
+          turnId: "turn-2",
+          prompt: "Fail",
+          status: "error",
+          content: "",
+          thinking: "",
+          tools: [],
+          error: "Model failed",
+        },
+      }),
+    ).toBe(true);
+  });
+
+  it("accepts an ordered execution timeline in session snapshots", () => {
+    expect(
+      Value.Check(SessionSnapshotSchema, {
+        id: "session-timeline",
+        title: "Timeline session",
+        cwd: "/tmp/project",
+        history: {
+          messages: [
+            {
+              role: "assistant",
+              content: "done",
+              timeline: [
+                { type: "thinking", content: "先分析" },
+                {
+                  type: "tool",
+                  tool: {
+                    id: "tool-1",
+                    name: "read",
+                    output: "ok",
+                    isError: false,
+                  },
+                },
+                { type: "text", content: "done" },
+              ],
+            },
+          ],
+        },
+        model: null,
+        thinkingLevel: null,
+        isStreaming: true,
+        updatedAt: "2026-08-31T00:00:00.000Z",
+        executionState: "running",
+        attentionState: "none",
+        activeTurnId: "turn-1",
+        liveTurn: {
+          turnId: "turn-1",
+          prompt: "Do the work",
+          status: "running",
+          content: "done",
+          thinking: "先分析",
+          tools: [],
+          timeline: [
+            { type: "thinking", content: "先分析" },
+            { type: "text", content: "done" },
+          ],
+        },
+      }),
+    ).toBe(true);
+  });
+
+  it("accepts the idempotent session mark-read command", () => {
+    expect(
+      Value.Check(OfficialCommandSchema, {
+        type: "session.mark-read",
+        sessionId: "session-1",
+        turnId: "turn-1",
+      }),
+    ).toBe(true);
   });
 
   it("accepts environment integrity results and rejects malformed reasons", () => {

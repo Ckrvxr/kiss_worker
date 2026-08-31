@@ -14,6 +14,7 @@ import type {
 import { getEnabledPiBuiltinTools } from "@kiss-worker/protocol";
 import type { AppDatabase, TaskRecord } from "../storage/database.js";
 import type { EventBroadcaster } from "./event-broadcaster.js";
+import { SessionStateService } from "./session-state-service.js";
 import type { SessionRegistry } from "../pi/session-registry.js";
 
 const DEFAULT_FALLBACK_FOLDER = path.join(homedir(), "Documents", "KissWorker");
@@ -40,15 +41,22 @@ export class SessionService {
   readonly #database: AppDatabase;
   readonly #registry: SessionRegistry<any>;
   readonly #broadcaster: EventBroadcaster;
+  readonly #stateService: SessionStateService;
 
   constructor(
     database: AppDatabase,
     registry: SessionRegistry<any>,
     broadcaster: EventBroadcaster,
+    stateService = new SessionStateService(database, broadcaster),
   ) {
     this.#database = database;
     this.#registry = registry;
     this.#broadcaster = broadcaster;
+    this.#stateService = stateService;
+  }
+
+  get stateService(): SessionStateService {
+    return this.#stateService;
   }
 
   async createSession(options: CreateSessionOptions): Promise<SessionSnapshot> {
@@ -68,6 +76,9 @@ export class SessionService {
       updatedAt: now,
     };
     this.#database.upsertTask(task);
+    if (this.#stateService.getState(sessionId).executionState === "idle") {
+      this.#stateService.resetSession(sessionId);
+    }
 
     const snapshot = await this.#registry.open({
       sessionId,
@@ -85,13 +96,7 @@ export class SessionService {
     this.#broadcaster.incrementRevision();
     this.#broadcaster.broadcast({
       type: "session.updated",
-      payload: {
-        id: sessionId,
-        title: task.title,
-        cwd: task.cwd,
-        updatedAt: task.updatedAt,
-        isStreaming: false,
-      } satisfies SessionSummary,
+      payload: this.#summaryFor(task) satisfies SessionSummary,
     });
     this.#broadcaster.broadcast({
       type: "runtime.updated",
@@ -101,7 +106,10 @@ export class SessionService {
     });
 
     if (options.prompt && options.prompt.trim()) {
-      const turnId = `turn-${Date.now()}` as TurnId;
+      const turnId = `turn-${randomUUID()}` as TurnId;
+      if (this.#stateService.getState(sessionId).executionState === "idle") {
+        this.#stateService.startTurn(sessionId, turnId, options.prompt);
+      }
       void this.prompt(sessionId, turnId, options.prompt);
     }
 
@@ -156,6 +164,14 @@ export class SessionService {
       },
     });
 
+    const state = this.#stateService.getState(options.sessionId);
+    if (state.attentionState !== "none") {
+      this.#stateService.markRead(
+        options.sessionId,
+        state.attentionTurnId as TurnId | undefined,
+      );
+    }
+
     return this.getSessionSnapshot(options.sessionId);
   }
 
@@ -171,23 +187,24 @@ export class SessionService {
 
     const isOpen = this.#registry.list().some((s) => s.sessionId === sessionId);
     if (isOpen) {
-      history = await this.#registry.execute(sessionId, (runtime: any) =>
+      history = await this.#registry.inspect(sessionId, (runtime: any) =>
         runtime.session.getHistory
           ? runtime.session.getHistory()
           : { messages: [] },
       );
-      model = await this.#registry.execute(sessionId, (runtime: any) =>
+      model = await this.#registry.inspect(sessionId, (runtime: any) =>
         runtime.session.getSelectedModel
           ? runtime.session.getSelectedModel()
           : null,
       );
-      thinkingLevel = await this.#registry.execute(sessionId, (runtime: any) =>
+      thinkingLevel = await this.#registry.inspect(sessionId, (runtime: any) =>
         runtime.session.getThinkingLevel
           ? runtime.session.getThinkingLevel()
           : null,
       );
     }
 
+    const runtimeState = this.#stateService.getState(sessionId);
     return {
       id: sessionId,
       title: task.title,
@@ -195,8 +212,17 @@ export class SessionService {
       history,
       model,
       thinkingLevel,
-      isStreaming: false,
+      isStreaming: runtimeState.executionState !== "idle",
       updatedAt: task.updatedAt,
+      executionState: runtimeState.executionState,
+      attentionState: runtimeState.attentionState,
+      ...(runtimeState.activeTurnId
+        ? { activeTurnId: runtimeState.activeTurnId as TurnId }
+        : {}),
+      ...(runtimeState.attentionTurnId
+        ? { attentionTurnId: runtimeState.attentionTurnId as TurnId }
+        : {}),
+      ...(runtimeState.liveTurn ? { liveTurn: runtimeState.liveTurn } : {}),
     };
   }
 
@@ -210,19 +236,49 @@ export class SessionService {
       task.updatedAt = new Date().toISOString();
       this.#database.upsertTask(task);
     }
-    await this.#registry.execute(sessionId, (runtime: any) => {
-      if (!runtime.session.prompt)
-        throw new Error("Session does not support prompt");
-      return runtime.session.prompt(message, turnId);
+    await this.#registry.execute(sessionId, async (runtime: any) => {
+      this.#stateService.startTurn(sessionId, turnId, message);
+      try {
+        if (!runtime.session.prompt)
+          throw new Error("Session does not support prompt");
+        await runtime.session.prompt(message, turnId);
+      } catch (error) {
+        this.#stateService.markError(
+          sessionId,
+          turnId,
+          error instanceof Error ? error.message : String(error),
+        );
+        throw error;
+      }
     });
   }
 
   async abort(sessionId: SessionId): Promise<void> {
-    await this.#registry.execute(sessionId, (runtime: any) => {
-      if (!runtime.session.abort)
-        throw new Error("Session does not support abort");
-      return runtime.session.abort();
+    const state = this.#stateService.getState(sessionId);
+    if (state.executionState === "idle") return;
+    this.#stateService.beginAbort(sessionId);
+    await this.#registry.interrupt(sessionId, async (runtime: any) => {
+      try {
+        if (!runtime.session.abort)
+          throw new Error("Session does not support abort");
+        await runtime.session.abort();
+      } catch (error) {
+        this.#stateService.markError(
+          sessionId,
+          state.activeTurnId ?? undefined,
+          error instanceof Error ? error.message : String(error),
+        );
+        throw error;
+      }
     });
+    this.#stateService.markInterrupted(
+      sessionId,
+      state.activeTurnId ?? undefined,
+    );
+  }
+
+  async markRead(sessionId: SessionId, turnId?: TurnId): Promise<void> {
+    this.#stateService.markRead(sessionId, turnId);
   }
 
   async reloadSkills(): Promise<void> {
@@ -258,6 +314,7 @@ export class SessionService {
     if (task) {
       this.#database.deleteTask(sessionId);
     }
+    this.#stateService.deleteSession(sessionId);
     this.#broadcaster.incrementRevision();
     this.#broadcaster.broadcast({
       type: "runtime.updated",
@@ -275,5 +332,9 @@ export class SessionService {
       }
     }
     return DEFAULT_FALLBACK_FOLDER;
+  }
+
+  #summaryFor(task: TaskRecord): SessionSummary {
+    return this.#stateService.getSummary(task.id as SessionId, task);
   }
 }

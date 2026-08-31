@@ -24,6 +24,7 @@ import type {
   SessionId,
   SessionMessage,
   SessionSelectedModel,
+  SessionTimelineItem,
   SessionToolCall,
   ThinkingLevel,
   TurnId,
@@ -143,9 +144,41 @@ type MutableMessage = {
   content: string;
   createdAt?: string;
   tools?: MutableToolCall[];
+  timeline?: SessionTimelineItem[];
   stopReason?: string;
   errorMessage?: string;
 };
+
+function appendTimelineText(
+  timeline: SessionTimelineItem[],
+  type: "thinking" | "text",
+  content: string,
+): SessionTimelineItem[] {
+  if (!content) return timeline;
+  const last = timeline[timeline.length - 1];
+  if (last?.type === type) {
+    return [
+      ...timeline.slice(0, -1),
+      { ...last, content: last.content + content },
+    ];
+  }
+  return [...timeline, { type, content }];
+}
+
+function upsertTimelineTool(
+  timeline: SessionTimelineItem[],
+  tool: MutableToolCall,
+): SessionTimelineItem[] {
+  const index = timeline.findIndex(
+    (item) => item.type === "tool" && item.tool.id === tool.id,
+  );
+  if (index < 0) return [...timeline, { type: "tool", tool }];
+  return timeline.map((item, itemIndex) =>
+    itemIndex === index && item.type === "tool"
+      ? { ...item, tool: { ...item.tool, ...tool } }
+      : item,
+  );
+}
 
 export function serializeHistory(rawMessages: any[]): SessionHistory {
   const normalized: MutableMessage[] = [];
@@ -170,6 +203,7 @@ export function serializeHistory(rawMessages: any[]): SessionHistory {
           role: "assistant",
           content: "",
           tools: [],
+          timeline: [],
           ...(createdAt ? { createdAt } : {}),
           ...(message.errorMessage
             ? { errorMessage: message.errorMessage }
@@ -189,7 +223,19 @@ export function serializeHistory(rawMessages: any[]): SessionHistory {
 
       if (Array.isArray(message.content)) {
         for (const item of message.content) {
-          if (
+          if (item?.type === "thinking" && typeof item.thinking === "string") {
+            currentAssistant.timeline = appendTimelineText(
+              currentAssistant.timeline ?? [],
+              "thinking",
+              item.thinking,
+            );
+          } else if (item?.type === "text" && typeof item.text === "string") {
+            currentAssistant.timeline = appendTimelineText(
+              currentAssistant.timeline ?? [],
+              "text",
+              item.text,
+            );
+          } else if (
             item?.type === "toolCall" ||
             item?.type === "tool_call" ||
             item?.type === "tool_use"
@@ -207,8 +253,25 @@ export function serializeHistory(rawMessages: any[]): SessionHistory {
             if (!currentAssistant.tools) currentAssistant.tools = [];
             currentAssistant.tools.push(tool);
             toolMap.set(tool.id, tool);
+            currentAssistant.timeline = upsertTimelineTool(
+              currentAssistant.timeline ?? [],
+              tool,
+            );
           }
         }
+      } else if (text) {
+        currentAssistant.timeline = appendTimelineText(
+          currentAssistant.timeline ?? [],
+          "text",
+          text,
+        );
+      }
+      if (typeof message.thinking === "string" && message.thinking) {
+        currentAssistant.timeline = appendTimelineText(
+          currentAssistant.timeline ?? [],
+          "thinking",
+          message.thinking,
+        );
       }
       if (message.errorMessage) {
         currentAssistant.errorMessage = message.errorMessage;
@@ -235,6 +298,11 @@ export function serializeHistory(rawMessages: any[]): SessionHistory {
       if (targetTool) {
         targetTool.output = output;
         targetTool.isError = isError;
+        currentAssistant?.timeline &&
+          (currentAssistant.timeline = upsertTimelineTool(
+            currentAssistant.timeline,
+            targetTool,
+          ));
       } else if (currentAssistant) {
         const tool: MutableToolCall = {
           id: toolCallId || `tool-${(currentAssistant.tools?.length ?? 0) + 1}`,
@@ -245,7 +313,20 @@ export function serializeHistory(rawMessages: any[]): SessionHistory {
         if (!currentAssistant.tools) currentAssistant.tools = [];
         currentAssistant.tools.push(tool);
         if (toolCallId) toolMap.set(toolCallId, tool);
+        currentAssistant.timeline = upsertTimelineTool(
+          currentAssistant.timeline ?? [],
+          tool,
+        );
       }
+    }
+  }
+  for (const message of normalized) {
+    if (
+      message.role === "assistant" &&
+      message.timeline?.length === 1 &&
+      message.timeline[0]?.type === "text"
+    ) {
+      delete message.timeline;
     }
   }
   return { messages: normalized as SessionMessage[] };

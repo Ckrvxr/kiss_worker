@@ -3,6 +3,10 @@ import type {
   EnvironmentCheckId,
   EnvironmentCheckResult,
   EnvironmentIntegrityResponse,
+  SessionAttentionState,
+  SessionExecutionState,
+  SessionLiveTurn,
+  SessionTimelineItem,
   SkillCatalog,
 } from "@kiss-worker/protocol";
 
@@ -11,6 +15,10 @@ export type {
   EnvironmentCheckId,
   EnvironmentCheckResult,
   EnvironmentIntegrityResponse,
+  SessionAttentionState,
+  SessionExecutionState,
+  SessionLiveTurn,
+  SessionTimelineItem,
   SkillCatalog,
 };
 
@@ -30,7 +38,8 @@ export type AgentHistoryMessage = {
   content: string;
   createdAt?: string;
   tools: AgentHistoryTool[];
-  status: "completed" | "error";
+  timeline?: SessionTimelineItem[];
+  status: "completed" | "error" | "interrupted" | "unknown";
   error?: string;
 };
 
@@ -43,6 +52,11 @@ export type AgentSession = {
   projectPath: string;
   state: AgentSessionState;
   history?: AgentSessionHistory;
+  executionState?: SessionExecutionState;
+  attentionState?: SessionAttentionState;
+  activeTurnId?: string;
+  attentionTurnId?: string;
+  liveTurn?: SessionLiveTurn;
 };
 
 export type AgentSessionRecord = {
@@ -51,6 +65,10 @@ export type AgentSessionRecord = {
   prompt: string;
   folderPath: string;
   status: "recent";
+  executionState?: SessionExecutionState;
+  attentionState?: SessionAttentionState;
+  activeTurnId?: string;
+  attentionTurnId?: string;
 };
 
 export type AgentSettingsValue = string | boolean;
@@ -298,7 +316,14 @@ export interface AgentBridge {
   }): Promise<void>;
   abort(input: { sessionId: string }): Promise<void>;
   close(input: { sessionId: string }): Promise<void>;
+  markSessionRead?(input: {
+    sessionId: string;
+    turnId?: string;
+  }): Promise<void>;
   subscribe(listener: (event: AgentEvent) => void): () => void;
+  subscribeSessionUpdates?(
+    listener: (session: AgentSessionRecord) => void,
+  ): () => void;
   subscribeModelCatalog?(
     listener: (catalog: AgentModelCatalog) => void,
   ): () => void;

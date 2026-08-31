@@ -196,6 +196,10 @@ export class CommandService {
         await this.#sessionService.abort(command.sessionId);
         return { ok: true };
       }
+      case "session.mark-read": {
+        await this.#sessionService.markRead(command.sessionId, command.turnId);
+        return { ok: true };
+      }
       case "session.delete": {
         await this.#sessionService.deleteSession(command.sessionId);
         return { ok: true };

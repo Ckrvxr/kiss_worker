@@ -335,6 +335,62 @@ describe("NetworkAgentClient", () => {
     });
   });
 
+  it("returns the persisted live turn when reopening a running session", async () => {
+    let postedCommand: any;
+    globalThis.fetch = vi.fn(
+      async (_url: RequestInfo | URL, init?: RequestInit) => {
+        postedCommand = JSON.parse(String(init?.body));
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            state: "succeeded",
+            result: {
+              cwd: "/project",
+              history: { messages: [] },
+              isStreaming: true,
+              executionState: "running",
+              attentionState: "none",
+              activeTurnId: "turn-live",
+              liveTurn: {
+                turnId: "turn-live",
+                prompt: "继续执行",
+                status: "running",
+                content: "已经输出",
+                thinking: "正在思考",
+                tools: [],
+              },
+            },
+          }),
+        };
+      },
+    ) as unknown as typeof fetch;
+
+    const client = new NetworkAgentClient("http://127.0.0.1:4173");
+    const session = await client.openSession({
+      sessionId: "sess-live",
+      projectPath: "/project",
+    });
+
+    expect(session.state).toBe("running");
+    expect(session.executionState).toBe("running");
+    expect(session.liveTurn).toMatchObject({
+      turnId: "turn-live",
+      content: "已经输出",
+      thinking: "正在思考",
+    });
+
+    await client.markSessionRead({
+      sessionId: "sess-live",
+      turnId: "turn-live",
+    });
+    expect(postedCommand.command).toEqual({
+      type: "session.mark-read",
+      sessionId: "sess-live",
+      turnId: "turn-live",
+    });
+  });
+
   it("propagates native folder picker failures for the UI fallback", async () => {
     const error = new Error("native picker unavailable");
     window.nativeShell = {

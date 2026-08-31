@@ -108,6 +108,70 @@ describe("Pi history serialization", () => {
     });
   });
 
+  it("preserves the order of interleaved thinking, tools, and text", () => {
+    const history = serializeHistory([
+      {
+        role: "assistant",
+        content: [
+          { type: "thinking", thinking: "先分析" },
+          {
+            type: "toolCall",
+            id: "call-read",
+            name: "read",
+            arguments: { path: "README.md" },
+          },
+        ],
+      },
+      {
+        role: "toolResult",
+        toolCallId: "call-read",
+        toolName: "read",
+        content: "读取完成",
+        isError: false,
+      },
+      {
+        role: "assistant",
+        content: [
+          { type: "thinking", thinking: "再分析" },
+          { type: "text", text: "阶段结果" },
+          {
+            type: "toolCall",
+            id: "call-write",
+            name: "write",
+            arguments: { path: "README.md" },
+          },
+        ],
+      },
+      {
+        role: "toolResult",
+        toolCallId: "call-write",
+        toolName: "write",
+        content: "写入完成",
+        isError: false,
+      },
+      {
+        role: "assistant",
+        content: [{ type: "thinking", thinking: "最后思考" }],
+      },
+      {
+        role: "assistant",
+        content: [{ type: "text", text: "最终答案" }],
+      },
+    ]);
+
+    expect(history.messages[0]).toMatchObject({
+      timeline: [
+        { type: "thinking", content: "先分析" },
+        { type: "tool", tool: { id: "call-read", output: "读取完成" } },
+        { type: "thinking", content: "再分析" },
+        { type: "text", content: "阶段结果" },
+        { type: "tool", tool: { id: "call-write", output: "写入完成" } },
+        { type: "thinking", content: "最后思考" },
+        { type: "text", content: "最终答案" },
+      ],
+    });
+  });
+
   it("does not keep a transient assistant error after a successful retry", () => {
     const history = serializeHistory([
       {

@@ -1,13 +1,19 @@
 import { chmodSync, existsSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync, type StatementSync } from "node:sqlite";
+import type {
+  SessionAttentionState,
+  SessionExecutionState,
+  SessionLiveTurn,
+} from "@kiss-worker/protocol";
 
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;
 const DATABASE_TIMEOUT_MS = 5_000;
 const REQUIRED_TABLES = [
   "app_schema",
   "command_receipts",
   "settings",
+  "session_runtime",
   "tasks",
 ] as const;
 const SENSITIVE_SETTING_KEY =
@@ -28,6 +34,17 @@ export type CommandStatus = "accepted" | "succeeded" | "failed" | "unknown";
 export type ClaimCommandResult =
   | { kind: "claimed" | "duplicate"; status: CommandStatus }
   | { kind: "conflict" };
+
+export type SessionRuntimeRecord = {
+  sessionId: string;
+  executionState: SessionExecutionState;
+  attentionState: SessionAttentionState;
+  activeTurnId: string | null;
+  attentionTurnId?: string | null;
+  attentionOccurredAt?: string | null;
+  liveTurn: SessionLiveTurn | null;
+  updatedAt: string;
+};
 
 function requiredString(row: Record<string, unknown>, key: string): string {
   const value = row[key];
@@ -221,6 +238,95 @@ export class AppDatabase {
     };
   }
 
+  upsertSessionRuntime(record: SessionRuntimeRecord): void {
+    this.#assertOpen();
+    const liveTurnJson = record.liveTurn
+      ? JSON.stringify(record.liveTurn)
+      : null;
+    this.#database
+      .prepare(
+        `INSERT INTO session_runtime (
+           session_id, execution_state, attention_state, active_turn_id,
+           attention_turn_id, attention_occurred_at, live_turn_json, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(session_id) DO UPDATE SET
+           execution_state = excluded.execution_state,
+           attention_state = excluded.attention_state,
+           active_turn_id = excluded.active_turn_id,
+           attention_turn_id = excluded.attention_turn_id,
+           attention_occurred_at = excluded.attention_occurred_at,
+           live_turn_json = excluded.live_turn_json,
+           updated_at = excluded.updated_at`,
+      )
+      .run(
+        record.sessionId,
+        record.executionState,
+        record.attentionState,
+        record.activeTurnId,
+        record.attentionTurnId ?? null,
+        record.attentionOccurredAt ?? null,
+        liveTurnJson,
+        record.updatedAt,
+      );
+  }
+
+  getSessionRuntime(sessionId: string): SessionRuntimeRecord | undefined {
+    this.#assertOpen();
+    const row = this.#database
+      .prepare(
+        `SELECT session_id, execution_state, attention_state, active_turn_id,
+                attention_turn_id, attention_occurred_at, live_turn_json, updated_at
+         FROM session_runtime WHERE session_id = ?`,
+      )
+      .get(sessionId);
+    return row === undefined ? undefined : this.#sessionRuntimeFromRow(row);
+  }
+
+  deleteSessionRuntime(sessionId: string): boolean {
+    this.#assertOpen();
+    return changedOne(
+      this.#database.prepare(
+        "DELETE FROM session_runtime WHERE session_id = ?",
+      ),
+      sessionId,
+    );
+  }
+
+  listSessionRuntimes(): SessionRuntimeRecord[] {
+    this.#assertOpen();
+    return this.#database
+      .prepare(
+        `SELECT session_id, execution_state, attention_state, active_turn_id,
+                attention_turn_id, attention_occurred_at, live_turn_json, updated_at
+         FROM session_runtime ORDER BY updated_at DESC, session_id ASC`,
+      )
+      .all()
+      .map((row) => this.#sessionRuntimeFromRow(row));
+  }
+
+  markSessionAttentionRead(
+    sessionId: string,
+    turnId: string | undefined,
+    updatedAt: string,
+  ): boolean {
+    this.#assertOpen();
+    const statement = this.#database.prepare(
+      `UPDATE session_runtime
+       SET attention_state = 'none', attention_turn_id = NULL,
+           attention_occurred_at = NULL, updated_at = ?
+       WHERE session_id = ?
+         AND attention_state <> 'none'
+         AND (? IS NULL OR attention_turn_id = ?)`,
+    );
+    const result = statement.run(
+      updatedAt,
+      sessionId,
+      turnId ?? null,
+      turnId ?? null,
+    );
+    return result.changes === 1 || result.changes === 1n;
+  }
+
   deleteTask(id: string): boolean {
     this.#assertOpen();
     const statement = this.#database.prepare("DELETE FROM tasks WHERE id = ?");
@@ -365,6 +471,19 @@ export class AppDatabase {
           created_at TEXT NOT NULL,
           updated_at TEXT NOT NULL
         ) STRICT;
+
+        CREATE TABLE session_runtime (
+          session_id TEXT PRIMARY KEY,
+          execution_state TEXT NOT NULL
+            CHECK (execution_state IN ('idle', 'running', 'aborting')),
+          attention_state TEXT NOT NULL
+            CHECK (attention_state IN ('none', 'completed', 'error', 'interrupted', 'unknown')),
+          active_turn_id TEXT,
+          attention_turn_id TEXT,
+          attention_occurred_at TEXT,
+          live_turn_json TEXT,
+          updated_at TEXT NOT NULL
+        ) STRICT;
         COMMIT;
       `);
       return;
@@ -391,5 +510,33 @@ export class AppDatabase {
       if (!names.has(table))
         throw new Error(`Application database is missing table: ${table}`);
     }
+  }
+
+  #sessionRuntimeFromRow(row: Record<string, unknown>): SessionRuntimeRecord {
+    const executionState = requiredString(
+      row,
+      "execution_state",
+    ) as SessionExecutionState;
+    const attentionState = requiredString(
+      row,
+      "attention_state",
+    ) as SessionAttentionState;
+    const liveTurnJson = optionalString(row, "live_turn_json");
+    return {
+      sessionId: requiredString(row, "session_id"),
+      executionState,
+      attentionState,
+      activeTurnId: optionalString(row, "active_turn_id"),
+      ...(optionalString(row, "attention_turn_id")
+        ? { attentionTurnId: optionalString(row, "attention_turn_id") }
+        : {}),
+      ...(optionalString(row, "attention_occurred_at")
+        ? { attentionOccurredAt: optionalString(row, "attention_occurred_at") }
+        : {}),
+      liveTurn: liveTurnJson
+        ? (JSON.parse(liveTurnJson) as SessionLiveTurn)
+        : null,
+      updatedAt: requiredString(row, "updated_at"),
+    };
   }
 }

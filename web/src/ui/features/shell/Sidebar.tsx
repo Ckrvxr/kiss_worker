@@ -36,6 +36,63 @@ type ContextMenuState = {
   pending: boolean;
 };
 
+type SessionIndicatorState =
+  "running" | "completed" | "error" | "interrupted" | "unknown";
+
+function sessionIndicatorState(
+  session: SessionRecord,
+): SessionIndicatorState | undefined {
+  if (
+    session.executionState === "running" ||
+    session.executionState === "aborting"
+  ) {
+    return "running";
+  }
+  if (
+    session.attentionState === "completed" ||
+    session.attentionState === "error" ||
+    session.attentionState === "interrupted" ||
+    session.attentionState === "unknown"
+  ) {
+    return session.attentionState;
+  }
+  return undefined;
+}
+
+function SessionIndicator(props: { state?: SessionIndicatorState }) {
+  const { t } = useI18n();
+  const symbol = () => {
+    switch (props.state) {
+      case "running":
+        return "◉";
+      case "completed":
+        return "✓";
+      case "error":
+        return "!";
+      case "interrupted":
+        return "—";
+      case "unknown":
+        return "?";
+      default:
+        return "";
+    }
+  };
+
+  return (
+    <Show when={props.state}>
+      {(state) => (
+        <span
+          aria-label={t(`sidebar.sessionState.${state()}`)}
+          class={`sidebar-session-indicator sidebar-session-indicator--${state()}`}
+          title={t(`sidebar.sessionState.${state()}`)}
+        >
+          {symbol()}
+        </span>
+      )}
+    </Show>
+  );
+}
+
 function clampSidebarWidth(width: number): number {
   return Math.min(SIDEBAR_MAX_WIDTH, Math.max(SIDEBAR_MIN_WIDTH, width));
 }
@@ -495,6 +552,7 @@ export function Sidebar(props: SidebarProps = {}) {
                     <Show when={!isCollapsed()}>
                       <span class="sidebar-link__label">{item.title}</span>
                     </Show>
+                    <SessionIndicator state={sessionIndicatorState(item)} />
                   </button>
                 )}
               </For>

@@ -73,6 +73,9 @@ async function resolveNativeShell(): Promise<NativeShell | undefined> {
 
 export class NetworkAgentClient implements AgentBridge {
   private readonly listeners = new Set<(event: AgentEvent) => void>();
+  private readonly sessionListeners = new Set<
+    (session: AgentSessionRecord) => void
+  >();
   private readonly baseUrl: string;
   private ws: WebSocket | null = null;
   private serverInstanceId: string = "";
@@ -240,7 +243,10 @@ export class NetworkAgentClient implements AgentBridge {
   >();
 
   private dispatchServerEvent(serverEvent: any): void {
-    if (serverEvent.type === "agent.event" && serverEvent.payload) {
+    if (serverEvent.type === "session.updated" && serverEvent.payload) {
+      const session = this.mapSessionRecord(serverEvent.payload);
+      for (const listener of this.sessionListeners) listener(session);
+    } else if (serverEvent.type === "agent.event" && serverEvent.payload) {
       const payload = serverEvent.payload;
       const mapped = this.mapAgentEvent(payload);
       if (mapped) {
@@ -260,6 +266,23 @@ export class NetworkAgentClient implements AgentBridge {
         listener(serverEvent.payload as SkillCatalog);
       }
     }
+  }
+
+  private mapSessionRecord(payload: any): AgentSessionRecord {
+    return {
+      id: String(payload.id),
+      title: String(payload.title ?? "Session"),
+      prompt: "",
+      folderPath: String(payload.cwd ?? ""),
+      status: "recent",
+      executionState:
+        payload.executionState ?? (payload.isStreaming ? "running" : "idle"),
+      attentionState: payload.attentionState ?? "none",
+      ...(payload.activeTurnId ? { activeTurnId: payload.activeTurnId } : {}),
+      ...(payload.attentionTurnId
+        ? { attentionTurnId: payload.attentionTurnId }
+        : {}),
+    };
   }
 
   private mapAgentEvent(payload: any): AgentEvent | null {
@@ -434,13 +457,14 @@ export class NetworkAgentClient implements AgentBridge {
         }
       }
 
-      this.lastSequence = snapshot.eventSequence;
+      const snapshotSequence = snapshot.eventSequence;
+      this.lastSequence = snapshotSequence;
 
       // Drain buffer
       const buffer = this.pendingEventBuffer.filter(
         (e) =>
           e.serverInstanceId === this.serverInstanceId &&
-          e.sequence > this.lastSequence,
+          e.sequence > snapshotSequence,
       );
       this.pendingEventBuffer = [];
       for (const event of buffer) {
@@ -455,13 +479,7 @@ export class NetworkAgentClient implements AgentBridge {
   async listSessions(): Promise<AgentSessionRecord[]> {
     const data = await this.get("/api/sessions");
     const items = Array.isArray(data?.items) ? data.items : [];
-    return items.map((task: any) => ({
-      id: task.id,
-      title: task.title,
-      prompt: "",
-      folderPath: task.cwd,
-      status: "recent",
-    }));
+    return items.map((task: any) => this.mapSessionRecord(task));
   }
 
   async suggestNewSessionFolder(): Promise<string> {
@@ -551,6 +569,7 @@ export class NetworkAgentClient implements AgentBridge {
         ? { createdAt: m.createdAt }
         : {}),
       tools: m.tools || [],
+      ...(Array.isArray(m.timeline) ? { timeline: m.timeline } : {}),
       status: m.errorMessage ? "error" : "completed",
       error: m.errorMessage,
     }));
@@ -559,11 +578,21 @@ export class NetworkAgentClient implements AgentBridge {
       messages: historyMessages,
     };
 
+    const executionState =
+      snapshot.executionState ?? (snapshot.isStreaming ? "running" : "idle");
+
     return {
       sessionId: input.sessionId,
       projectPath: snapshot.cwd || input.projectPath,
-      state: "ready",
+      state: executionState === "idle" ? "ready" : "running",
       history,
+      executionState,
+      attentionState: snapshot.attentionState ?? "none",
+      ...(snapshot.activeTurnId ? { activeTurnId: snapshot.activeTurnId } : {}),
+      ...(snapshot.attentionTurnId
+        ? { attentionTurnId: snapshot.attentionTurnId }
+        : {}),
+      ...(snapshot.liveTurn ? { liveTurn: snapshot.liveTurn } : {}),
     };
   }
 
@@ -572,7 +601,7 @@ export class NetworkAgentClient implements AgentBridge {
     message: string;
     turnId?: string;
   }): Promise<void> {
-    const turnId = input.turnId || `turn-${Date.now()}`;
+    const turnId = input.turnId || `turn-${crypto.randomUUID()}`;
     await this.command({
       type: "session.prompt.enqueue",
       sessionId: input.sessionId,
@@ -616,9 +645,27 @@ export class NetworkAgentClient implements AgentBridge {
     // No-op
   }
 
+  async markSessionRead(input: {
+    sessionId: string;
+    turnId?: string;
+  }): Promise<void> {
+    await this.command({
+      type: "session.mark-read",
+      sessionId: input.sessionId,
+      ...(input.turnId ? { turnId: input.turnId } : {}),
+    });
+  }
+
   subscribe(listener: (event: AgentEvent) => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
+  }
+
+  subscribeSessionUpdates(
+    listener: (session: AgentSessionRecord) => void,
+  ): () => void {
+    this.sessionListeners.add(listener);
+    return () => this.sessionListeners.delete(listener);
   }
 
   subscribeModelCatalog(

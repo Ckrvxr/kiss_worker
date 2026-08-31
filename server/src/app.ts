@@ -37,6 +37,7 @@ import { CommandService } from "./application/command-service.js";
 import { EventBroadcaster } from "./application/event-broadcaster.js";
 import { EnvironmentIntegrityService } from "./application/environment-integrity-service.js";
 import { SkillCatalogService } from "./application/skill-catalog-service.js";
+import { SessionStateService } from "./application/session-state-service.js";
 import { AppDatabase } from "./storage/database.js";
 import { SessionRegistry } from "./pi/session-registry.js";
 import type { ModelController } from "./pi/model-controller.js";
@@ -46,6 +47,7 @@ export interface CoreAppOptions {
   database?: AppDatabase;
   broadcaster?: EventBroadcaster;
   sessionRegistry?: SessionRegistry<any>;
+  sessionStateService?: SessionStateService;
   sessionService?: SessionService;
   commandService?: CommandService;
   modelController?: ModelController;
@@ -72,6 +74,11 @@ export async function createCoreApp(
   const database = options.database ?? new AppDatabase(":memory:");
   const broadcaster =
     options.broadcaster ?? new EventBroadcaster(serverInstanceId);
+  const sessionStateService =
+    options.sessionStateService ??
+    options.sessionService?.stateService ??
+    new SessionStateService(database, broadcaster);
+  sessionStateService.recoverStaleActivity();
   const sessionRegistry =
     options.sessionRegistry ??
     new SessionRegistry(
@@ -81,6 +88,7 @@ export async function createCoreApp(
         },
       },
       (sessionId, event) => {
+        sessionStateService.applyAgentEvent(event as any);
         broadcaster.broadcast({
           type: "agent.event",
           payload: event,
@@ -90,7 +98,12 @@ export async function createCoreApp(
 
   const sessionService =
     options.sessionService ??
-    new SessionService(database, sessionRegistry, broadcaster);
+    new SessionService(
+      database,
+      sessionRegistry,
+      broadcaster,
+      sessionStateService,
+    );
   const skillCatalogService =
     options.skillCatalogService ?? new SkillCatalogService(database);
   const commandService =
@@ -110,6 +123,7 @@ export async function createCoreApp(
       broadcaster,
       options.modelController,
       sessionRegistry,
+      sessionStateService,
     );
   const environmentIntegrityService =
     options.environmentIntegrityService ?? new EnvironmentIntegrityService();
@@ -211,13 +225,9 @@ export async function createCoreApp(
     async () => {
       const tasks = database.listTasks();
       return {
-        items: tasks.map((task) => ({
-          id: task.id as SessionId,
-          title: task.title,
-          cwd: task.cwd,
-          updatedAt: task.updatedAt,
-          isStreaming: false,
-        })),
+        items: tasks.map((task) =>
+          sessionService.stateService.getSummary(task.id as SessionId, task),
+        ),
         nextCursor: null,
       };
     },

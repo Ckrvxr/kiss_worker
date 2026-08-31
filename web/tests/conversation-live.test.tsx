@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from "@testing-library/dom";
+import { fireEvent, screen, waitFor, within } from "@testing-library/dom";
 import { render } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
@@ -464,16 +464,39 @@ describe("ConversationView with AgentBridge", () => {
     render(() => <ConversationView session={task} agentBridge={bridge} />);
 
     await waitFor(() => {
-      expect(screen.getByText("阶段一最终回答")).toBeTruthy();
+      expect(screen.getByText("阶段一")).toBeTruthy();
+      expect(screen.getByText("最终回答")).toBeTruthy();
     });
 
     expect(
       document.querySelectorAll(".conversation-message--assistant"),
     ).toHaveLength(1);
-    expect(screen.getByRole("button", { name: "展开执行过程" })).toBeTruthy();
-    await fireEvent.click(screen.getByRole("button", { name: "展开执行过程" }));
+    const activityToggles = screen.getAllByRole("button", {
+      name: "展开执行过程",
+    });
+    expect(activityToggles).toHaveLength(2);
+    await fireEvent.click(activityToggles[0]);
+    const activityCards = document.querySelectorAll(
+      ".conversation-activity-card",
+    );
+    await fireEvent.click(
+      within(activityCards[0] as HTMLElement).getAllByRole("button", {
+        name: "展开步骤",
+      })[1]!,
+    );
+    await fireEvent.click(activityToggles[1]!);
+    await fireEvent.click(
+      within(activityCards[1] as HTMLElement).getAllByRole("button", {
+        name: "展开步骤",
+      })[1]!,
+    );
     expect(screen.getByText(/完整 diff/)).toBeTruthy();
     expect(screen.getByText("第二份结果")).toBeTruthy();
+    expect(
+      Array.from(document.querySelectorAll("[data-turn-item]"), (item) =>
+        item.getAttribute("data-turn-item"),
+      ),
+    ).toEqual(["activity", "body", "activity", "final"]);
   });
 
   it("keeps runtime errors visible after partial assistant output", async () => {
@@ -537,8 +560,62 @@ describe("ConversationView with AgentBridge", () => {
       expect(screen.getByRole("button", { name: "展开执行过程" })).toBeTruthy();
     });
     await fireEvent.click(screen.getByRole("button", { name: "展开执行过程" }));
+    const activity = document.querySelector(".conversation-activity-card");
+    await fireEvent.click(
+      within(activity as HTMLElement).getByRole("button", {
+        name: "展开步骤",
+      }),
+    );
     expect(screen.getByText("read")).toBeTruthy();
     expect(screen.getByText("文件内容")).toBeTruthy();
+  });
+
+  it("keeps activity steps collapsed and independently expandable", async () => {
+    const bridge = createLiveBridge(
+      true,
+      { messages: [] },
+      undefined,
+      undefined,
+      {
+        name: "bash",
+        output: "文件内容",
+        isError: false,
+      },
+      "先检查项目结构",
+    );
+    render(() => <ConversationView session={task} agentBridge={bridge} />);
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "展开执行过程" })).toBeTruthy();
+    });
+    await fireEvent.click(screen.getByRole("button", { name: "展开执行过程" }));
+
+    const activity = document.querySelector(".conversation-activity-card");
+    expect(activity).toBeTruthy();
+    const stepToggles = within(activity as HTMLElement).getAllByRole("button", {
+      name: "展开步骤",
+    });
+    expect(stepToggles).toHaveLength(2);
+    expect(
+      stepToggles.every(
+        (toggle) => toggle.getAttribute("aria-expanded") === "false",
+      ),
+    ).toBe(true);
+    expect(screen.queryByText("先检查项目结构")).toBeNull();
+    expect(screen.queryByText("文件内容")).toBeNull();
+
+    await fireEvent.click(stepToggles[0]!);
+    expect(stepToggles[0]!.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByText("文件内容")).toBeTruthy();
+    expect(screen.queryByText("先检查项目结构")).toBeNull();
+
+    await fireEvent.click(stepToggles[1]!);
+    expect(screen.getByText("先检查项目结构")).toBeTruthy();
+
+    await fireEvent.click(stepToggles[0]!);
+    expect(stepToggles[0]!.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByText("文件内容")).toBeNull();
+    expect(screen.getByText("先检查项目结构")).toBeTruthy();
   });
 
   it("shows tool arguments alongside structured live results", async () => {
@@ -563,6 +640,12 @@ describe("ConversationView with AgentBridge", () => {
       expect(screen.getByRole("button", { name: "展开执行过程" })).toBeTruthy();
     });
     await fireEvent.click(screen.getByRole("button", { name: "展开执行过程" }));
+    const activity = document.querySelector(".conversation-activity-card");
+    await fireEvent.click(
+      within(activity as HTMLElement).getByRole("button", {
+        name: "展开步骤",
+      }),
+    );
 
     expect(screen.getByText("参数")).toBeTruthy();
     expect(screen.getByText("command")).toBeTruthy();
@@ -585,6 +668,12 @@ describe("ConversationView with AgentBridge", () => {
       expect(screen.getByRole("button", { name: "展开执行过程" })).toBeTruthy();
     });
     await fireEvent.click(screen.getByRole("button", { name: "展开执行过程" }));
+    const activity = document.querySelector(".conversation-activity-card");
+    await fireEvent.click(
+      within(activity as HTMLElement).getByRole("button", {
+        name: "展开步骤",
+      }),
+    );
 
     expect(screen.getByText("已完成，没有返回内容")).toBeTruthy();
     expect(screen.queryByText("工具执行失败")).toBeNull();
@@ -615,6 +704,12 @@ describe("ConversationView with AgentBridge", () => {
       expect(screen.getByRole("button", { name: "展开执行过程" })).toBeTruthy();
     });
     await fireEvent.click(screen.getByRole("button", { name: "展开执行过程" }));
+    const activity = document.querySelector(".conversation-activity-card");
+    await fireEvent.click(
+      within(activity as HTMLElement).getByRole("button", {
+        name: "展开步骤",
+      }),
+    );
 
     for (const field of [
       "content[0].type",
@@ -651,6 +746,11 @@ describe("ConversationView with AgentBridge", () => {
     await waitFor(() => expect(screen.getByText("bash")).toBeTruthy());
     const toolRow = screen.getByText("bash").closest("li");
     expect(toolRow).toBeTruthy();
+    await fireEvent.click(
+      within(toolRow as HTMLElement).getByRole("button", {
+        name: "展开步骤",
+      }),
+    );
 
     emit({
       type: "tool_update",
@@ -682,6 +782,12 @@ describe("ConversationView with AgentBridge", () => {
       expect(screen.getByRole("button", { name: "展开执行过程" })).toBeTruthy();
     });
     await fireEvent.click(screen.getByRole("button", { name: "展开执行过程" }));
+    const activity = document.querySelector(".conversation-activity-card");
+    await fireEvent.click(
+      within(activity as HTMLElement).getByRole("button", {
+        name: "展开步骤",
+      }),
+    );
     expect(screen.getByText("先检查项目结构")).toBeTruthy();
   });
 
@@ -725,6 +831,12 @@ describe("ConversationView with AgentBridge", () => {
     expect(bridge.prompt).not.toHaveBeenCalled();
 
     await fireEvent.click(screen.getByRole("button", { name: "展开执行过程" }));
+    const activity = document.querySelector(".conversation-activity-card");
+    await fireEvent.click(
+      within(activity as HTMLElement).getByRole("button", {
+        name: "展开步骤",
+      }),
+    );
     expect(screen.getByText("历史工具结果")).toBeTruthy();
   });
 

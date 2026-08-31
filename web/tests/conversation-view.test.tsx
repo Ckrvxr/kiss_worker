@@ -141,21 +141,52 @@ describe("ConversationView", () => {
     expect(screen.queryByText("选择文件夹")).toBeNull();
   });
 
-  it("folds the execution process after a real bridge completion event", async () => {
+  it("hides an empty execution process after a real bridge completion event", async () => {
     const bridge = createExplicitTestBridge({ response: "真实响应" });
     render(() => <ConversationView session={task} agentBridge={bridge} />);
 
     await waitFor(() => {
-      expect(screen.getByRole("button", { name: "展开执行过程" })).toBeTruthy();
+      expect(screen.getByText("真实响应")).toBeTruthy();
     });
     expect(screen.getByText("真实响应")).toBeTruthy();
-    expect(screen.getByText("已完成 · 0 个步骤")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "展开执行过程" })).toBeNull();
+    expect(screen.queryByText("已完成 · 0 个步骤")).toBeNull();
     expect(screen.queryByText("理解任务")).toBeNull();
     expect(screen.queryByRole("status")).toBeNull();
   });
 
   it("lets a user reopen a completed execution process", async () => {
-    const bridge = createExplicitTestBridge();
+    const bridge = createExplicitTestBridge({
+      history: {
+        messages: [
+          {
+            id: "completed-assistant",
+            role: "assistant",
+            content: "已完成响应",
+            tools: [
+              {
+                id: "completed-tool",
+                name: "read",
+                output: "工具输出",
+                isError: false,
+              },
+            ],
+            timeline: [
+              {
+                type: "tool",
+                tool: {
+                  id: "completed-tool",
+                  name: "read",
+                  output: "工具输出",
+                  isError: false,
+                },
+              },
+            ],
+            status: "completed",
+          },
+        ],
+      },
+    });
     render(() => <ConversationView session={task} agentBridge={bridge} />);
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "展开执行过程" })).toBeTruthy(),
