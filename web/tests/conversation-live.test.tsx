@@ -113,6 +113,13 @@ function createLiveBridge(
       emit({ type: "agent_end", sessionId });
     }),
     abort: vi.fn(async ({ sessionId }) => {
+      emit({
+        type: "agent_error",
+        sessionId,
+        code: "PI_AGENT_ERROR",
+        message:
+          "OpenAI Responses stream ended before a terminal response event",
+      });
       emit({ type: "agent_end", sessionId });
     }),
     close: vi.fn(async () => undefined),
@@ -325,12 +332,17 @@ describe("ConversationView with AgentClient", () => {
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "停止执行" })).toBeTruthy(),
     );
+    const stopButton = screen.getByRole("button", { name: "停止执行" });
+    expect(stopButton.classList.contains("send-button")).toBe(true);
+    expect(stopButton.querySelector('[data-icon="square"]')).toBeTruthy();
     expect(screen.getByRole("textbox", { name: "任务提示" })).toHaveProperty(
       "disabled",
       true,
     );
-    await fireEvent.click(screen.getByRole("button", { name: "停止执行" }));
+    await fireEvent.click(stopButton);
     expect(bridge.abort).toHaveBeenCalledWith({ sessionId: task.id });
+    expect(bridge.prompt).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("shows streamed assistant text before the Pi turn finishes", async () => {

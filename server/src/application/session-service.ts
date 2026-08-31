@@ -264,11 +264,19 @@ export class SessionService {
         }
         await runtime.session.prompt(message, turnId);
       } catch (error) {
-        this.#stateService.markError(
-          sessionId,
-          turnId,
-          error instanceof Error ? error.message : String(error),
-        );
+        const state = this.#stateService.getState(sessionId);
+        if (
+          state.executionState === "aborting" ||
+          state.attentionState === "interrupted"
+        ) {
+          this.#stateService.markInterrupted(sessionId, turnId);
+        } else {
+          this.#stateService.markError(
+            sessionId,
+            turnId,
+            error instanceof Error ? error.message : String(error),
+          );
+        }
         throw error;
       }
     });

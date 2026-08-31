@@ -89,6 +89,26 @@ describe("TaskComposer", () => {
     });
   });
 
+  it("turns the send action into a stop action while running", async () => {
+    const onSubmit = vi.fn();
+    const onAbort = vi.fn();
+
+    render(() => (
+      <TaskComposer disabled isRunning onAbort={onAbort} onSubmit={onSubmit} />
+    ));
+
+    const stopButton = screen.getByRole("button", { name: "停止执行" });
+    expect(stopButton).toHaveProperty("disabled", false);
+    expect(stopButton.classList.contains("send-button")).toBe(true);
+    expect(stopButton.querySelector('[data-icon="square"]')).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "发送任务" })).toBeNull();
+
+    await fireEvent.click(stopButton);
+
+    expect(onAbort).toHaveBeenCalledOnce();
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
   it("falls back to the browser directory picker when the native picker fails", async () => {
     const picker = {
       pick: vi.fn().mockRejectedValue(new Error("native picker unavailable")),

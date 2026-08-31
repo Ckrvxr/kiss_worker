@@ -23,6 +23,8 @@ export type TaskComposerProps = {
   submitLabel?: string;
   formLabel?: string;
   disabled?: boolean;
+  isRunning?: boolean;
+  onAbort?: () => void;
   models?: AgentModel[];
   selectedModel?: AgentModel;
   thinkingLevel?: ThinkingLevel;

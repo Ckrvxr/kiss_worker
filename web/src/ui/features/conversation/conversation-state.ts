@@ -7,7 +7,7 @@ import type {
 
 export type ConversationRole = "user" | "assistant";
 export type ExecutionStepKind = "thinking" | "execution" | "tool";
-export type ExecutionStatus = "running" | "completed" | "error";
+export type ExecutionStatus = "running" | "completed" | "interrupted" | "error";
 
 export type ExecutionStep = {
   id: string;
@@ -77,12 +77,14 @@ export type ConversationStreamState = {
   activeTurnHadError: boolean;
   seenEventIds: ReadonlySet<string>;
   settledTurnIds: ReadonlySet<string>;
+  interruptedTurnIds: ReadonlySet<string>;
   assistantSegmentOwners: ReadonlyMap<string, string>;
   assistantSegmentContents: ReadonlyMap<string, string>;
 };
 
 function executionSummary(status: ExecutionStatus, stepCount: number): string {
   if (status === "running") return `正在执行 · ${stepCount} 个步骤`;
+  if (status === "interrupted") return `已中断 · ${stepCount} 个步骤`;
   if (status === "error") return `执行失败 · ${stepCount} 个步骤`;
   return `已完成 · ${stepCount} 个步骤`;
 }
@@ -633,7 +635,11 @@ export function createConversationFromHistory(
     }
 
     const status: ExecutionStatus =
-      message.status === "error" ? "error" : "completed";
+      message.status === "error"
+        ? "error"
+        : message.status === "interrupted"
+          ? "interrupted"
+          : "completed";
     const steps = message.timeline?.length
       ? timelineToExecutionSteps(message.timeline)
       : message.tools.map(toolToExecutionStep);
@@ -643,9 +649,9 @@ export function createConversationFromHistory(
       role: "assistant",
       content: message.content,
       ...(message.createdAt ? { createdAt: message.createdAt } : {}),
-      ...(message.error ? { error: message.error } : {}),
+      ...(message.error && status === "error" ? { error: message.error } : {}),
       execution: {
-        status: message.status === "error" ? "error" : "completed",
+        status,
         isExpanded: false,
         steps,
         summary: executionSummary(status, steps.length),
@@ -669,7 +675,9 @@ export function createConversationFromHistory(
       ? "running"
       : liveTurn.status === "completed"
         ? "completed"
-        : "error";
+        : liveTurn.status === "interrupted"
+          ? "interrupted"
+          : "error";
   let lastUserIndex = -1;
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     if (messages[index]?.role === "user") {
@@ -719,7 +727,9 @@ export function createConversationFromHistory(
     role: "assistant",
     content: liveContent,
     turnId: liveTurn.turnId,
-    ...(liveTurn.error ? { error: liveTurn.error } : {}),
+    ...(liveTurn.error && liveExecutionStatus === "error"
+      ? { error: liveTurn.error }
+      : {}),
     execution: {
       status: liveExecutionStatus,
       isExpanded: liveExecutionStatus === "running",
@@ -787,9 +797,14 @@ export function createConversationStreamState(
     lastTurnItem?.type === "activity" ? lastTurnItem.id : null;
   const activeBodyId = lastTurnItem?.type === "body" ? lastTurnItem.id : null;
   const lastExecutionStep = activeAssistant?.execution?.steps.at(-1);
+  const latestAssistant = [...messages]
+    .reverse()
+    .find((message) => message.role === "assistant" && message.execution);
   return {
     messages,
-    status: activeAssistant ? "running" : "completed",
+    status: activeAssistant
+      ? "running"
+      : (latestAssistant?.execution?.status ?? "completed"),
     activeTurnId: activeAssistant?.turnId ?? null,
     activeAssistantId: activeAssistant?.id ?? null,
     activeActivityId,
@@ -803,8 +818,66 @@ export function createConversationStreamState(
     activeTurnHadError: false,
     seenEventIds: new Set(),
     settledTurnIds: new Set(),
+    interruptedTurnIds: new Set(),
     assistantSegmentOwners: new Map(),
     assistantSegmentContents: new Map(),
+  };
+}
+
+export function interruptActiveTurn(
+  state: ConversationStreamState,
+): ConversationStreamState {
+  const activeAssistant = state.activeAssistantId
+    ? state.messages.find((message) => message.id === state.activeAssistantId)
+    : undefined;
+  const turnId = state.activeTurnId ?? activeAssistant?.turnId;
+  if (!activeAssistant && !turnId) return state;
+
+  const isActiveMessage = (message: ConversationMessage) =>
+    message.role === "assistant" &&
+    ((state.activeAssistantId !== null &&
+      message.id === state.activeAssistantId) ||
+      (turnId !== undefined && message.turnId === turnId));
+  const messages = state.messages.map((message) => {
+    if (!isActiveMessage(message)) return message;
+    const nextMessage = { ...message };
+    delete nextMessage.error;
+    if (message.execution) {
+      nextMessage.execution = {
+        ...message.execution,
+        status: "interrupted",
+        isExpanded: false,
+        retry: undefined,
+        summary: executionSummary(
+          "interrupted",
+          message.execution.steps.length,
+        ),
+      };
+    }
+    if (message.turnItems) {
+      nextMessage.turnItems = finalizeTurnItems(
+        message.turnItems,
+        "interrupted",
+      );
+    }
+    return nextMessage;
+  });
+  const settledTurnIds = new Set(state.settledTurnIds);
+  const interruptedTurnIds = new Set(state.interruptedTurnIds);
+  if (turnId) settledTurnIds.add(turnId);
+  if (turnId) interruptedTurnIds.add(turnId);
+  return {
+    ...state,
+    messages,
+    status: "interrupted",
+    activeTurnId: null,
+    activeAssistantId: null,
+    activeActivityId: null,
+    activeBodyId: null,
+    activeThinkingStepId: null,
+    activeTurnHadError: false,
+    settledTurnIds,
+    interruptedTurnIds,
   };
 }
 
@@ -825,6 +898,7 @@ export function appendLiveTurn(
     activeBodyId: null,
     activeThinkingStepId: null,
     activeTurnHadError: false,
+    interruptedTurnIds: new Set(),
   };
 }
 
@@ -840,6 +914,13 @@ function isCurrentTurn(
   state: ConversationStreamState,
   event: AgentEvent,
 ): boolean {
+  if (
+    !event.turnId &&
+    state.activeAssistantId === null &&
+    state.interruptedTurnIds.size > 0
+  ) {
+    return false;
+  }
   if (!event.turnId) return true;
   if (state.settledTurnIds.has(event.turnId) && event.type !== "agent_retry") {
     return false;

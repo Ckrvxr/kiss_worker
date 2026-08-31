@@ -269,6 +269,41 @@ describe("SessionStateService", () => {
     database.close();
   });
 
+  it("keeps an abort-time model error as an interrupted turn", () => {
+    const database = new AppDatabase(":memory:");
+    const service = new SessionStateService(
+      database,
+      new EventBroadcaster("server-state" as ServerInstanceId),
+    );
+    const id = sessionId("session-aborted");
+
+    service.startTurn(id, "turn-aborted", "停止这个任务");
+    service.beginAbort(id);
+    service.applyAgentEvent({
+      type: "agent_error",
+      sessionId: id,
+      turnId: turnId("turn-aborted"),
+      eventId: eventId("event-aborted-error"),
+      code: "PI_AGENT_ERROR",
+      message: "OpenAI Responses stream ended before a terminal response event",
+    });
+
+    expect(database.getSessionRuntime(id)).toMatchObject({
+      executionState: "idle",
+      attentionState: "interrupted",
+      activeTurnId: null,
+      liveTurn: {
+        turnId: "turn-aborted",
+        status: "interrupted",
+        prompt: "停止这个任务",
+      },
+    });
+    expect(database.getSessionRuntime(id)?.liveTurn).not.toHaveProperty(
+      "error",
+    );
+    database.close();
+  });
+
   it("converts stale activity to unknown without resubmitting the prompt", () => {
     const database = new AppDatabase(":memory:");
     const service = new SessionStateService(

@@ -7,15 +7,16 @@ import {
   createConversationStreamState,
   failExecution,
   reduceConversationEvent,
+  interruptActiveTurn,
   toggleExecutionProcess,
+  type ExecutionStatus,
   type ExecutionProcess,
 } from "../src/ui/features/conversation/conversation-state";
 
 const streamLabels = {
   thinking: "Pi 思考",
   stepRunning: "正在运行",
-  summary: (status: "running" | "completed" | "error", count: number) =>
-    `${status}:${count}`,
+  summary: (status: ExecutionStatus, count: number) => `${status}:${count}`,
 };
 
 describe("conversation state", () => {
@@ -201,6 +202,56 @@ describe("conversation state", () => {
         },
       },
     ]);
+  });
+
+  it("restores an interrupted live turn without turning it into an error", () => {
+    const [, message] = createConversationFromHistory(
+      { messages: [] },
+      {
+        turnId: "turn-interrupted" as any,
+        prompt: "停止这个任务",
+        status: "interrupted",
+        content: "已经输出的内容",
+        thinking: "",
+        tools: [],
+        error: "OpenAI Responses stream ended before a terminal response event",
+      },
+    );
+
+    expect(message).toMatchObject({
+      role: "assistant",
+      content: "已经输出的内容",
+      execution: {
+        status: "interrupted",
+        summary: "已中断 · 0 个步骤",
+      },
+    });
+    expect(message).not.toHaveProperty("error");
+  });
+
+  it("ignores a late model error after the user interrupts the active turn", () => {
+    let state = createConversationStreamState(
+      createLiveConversation("停止这个任务", "turn-interrupted", "turn-1"),
+    );
+
+    state = interruptActiveTurn(state);
+    state = reduceConversationEvent(
+      state,
+      {
+        type: "agent_error",
+        sessionId: "session-1",
+        turnId: "turn-1",
+        code: "PI_AGENT_ERROR",
+        message:
+          "OpenAI Responses stream ended before a terminal response event",
+      },
+      streamLabels,
+    );
+
+    expect(state.status).toBe("interrupted");
+    expect(state.messages).not.toContainEqual(
+      expect.objectContaining({ error: expect.any(String) }),
+    );
   });
 
   it("restores an ordered execution timeline after reopening a session", () => {

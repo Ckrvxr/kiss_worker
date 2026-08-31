@@ -45,6 +45,15 @@ function createLiveTurn(
   };
 }
 
+function interruptedLiveTurn(
+  liveTurn: SessionLiveTurn | null,
+): SessionLiveTurn | null {
+  if (!liveTurn) return liveTurn;
+  const next = { ...liveTurn };
+  delete next.error;
+  return { ...next, status: "interrupted" };
+}
+
 function updateTool(
   tools: SessionToolCall[],
   tool: SessionToolCall,
@@ -197,9 +206,7 @@ export class SessionStateService {
       activeTurnId: null,
       attentionTurnId: resolvedTurnId ?? null,
       attentionOccurredAt: now(),
-      liveTurn: current.liveTurn
-        ? { ...current.liveTurn, status: "interrupted" }
-        : current.liveTurn,
+      liveTurn: interruptedLiveTurn(current.liveTurn),
       updatedAt: now(),
     };
     this.#store.upsertSessionRuntime(next);
@@ -282,17 +289,29 @@ export class SessionStateService {
         };
         break;
       case "agent_error":
-        next = {
-          ...next,
-          executionState: "idle",
-          attentionState: "error",
-          activeTurnId: null,
-          attentionTurnId: turnId,
-          attentionOccurredAt: now(),
-          liveTurn: liveTurn
-            ? { ...liveTurn, status: "error", error: event.message }
-            : liveTurn,
-        };
+        if (current.executionState === "aborting") {
+          next = {
+            ...next,
+            executionState: "idle",
+            attentionState: "interrupted",
+            activeTurnId: null,
+            attentionTurnId: turnId,
+            attentionOccurredAt: now(),
+            liveTurn: interruptedLiveTurn(liveTurn),
+          };
+        } else {
+          next = {
+            ...next,
+            executionState: "idle",
+            attentionState: "error",
+            activeTurnId: null,
+            attentionTurnId: turnId,
+            attentionOccurredAt: now(),
+            liveTurn: liveTurn
+              ? { ...liveTurn, status: "error", error: event.message }
+              : liveTurn,
+          };
+        }
         break;
       case "agent_end": {
         const interrupted = current.executionState === "aborting";

@@ -16,6 +16,7 @@ import {
   createConversationFromHistory,
   createConversationStreamState,
   createLiveConversation,
+  interruptActiveTurn,
   reduceConversationEvent,
   toggleExecutionProcess,
   type ConversationStreamLabels,
@@ -186,6 +187,7 @@ export function ConversationView(props: ConversationViewProps) {
   const abortLiveSession = () => {
     const sessionId = liveSessionId();
     if (!sessionId) return;
+    setStreamState((current) => interruptActiveTurn(current));
     void props.agentBridge.abort({ sessionId }).catch((error: unknown) => {
       handleLiveEvent({
         type: "agent_error",
@@ -399,23 +401,16 @@ export function ConversationView(props: ConversationViewProps) {
         </section>
 
         <div class="conversation-view__composer">
-          <Show when={conversationStatus() === "running"}>
-            <button
-              class="conversation-abort-button"
-              type="button"
-              onClick={abortLiveSession}
-            >
-              {t("conversation.stop")}
-            </button>
-          </Show>
           <TaskComposer
             collapsible
             disabled={!liveSessionId() || conversationStatus() === "running"}
             formLabel={t("conversation.followupForm")}
             initialFolder={props.session.folderPath}
             initialFolderSelected
+            isRunning={conversationStatus() === "running"}
             models={props.models}
             onModelChange={handleModelChange}
+            onAbort={abortLiveSession}
             onThinkingChange={handleThinkingChange}
             placeholder={t("composer.followupPlaceholder")}
             selectedModel={props.selectedModel}

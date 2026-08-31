@@ -109,6 +109,7 @@
   "conversation.toolNoOutput": "Completed without output",
   "conversation.executionSummary.running": "Running · {{count}} steps",
   "conversation.executionSummary.completed": "Completed · {{count}} steps",
+  "conversation.executionSummary.interrupted": "Interrupted · {{count}} steps",
   "conversation.executionSummary.error": "Failed · {{count}} steps",
   "conversation.toolFailed": "Execution failed: {{message}}",
   "conversation.agentFailed": "Execution failed: {{message}}",

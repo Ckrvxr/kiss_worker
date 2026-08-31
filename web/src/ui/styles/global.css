@@ -1812,6 +1812,17 @@ kbd {
   box-shadow: none;
 }
 
+.send-button--stop {
+  color: var(--surface);
+  background: var(--coral);
+  box-shadow: 0 4px 0 rgba(190, 82, 62, 0.24);
+}
+
+.send-button--stop:not(:disabled):hover {
+  background: #f27f68;
+  box-shadow: 0 6px 0 rgba(190, 82, 62, 0.24);
+}
+
 .task-created {
   display: flex;
   align-items: center;
@@ -2054,6 +2065,10 @@ kbd {
 
 .conversation-process-toggle--error .conversation-process-toggle__status {
   background: var(--coral);
+}
+
+.conversation-process-toggle--interrupted .conversation-process-toggle__status {
+  background: var(--ink-faint);
 }
 
 .conversation-process-toggle__summary {
@@ -2670,25 +2685,6 @@ kbd {
 
 .conversation-view__composer .task-composer {
   box-shadow: var(--conversation-float-shadow);
-}
-
-.conversation-abort-button {
-  display: block;
-  margin: 0 auto 8px;
-  padding: 6px 12px;
-  color: var(--ink-soft);
-  background: rgba(255, 253, 249, 0.74);
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  font-size: 11px;
-  font-weight: 900;
-}
-
-.conversation-abort-button:hover,
-.conversation-abort-button:focus-visible {
-  color: var(--ink);
-  background: var(--surface);
-  border-color: var(--coral);
 }
 
 .conversation-view__demo-note {

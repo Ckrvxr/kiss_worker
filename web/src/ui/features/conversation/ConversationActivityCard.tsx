@@ -24,6 +24,7 @@ export function ConversationActivityCard(props: {
   >(new Set());
   const execution = () => props.item.execution;
   const isRunning = () => execution().status === "running";
+  const isInterrupted = () => execution().status === "interrupted";
   const isError = () => execution().status === "error";
   const processLabel = () =>
     execution().isExpanded
@@ -72,7 +73,9 @@ export function ConversationActivityCard(props: {
             ? "conversation-process-toggle--running"
             : isError()
               ? "conversation-process-toggle--error"
-              : ""
+              : isInterrupted()
+                ? "conversation-process-toggle--interrupted"
+                : ""
         }`}
         type="button"
         onClick={() => props.onToggle(props.item.id)}

@@ -247,6 +247,33 @@ describe("Pi history serialization", () => {
     expect(settled).toMatchObject({ type: "agent_end" });
   });
 
+  it("settles an aborted stream as an agent end instead of surfacing its transport error", () => {
+    const sessionId = "session-1" as SessionId;
+    const context = createTurnContext(sessionId, "turn-aborted");
+    (context as typeof context & { aborted: boolean }).aborted = true;
+
+    expect(
+      serializeAgentEvent(
+        {
+          type: "message_end",
+          message: {
+            role: "assistant",
+            content: [{ type: "text", text: "已输出的内容" }],
+            stopReason: "error",
+            errorMessage:
+              "OpenAI Responses stream ended before a terminal response event",
+          },
+        },
+        sessionId,
+        context,
+      ),
+    ).toBeNull();
+
+    expect(
+      serializeAgentEvent({ type: "agent_settled" }, sessionId, context),
+    ).toMatchObject({ type: "agent_end" });
+  });
+
   it("does not surface a failed model attempt before retry is exhausted", () => {
     const sessionId = "session-1" as SessionId;
     const context = createTurnContext(sessionId, "turn-retry");

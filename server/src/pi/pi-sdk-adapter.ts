@@ -47,6 +47,7 @@ export interface TurnContext {
   messageId: MessageId;
   assistantMessageEnded: boolean;
   settled: boolean;
+  aborted: boolean;
   lastErrorMessage?: string;
   lastErrorCode?: string;
 }
@@ -70,6 +71,7 @@ export function createTurnContext(
     messageId: `${turnId}-assistant-0` as MessageId,
     assistantMessageEnded: false,
     settled: false,
+    aborted: false,
   };
 }
 
@@ -467,6 +469,14 @@ export function serializeAgentEvent(
     case "agent_settled": {
       if (context.settled) return null;
       context.settled = true;
+      if (context.aborted) {
+        return {
+          type: "agent_end",
+          sessionId,
+          turnId,
+          eventId,
+        };
+      }
       if (context.lastErrorMessage) {
         return {
           type: "agent_error",
@@ -742,23 +752,26 @@ export class PiSdkAdapter implements ManagedRuntimeFactory<AgentEvent> {
         } catch (error) {
           const eventId =
             `${input.sessionId}:${context.turnId}:event-${++eventSequence}` as EventId;
-          const agentError: AgentEvent = {
-            type: "agent_error",
-            sessionId: input.sessionId,
-            turnId: context.turnId,
-            messageId: context.messageId,
-            eventId,
-            code: "PI_AGENT_ERROR",
-            message:
-              error instanceof Error ? error.message : "Pi prompt failed",
-          };
-          for (const listener of listeners) listener(agentError);
+          if (!context.aborted) {
+            const agentError: AgentEvent = {
+              type: "agent_error",
+              sessionId: input.sessionId,
+              turnId: context.turnId,
+              messageId: context.messageId,
+              eventId,
+              code: "PI_AGENT_ERROR",
+              message:
+                error instanceof Error ? error.message : "Pi prompt failed",
+            };
+            for (const listener of listeners) listener(agentError);
+          }
           throw error;
         } finally {
           if (activeTurn === context) activeTurn = undefined;
         }
       },
       async abort() {
+        if (activeTurn) activeTurn.aborted = true;
         await session.abort();
       },
       async setModel(provider: string, modelId: string) {

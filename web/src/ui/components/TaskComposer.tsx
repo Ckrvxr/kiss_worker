@@ -18,6 +18,9 @@ export type {
 export function TaskComposer(props: TaskComposerProps) {
   const { t } = useI18n();
   const composer = useTaskComposer(props);
+  const isAbortAction = () => Boolean(props.isRunning && props.onAbort);
+  const actionLabel = () =>
+    isAbortAction() ? t("conversation.stop") : composer.submitLabel();
   const [collapsed, setCollapsed] = createSignal(false);
   const [expandedHeight, setExpandedHeight] = createSignal<number | null>(null);
   let composerForm: HTMLFormElement | undefined;
@@ -70,7 +73,7 @@ export function TaskComposer(props: TaskComposerProps) {
           aria-hidden={collapsed() ? "true" : undefined}
           aria-label={composer.formLabel()}
           class="task-composer"
-          data-disabled={props.disabled ? "true" : "false"}
+          data-disabled={props.disabled && !isAbortAction() ? "true" : "false"}
           inert={collapsed() ? true : undefined}
           ref={(element) => {
             composerForm = element;
@@ -134,13 +137,20 @@ export function TaskComposer(props: TaskComposerProps) {
             </div>
 
             <button
-              aria-label={composer.submitLabel()}
-              class="send-button"
-              disabled={props.disabled || !composer.canSubmit()}
-              title={composer.submitLabel()}
-              type="submit"
+              aria-label={actionLabel()}
+              class={`send-button${isAbortAction() ? " send-button--stop" : ""}`}
+              disabled={
+                isAbortAction()
+                  ? false
+                  : props.disabled || !composer.canSubmit()
+              }
+              title={actionLabel()}
+              type={isAbortAction() ? "button" : "submit"}
+              onClick={() => {
+                if (isAbortAction()) props.onAbort?.();
+              }}
             >
-              <Icon name="arrow-up" size={21} />
+              <Icon name={isAbortAction() ? "square" : "arrow-up"} size={21} />
             </button>
           </div>
 

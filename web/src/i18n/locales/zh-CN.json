@@ -109,6 +109,7 @@
   "conversation.toolNoOutput": "已完成，没有返回内容",
   "conversation.executionSummary.running": "正在执行 · {{count}} 个步骤",
   "conversation.executionSummary.completed": "已完成 · {{count}} 个步骤",
+  "conversation.executionSummary.interrupted": "已中断 · {{count}} 个步骤",
   "conversation.executionSummary.error": "执行失败 · {{count}} 个步骤",
   "conversation.toolFailed": "执行失败：{{message}}",
   "conversation.agentFailed": "执行失败：{{message}}",

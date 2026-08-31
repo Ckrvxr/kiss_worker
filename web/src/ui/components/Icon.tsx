@@ -25,6 +25,7 @@ import school from "@tabler/icons/outline/school.svg?raw";
 import search from "@tabler/icons/outline/search.svg?raw";
 import settings from "@tabler/icons/outline/settings.svg?raw";
 import sparkles from "@tabler/icons/outline/sparkles.svg?raw";
+import square from "@tabler/icons/outline/square.svg?raw";
 import x from "@tabler/icons/outline/x.svg?raw";
 
 export type IconName =
@@ -54,6 +55,7 @@ export type IconName =
   | "search"
   | "spark"
   | "settings"
+  | "square"
   | "study";
 
 const icons: Record<IconName, string> = {
@@ -83,6 +85,7 @@ const icons: Record<IconName, string> = {
   search,
   spark: sparkles,
   settings,
+  square,
   study: book,
 };
 
