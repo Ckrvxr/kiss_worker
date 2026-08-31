@@ -166,7 +166,11 @@ export class SessionService {
         task.piSessionFile = snapshot.sessionFile;
         this.#tasks.upsertTask(task);
       }
-    } else if (options.provider && options.model) {
+    } else if (
+      options.provider &&
+      options.model &&
+      this.#stateService.getState(options.sessionId).executionState === "idle"
+    ) {
       await this.updateRuntime(
         options.sessionId,
         options.provider,

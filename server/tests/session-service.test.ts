@@ -1,10 +1,19 @@
 import { describe, expect, it, vi } from "vitest";
-import type { ServerInstanceId, SessionId } from "@kiss-worker/protocol";
+import type {
+  EventId,
+  MessageId,
+  ServerInstanceId,
+  SessionId,
+  TurnId,
+} from "@kiss-worker/protocol";
 
 import { EventBroadcaster } from "../src/application/event-broadcaster.js";
 import { SessionService } from "../src/application/session-service.js";
 import type { SessionArtifactStore } from "../src/application/storage-ports.js";
-import type { SessionRegistryPort } from "../src/pi/session-registry.js";
+import type {
+  SessionRegistryPort,
+  SessionRuntime,
+} from "../src/pi/session-registry.js";
 import { AppDatabase } from "../src/storage/database.js";
 
 function registry(): SessionRegistryPort {
@@ -94,6 +103,91 @@ describe("SessionService deletion boundary", () => {
     );
     expect(database.getTask(sessionId)).toEqual(originalTask);
     expect(sessionRegistry.close).toHaveBeenCalledWith(sessionId);
+    database.close();
+  });
+});
+
+describe("SessionService session restoration", () => {
+  it("returns an in-progress snapshot without waiting for model configuration behind the active turn", async () => {
+    const database = new AppDatabase(":memory:");
+    const sessionId = "session-running" as SessionId;
+    database.upsertTask(task(sessionId, null));
+    const sessionRegistry = registry();
+    const runtime: SessionRuntime = {
+      session: {
+        sessionId,
+        sessionFile: "/sessions/session-running.jsonl",
+        bindExtensions: async () => {},
+        reloadSkills: async () => {},
+        setBuiltinTools: () => {},
+        setModel: vi.fn(async () => {}),
+        getHistory: () => ({ messages: [] }),
+        getSelectedModel: () => null,
+        getThinkingLevel: () => null,
+      },
+      dispose: async () => {},
+    };
+    vi.mocked(sessionRegistry.list).mockReturnValue([
+      {
+        sessionId,
+        piSessionId: "pi-session-running",
+        sessionFile: runtime.session.sessionFile,
+      },
+    ]);
+    vi.mocked(sessionRegistry.inspect).mockImplementation(
+      async (_sessionId, operation) => operation(runtime),
+    );
+    let releaseExecution: () => void = () => {};
+    const executionFinished = new Promise<void>((resolve) => {
+      releaseExecution = resolve;
+    });
+    vi.mocked(sessionRegistry.execute).mockImplementation(
+      async (_sessionId, operation) => {
+        await executionFinished;
+        return operation(runtime);
+      },
+    );
+    const service = new SessionService(
+      database,
+      sessionRegistry,
+      new EventBroadcaster("server-restore" as ServerInstanceId),
+    );
+    service.stateService.startTurn(sessionId, "turn-running", "继续执行");
+    service.stateService.applyAgentEvent({
+      type: "message_update",
+      sessionId,
+      turnId: "turn-running" as TurnId,
+      messageId: "message-running" as MessageId,
+      eventId: "event-running" as EventId,
+      assistantMessageEvent: { type: "text_delta", delta: "已输出进度" },
+    });
+
+    let openingSettled = false;
+    const opening = service.openSession({
+      sessionId,
+      cwd: "/tmp/project",
+      provider: "openrouter",
+      model: "openai/gpt-4o-mini",
+    });
+    void opening.then(() => {
+      openingSettled = true;
+    });
+    for (let attempt = 0; attempt < 10 && !openingSettled; attempt += 1) {
+      await Promise.resolve();
+    }
+
+    const resolvedBeforeActiveTurnFinished = openingSettled;
+    releaseExecution();
+    const snapshot = await opening;
+
+    expect(resolvedBeforeActiveTurnFinished).toBe(true);
+    expect(snapshot.executionState).toBe("running");
+    expect(snapshot.liveTurn).toMatchObject({
+      turnId: "turn-running",
+      prompt: "继续执行",
+      status: "running",
+      content: "已输出进度",
+    });
     database.close();
   });
 });
