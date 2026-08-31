@@ -11,12 +11,14 @@ import {
   type ComposerSubmission,
 } from "../../components/TaskComposer";
 import { ConversationMessageCard } from "./ConversationMessageCard";
+import { ConversationQueuePanel } from "./ConversationQueuePanel";
 import {
   appendLiveTurn,
   createConversationFromHistory,
   createConversationStreamState,
   createLiveConversation,
   interruptActiveTurn,
+  removeLiveTurn,
   reduceConversationEvent,
   toggleExecutionProcess,
   type ConversationStreamLabels,
@@ -32,6 +34,7 @@ import type {
   AgentEvent,
   AgentModel,
   AgentProvider,
+  SessionPromptQueueItem,
   ThinkingLevel,
 } from "../../../client/agent-contract";
 import { useI18n } from "../../../i18n/i18n";
@@ -53,20 +56,41 @@ export function ConversationView(props: ConversationViewProps) {
   const initialPrompt = () => props.session.prompt;
   const createTurnId = () => `turn-${crypto.randomUUID()}`;
   const initialTurnId = createTurnId();
-  const initialMessages = createLiveConversation(
-    initialPrompt(),
-    props.session.id,
-    initialTurnId,
-  );
+  const initialMessages = initialPrompt().trim()
+    ? createLiveConversation(initialPrompt(), props.session.id, initialTurnId)
+    : [];
   const [streamState, setStreamState] = createSignal<ConversationStreamState>(
     createConversationStreamState(initialMessages),
   );
-  const [turn, setTurn] = createSignal(1);
   const [liveSessionId, setLiveSessionId] = createSignal<string>();
+  const [activeModel, setActiveModel] = createSignal(props.selectedModel);
+  const [activeThinkingLevel, setActiveThinkingLevel] = createSignal(
+    props.thinkingLevel,
+  );
+  const [queueItems, setQueueItems] = createSignal<SessionPromptQueueItem[]>(
+    [],
+  );
+  const [pendingQueueItems, setPendingQueueItems] = createSignal<
+    SessionPromptQueueItem[]
+  >([]);
+  const [deletingQueueTurnIds, setDeletingQueueTurnIds] = createSignal<
+    ReadonlySet<string>
+  >(new Set());
+  const [queueError, setQueueError] = createSignal<string>();
   let messageList: HTMLElement | undefined;
   let messageObserver: MutationObserver | undefined;
   let followsLatestOutput = true;
-  let scrollUpdateQueued = false;
+  let scrollFrameId: number | undefined;
+  let scrollFallbackQueued = false;
+  let runtimeConfigurationLoaded = false;
+  let modelUpdateSequence = 0;
+  let thinkingUpdateSequence = 0;
+
+  createEffect(() => {
+    if (runtimeConfigurationLoaded) return;
+    setActiveModel(props.selectedModel);
+    setActiveThinkingLevel(props.thinkingLevel);
+  });
 
   const updateScrollIntent = () => {
     if (!messageList) return;
@@ -78,13 +102,26 @@ export function ConversationView(props: ConversationViewProps) {
   };
 
   const scheduleScrollToLatest = () => {
-    if (!messageList || !followsLatestOutput || scrollUpdateQueued) return;
-    scrollUpdateQueued = true;
-    queueMicrotask(() => {
-      scrollUpdateQueued = false;
+    if (
+      !messageList ||
+      !followsLatestOutput ||
+      scrollFrameId !== undefined ||
+      scrollFallbackQueued
+    ) {
+      return;
+    }
+    const scrollToLatest = () => {
+      scrollFrameId = undefined;
+      scrollFallbackQueued = false;
       if (!messageList || !followsLatestOutput) return;
       messageList.scrollTop = messageList.scrollHeight;
-    });
+    };
+    if (typeof requestAnimationFrame === "function") {
+      scrollFrameId = requestAnimationFrame(scrollToLatest);
+      return;
+    }
+    scrollFallbackQueued = true;
+    queueMicrotask(scrollToLatest);
   };
 
   const toggleMessageExecution = (messageId: string, activityId?: string) => {
@@ -134,52 +171,111 @@ export function ConversationView(props: ConversationViewProps) {
     );
   };
 
-  const appendLiveConversation = (prompt: string) => {
-    const turnNumber = turn();
-    const idPrefix = `${props.session.id}-follow-up-${turnNumber}`;
-    const turnId = createTurnId();
-    followsLatestOutput = true;
-    setTurn((value) => value + 1);
-    setStreamState((current) =>
-      appendLiveTurn(current, prompt, idPrefix, turnId),
+  const applyQueueItems = (items: SessionPromptQueueItem[]) => {
+    setQueueItems(items);
+    const receivedTurnIds = new Set(items.map((item) => item.turnId));
+    setPendingQueueItems((pending) =>
+      pending.filter((item) => !receivedTurnIds.has(item.turnId)),
     );
-    return { assistantId: `${idPrefix}-assistant`, turnId };
+    setQueueError(undefined);
+    const runningItems = items.filter((item) => item.status === "running");
+    if (!runningItems.length) return;
+    setStreamState((current) =>
+      runningItems.reduce((state, item) => {
+        if (
+          state.messages.some(
+            (message) =>
+              message.role === "user" && message.turnId === item.turnId,
+          )
+        ) {
+          return state;
+        }
+        return appendLiveTurn(
+          state,
+          item.message,
+          `${props.session.id}-queued-${item.turnId}`,
+          item.turnId,
+        );
+      }, current),
+    );
   };
 
-  const sendFollowUp = ({ prompt }: ComposerSubmission) => {
+  const sendFollowUp = ({ prompt, mode = "queue" }: ComposerSubmission) => {
     const sessionId = liveSessionId();
-    if (!sessionId || conversationStatus() === "running") return;
+    if (!sessionId) return;
 
-    const { assistantId, turnId } = appendLiveConversation(prompt);
-    const configure = async () => {
-      if (props.selectedModel && props.agentBridge.setModel) {
-        await props.agentBridge.setModel({
-          sessionId,
-          provider:
-            props.selectedModel.providerId ??
-            props.selectedModel.provider ??
-            "",
-          model: props.selectedModel.id,
-        });
+    const turnId = createTurnId();
+    const wasRunning = isConversationRunning();
+    const dispatchMode = wasRunning ? mode : undefined;
+    const optimisticallyDirect = !wasRunning || mode === "interrupt";
+    if (wasRunning && mode === "queue") {
+      const now = new Date().toISOString();
+      setPendingQueueItems((pending) => [
+        ...pending.filter((item) => item.turnId !== turnId),
+        {
+          sessionId: sessionId as SessionPromptQueueItem["sessionId"],
+          turnId: turnId as SessionPromptQueueItem["turnId"],
+          message: prompt,
+          mode: "queue",
+          status: "queued",
+          createdAt: now,
+          updatedAt: now,
+        },
+      ]);
+    }
+    if (!wasRunning) {
+      setStreamState((current) =>
+        appendLiveTurn(
+          current,
+          prompt,
+          `${props.session.id}-queued-${turnId}`,
+          turnId,
+        ),
+      );
+    } else if (mode === "interrupt") {
+      setStreamState((current) =>
+        appendLiveTurn(
+          interruptActiveTurn(current),
+          prompt,
+          `${props.session.id}-queued-${turnId}`,
+          turnId,
+        ),
+      );
+    }
+    followsLatestOutput = true;
+    const dispatchPrompt = async () => {
+      const dispatch = await props.agentBridge.prompt({
+        sessionId,
+        message: prompt,
+        turnId,
+        ...(dispatchMode ? { mode: dispatchMode } : {}),
+      });
+      if (dispatch === "queued") {
+        setStreamState((current) => removeLiveTurn(current, turnId));
+      } else if (!optimisticallyDirect) {
+        setPendingQueueItems((pending) =>
+          pending.filter((item) => item.turnId !== turnId),
+        );
+        setStreamState((current) =>
+          appendLiveTurn(
+            current,
+            prompt,
+            `${props.session.id}-queued-${turnId}`,
+            turnId,
+          ),
+        );
       }
-      if (
-        props.selectedModel?.reasoning &&
-        props.thinkingLevel &&
-        props.agentBridge.setThinkingLevel
-      ) {
-        await props.agentBridge.setThinkingLevel({
-          sessionId,
-          level: props.thinkingLevel,
-        });
-      }
-      await props.agentBridge.prompt({ sessionId, message: prompt, turnId });
     };
-    void configure().catch((error: unknown) => {
+    void dispatchPrompt().catch((error: unknown) => {
+      setPendingQueueItems((pending) =>
+        pending.filter((item) => item.turnId !== turnId),
+      );
+      setQueueError(error instanceof Error ? error.message : String(error));
       handleLiveEvent({
         type: "agent_error",
         sessionId,
         turnId,
-        messageId: assistantId,
+        messageId: `${props.session.id}-queued-${turnId}-assistant`,
         code: "BRIDGE_ERROR",
         message: error instanceof Error ? error.message : String(error),
       });
@@ -204,6 +300,30 @@ export function ConversationView(props: ConversationViewProps) {
 
   let disposed = false;
   let unsubscribe: () => void = () => undefined;
+  let unsubscribeQueue: () => void = () => undefined;
+  let receivedQueueUpdate = false;
+
+  const isConversationRunning = () =>
+    conversationStatus() === "running" ||
+    queueItems().some((item) => item.status === "running");
+
+  const deleteQueueItem = (item: SessionPromptQueueItem) => {
+    if (deletingQueueTurnIds().has(item.turnId)) return;
+    setQueueError(undefined);
+    setDeletingQueueTurnIds((pending) => new Set(pending).add(item.turnId));
+    void props.agentBridge
+      .deleteQueuedPrompt({ sessionId: item.sessionId, turnId: item.turnId })
+      .catch((error: unknown) => {
+        setQueueError(error instanceof Error ? error.message : String(error));
+      })
+      .finally(() => {
+        setDeletingQueueTurnIds((pending) => {
+          const next = new Set(pending);
+          next.delete(item.turnId);
+          return next;
+        });
+      });
+  };
 
   onMount(() => {
     if (messageList && typeof MutationObserver === "function") {
@@ -215,12 +335,18 @@ export function ConversationView(props: ConversationViewProps) {
       });
     }
     unsubscribe = props.agentBridge.subscribe(handleLiveEvent);
+    unsubscribeQueue =
+      props.agentBridge.subscribeSessionQueueUpdates?.((update) => {
+        if (update.sessionId !== props.session.id) return;
+        receivedQueueUpdate = true;
+        applyQueueItems(update.items);
+      }) ?? (() => undefined);
 
     void props.agentBridge
       .openSession({
         projectPath: props.session.folderPath,
         sessionId: props.session.id,
-        ...(props.selectedModel
+        ...(initialPrompt().trim() && props.selectedModel
           ? {
               provider:
                 props.selectedModel.providerId ??
@@ -239,6 +365,22 @@ export function ConversationView(props: ConversationViewProps) {
           return;
         }
         setLiveSessionId(session.sessionId);
+        const restoredModel = session.selectedModel
+          ? props.models?.find(
+              (model) =>
+                model.id === session.selectedModel?.id &&
+                (model.providerId ?? model.provider) ===
+                  session.selectedModel?.provider,
+            )
+          : undefined;
+        if (restoredModel) setActiveModel(restoredModel);
+        if (session.thinkingLevel) {
+          setActiveThinkingLevel(session.thinkingLevel);
+        }
+        runtimeConfigurationLoaded = true;
+        const queueSnapshot = receivedQueueUpdate
+          ? queueItems()
+          : (session.queue ?? []);
         if (session.history?.messages.length || session.liveTurn) {
           setStreamState(
             createConversationStreamState(
@@ -248,24 +390,28 @@ export function ConversationView(props: ConversationViewProps) {
               ),
             ),
           );
+          applyQueueItems(queueSnapshot);
           return;
         }
         const prompt = initialPrompt().trim();
         if (!prompt) {
           setStreamState(createConversationStreamState([]));
+        } else {
+          const liveConversation = createLiveConversation(
+            prompt,
+            props.session.id,
+            initialTurnId,
+          );
+          setStreamState(createConversationStreamState(liveConversation));
+          applyQueueItems(queueSnapshot);
+          await props.agentBridge.prompt({
+            sessionId: session.sessionId,
+            message: prompt,
+            turnId: initialTurnId,
+          });
           return;
         }
-        const liveConversation = createLiveConversation(
-          prompt,
-          props.session.id,
-          initialTurnId,
-        );
-        setStreamState(createConversationStreamState(liveConversation));
-        await props.agentBridge.prompt({
-          sessionId: session.sessionId,
-          message: prompt,
-          turnId: initialTurnId,
-        });
+        applyQueueItems(queueSnapshot);
       })
       .catch((error: unknown) => {
         if (disposed) return;
@@ -282,7 +428,15 @@ export function ConversationView(props: ConversationViewProps) {
   onCleanup(() => {
     disposed = true;
     unsubscribe();
+    unsubscribeQueue();
     messageObserver?.disconnect();
+    if (
+      scrollFrameId !== undefined &&
+      typeof cancelAnimationFrame === "function"
+    ) {
+      cancelAnimationFrame(scrollFrameId);
+    }
+    scrollFallbackQueued = false;
     messageList = undefined;
   });
 
@@ -302,6 +456,16 @@ export function ConversationView(props: ConversationViewProps) {
 
   const handleModelChange = async (model: AgentModel) => {
     const sessionId = liveSessionId();
+    const updateSequence = ++modelUpdateSequence;
+    const previousModel = activeModel();
+    const previousThinkingLevel = activeThinkingLevel();
+    setActiveModel(model);
+    if (
+      model.reasoning &&
+      !model.thinkingLevels.includes(activeThinkingLevel() ?? "off")
+    ) {
+      setActiveThinkingLevel(model.defaultThinking);
+    }
     try {
       if (sessionId && props.agentBridge.setModel) {
         await props.agentBridge.setModel({
@@ -310,8 +474,12 @@ export function ConversationView(props: ConversationViewProps) {
           model: model.id,
         });
       }
+      if (disposed || updateSequence !== modelUpdateSequence) return;
       props.onModelChange?.(model);
     } catch (error: unknown) {
+      if (disposed || updateSequence !== modelUpdateSequence) return;
+      setActiveModel(previousModel);
+      setActiveThinkingLevel(previousThinkingLevel);
       const message = error instanceof Error ? error.message : String(error);
       handleLiveEvent({
         type: "agent_error",
@@ -326,6 +494,9 @@ export function ConversationView(props: ConversationViewProps) {
 
   const handleThinkingChange = async (level: ThinkingLevel) => {
     const sessionId = liveSessionId();
+    const updateSequence = ++thinkingUpdateSequence;
+    const previousLevel = activeThinkingLevel();
+    setActiveThinkingLevel(level);
     try {
       if (sessionId && props.agentBridge.setThinkingLevel) {
         await props.agentBridge.setThinkingLevel({
@@ -333,8 +504,11 @@ export function ConversationView(props: ConversationViewProps) {
           level,
         });
       }
+      if (disposed || updateSequence !== thinkingUpdateSequence) return;
       props.onThinkingChange?.(level);
     } catch (error: unknown) {
+      if (disposed || updateSequence !== thinkingUpdateSequence) return;
+      setActiveThinkingLevel(previousLevel);
       const message = error instanceof Error ? error.message : String(error);
       handleLiveEvent({
         type: "agent_error",
@@ -402,24 +576,41 @@ export function ConversationView(props: ConversationViewProps) {
           </Index>
         </section>
 
+        <ConversationQueuePanel
+          deletingTurnIds={deletingQueueTurnIds()}
+          error={queueError()}
+          items={[
+            ...queueItems(),
+            ...pendingQueueItems().filter(
+              (pending) =>
+                !queueItems().some((item) => item.turnId === pending.turnId),
+            ),
+          ]}
+          submittingTurnIds={
+            new Set(pendingQueueItems().map((item) => item.turnId))
+          }
+          onDelete={deleteQueueItem}
+        />
+
         <div class="conversation-view__composer">
           <TaskComposer
             collapsible
-            disabled={!liveSessionId() || conversationStatus() === "running"}
+            disabled={!liveSessionId()}
             formLabel={t("conversation.followupForm")}
             initialFolder={props.session.folderPath}
             initialFolderSelected
-            isRunning={conversationStatus() === "running"}
+            isRunning={isConversationRunning()}
             models={props.models}
             providers={props.providers}
             onModelChange={handleModelChange}
             onAbort={abortLiveSession}
             onThinkingChange={handleThinkingChange}
             placeholder={t("composer.followupPlaceholder")}
-            selectedModel={props.selectedModel}
+            selectedModel={activeModel()}
             showFolderPicker={false}
+            showPromptModeToggle
             submitLabel={t("composer.sendMessage")}
-            thinkingLevel={props.thinkingLevel}
+            thinkingLevel={activeThinkingLevel()}
             onSubmit={sendFollowUp}
           />
         </div>

@@ -14,6 +14,9 @@ import {
   PI_BUILTIN_TOOLS,
   ServerEventSchema,
   SessionHistorySchema,
+  SessionPromptDispatchSchema,
+  SessionPromptQueueItemSchema,
+  SessionQueueUpdatedPayloadSchema,
   SessionSnapshotSchema,
   SkillCatalogSchema,
   getEnabledPiBuiltinTools,
@@ -81,6 +84,12 @@ describe("official protocol schemas", () => {
         "pi-tool-grep": "true",
       }),
     ).toEqual(["bash", "write", "grep"]);
+  });
+
+  it("restricts prompt dispatch results to direct or queued", () => {
+    expect(Value.Check(SessionPromptDispatchSchema, "direct")).toBe(true);
+    expect(Value.Check(SessionPromptDispatchSchema, "queued")).toBe(true);
+    expect(Value.Check(SessionPromptDispatchSchema, "interrupt")).toBe(false);
   });
 
   it("accepts the minimal health and application snapshots", () => {
@@ -246,6 +255,7 @@ describe("official protocol schemas", () => {
         thinkingLevel: null,
         isStreaming: true,
         updatedAt: "2026-08-31T00:00:00.000Z",
+        queue: [],
         executionState: "running",
         attentionState: "none",
         activeTurnId: "turn-1",
@@ -276,6 +286,7 @@ describe("official protocol schemas", () => {
         thinkingLevel: null,
         isStreaming: false,
         updatedAt: "2026-08-31T00:00:00.000Z",
+        queue: [],
         executionState: "idle",
         attentionState: "error",
         liveTurn: {
@@ -322,6 +333,7 @@ describe("official protocol schemas", () => {
         thinkingLevel: null,
         isStreaming: true,
         updatedAt: "2026-08-31T00:00:00.000Z",
+        queue: [],
         executionState: "running",
         attentionState: "none",
         activeTurnId: "turn-1",
@@ -347,6 +359,48 @@ describe("official protocol schemas", () => {
         type: "session.mark-read",
         sessionId: "session-1",
         turnId: "turn-1",
+      }),
+    ).toBe(true);
+  });
+
+  it("validates prompt queue items, commands, and update payloads", () => {
+    const item = {
+      sessionId: "session-queue",
+      turnId: "turn-1",
+      message: "先执行这个操作",
+      mode: "interrupt",
+      status: "queued",
+      createdAt: "2026-08-31T00:00:00.000Z",
+      updatedAt: "2026-08-31T00:00:00.000Z",
+    };
+
+    expect(Value.Check(SessionPromptQueueItemSchema, item)).toBe(true);
+    expect(
+      Value.Check(SessionPromptQueueItemSchema, {
+        ...item,
+        status: "not-a-status",
+      }),
+    ).toBe(false);
+    expect(
+      Value.Check(OfficialCommandSchema, {
+        type: "session.prompt.enqueue",
+        sessionId: "session-queue",
+        turnId: "turn-1",
+        message: "先执行这个操作",
+        mode: "interrupt",
+      }),
+    ).toBe(true);
+    expect(
+      Value.Check(OfficialCommandSchema, {
+        type: "session.prompt.delete",
+        sessionId: "session-queue",
+        turnId: "turn-1",
+      }),
+    ).toBe(true);
+    expect(
+      Value.Check(SessionQueueUpdatedPayloadSchema, {
+        sessionId: "session-queue",
+        items: [item],
       }),
     ).toBe(true);
   });

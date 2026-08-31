@@ -80,6 +80,41 @@ export const SessionAttentionStateSchema = Type.Union([
   Type.Literal("unknown"),
 ]);
 
+export const SessionPromptModeSchema = Type.Union([
+  Type.Literal("queue"),
+  Type.Literal("interrupt"),
+]);
+
+export const SessionPromptDispatchSchema = Type.Union([
+  Type.Literal("direct"),
+  Type.Literal("queued"),
+]);
+
+export const SessionPromptQueueStatusSchema = Type.Union([
+  Type.Literal("queued"),
+  Type.Literal("running"),
+  Type.Literal("completed"),
+  Type.Literal("failed"),
+  Type.Literal("interrupted"),
+  Type.Literal("unknown"),
+]);
+
+export const SessionPromptQueueItemSchema = strictObject({
+  sessionId: SessionIdSchema,
+  turnId: TurnIdSchema,
+  message: Type.String({ minLength: 1, maxLength: 1_000_000 }),
+  mode: SessionPromptModeSchema,
+  status: SessionPromptQueueStatusSchema,
+  createdAt: Type.String({ minLength: 1, maxLength: 64 }),
+  updatedAt: Type.String({ minLength: 1, maxLength: 64 }),
+  errorMessage: Type.Optional(Type.String({ maxLength: 4096 })),
+});
+
+export const SessionQueueUpdatedPayloadSchema = strictObject({
+  sessionId: SessionIdSchema,
+  items: Type.Array(SessionPromptQueueItemSchema, { maxItems: 1000 }),
+});
+
 export const SessionSummarySchema = strictObject({
   id: SessionIdSchema,
   title: Type.String({ minLength: 1, maxLength: 500 }),
@@ -403,6 +438,7 @@ export const SessionSnapshotSchema = strictObject({
   attentionState: Type.Optional(SessionAttentionStateSchema),
   activeTurnId: Type.Optional(TurnIdSchema),
   attentionTurnId: Type.Optional(TurnIdSchema),
+  queue: Type.Array(SessionPromptQueueItemSchema, { maxItems: 1000 }),
   liveTurn: Type.Optional(SessionLiveTurnSchema),
 });
 
@@ -531,6 +567,11 @@ export const ServerEventSchema = Type.Union([
   }),
   strictObject({
     ...eventMetadata,
+    type: Type.Literal("session.queue.updated"),
+    payload: SessionQueueUpdatedPayloadSchema,
+  }),
+  strictObject({
+    ...eventMetadata,
     type: Type.Literal("runtime.updated"),
     payload: RuntimeSnapshotSchema,
   }),
@@ -615,6 +656,12 @@ export const OfficialCommandSchema = Type.Union([
     sessionId: SessionIdSchema,
     turnId: TurnIdSchema,
     message: Type.String({ minLength: 1, maxLength: 1_000_000 }),
+    mode: Type.Optional(SessionPromptModeSchema),
+  }),
+  strictObject({
+    type: Type.Literal("session.prompt.delete"),
+    sessionId: SessionIdSchema,
+    turnId: TurnIdSchema,
   }),
   strictObject({
     type: Type.Literal("session.abort"),
@@ -844,6 +891,17 @@ export type SessionToolCall = Static<typeof SessionToolCallSchema>;
 export type SessionTimelineItem = Static<typeof SessionTimelineItemSchema>;
 export type SessionExecutionState = Static<typeof SessionExecutionStateSchema>;
 export type SessionAttentionState = Static<typeof SessionAttentionStateSchema>;
+export type SessionPromptMode = Static<typeof SessionPromptModeSchema>;
+export type SessionPromptDispatch = Static<typeof SessionPromptDispatchSchema>;
+export type SessionPromptQueueStatus = Static<
+  typeof SessionPromptQueueStatusSchema
+>;
+export type SessionPromptQueueItem = Static<
+  typeof SessionPromptQueueItemSchema
+>;
+export type SessionQueueUpdatedPayload = Static<
+  typeof SessionQueueUpdatedPayloadSchema
+>;
 export type SessionLiveTurnStatus = Static<typeof SessionLiveTurnStatusSchema>;
 export type SessionLiveTurn = Static<typeof SessionLiveTurnSchema>;
 export type SessionMessage = Static<typeof SessionMessageSchema>;

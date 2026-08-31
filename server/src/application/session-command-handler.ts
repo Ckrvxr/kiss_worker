@@ -29,10 +29,19 @@ export class SessionCommandHandler implements SessionCommandPort {
           thinkingLevel: command.thinkingLevel,
         });
       case "session.prompt.enqueue":
-        await this.#sessionService.prompt(
+        return {
+          ok: true,
+          dispatch: await this.#sessionService.prompt(
+            command.sessionId,
+            command.turnId,
+            command.message,
+            command.mode,
+          ),
+        };
+      case "session.prompt.delete":
+        await this.#sessionService.deletePrompt(
           command.sessionId,
           command.turnId,
-          command.message,
         );
         return { ok: true };
       case "session.abort":

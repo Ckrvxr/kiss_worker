@@ -2,6 +2,8 @@ import type {
   SessionAttentionState,
   SessionExecutionState,
   SessionLiveTurn,
+  SessionPromptMode,
+  SessionPromptQueueItem,
 } from "@kiss-worker/protocol";
 
 export interface TaskRecord {
@@ -60,6 +62,42 @@ export interface SessionRuntimeStore {
     turnId: string | undefined,
     updatedAt: string,
   ): boolean;
+}
+
+export type SessionPromptQueueInput = {
+  sessionId: string;
+  turnId: string;
+  message: string;
+  mode: SessionPromptMode;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export interface SessionPromptQueueStore {
+  enqueueSessionPrompt(input: SessionPromptQueueInput): SessionPromptQueueItem;
+  listSessionPromptQueue(sessionId: string): SessionPromptQueueItem[];
+  claimNextSessionPrompt(
+    sessionId: string,
+    updatedAt?: string,
+  ): SessionPromptQueueItem | undefined;
+  markSessionPromptCompleted(
+    sessionId: string,
+    turnId: string,
+    updatedAt: string,
+  ): boolean;
+  markSessionPromptFailed(
+    sessionId: string,
+    turnId: string,
+    errorMessage: string,
+    updatedAt: string,
+  ): boolean;
+  markSessionPromptInterrupted(
+    sessionId: string,
+    turnId: string,
+    updatedAt: string,
+  ): boolean;
+  deleteQueuedSessionPrompt(sessionId: string, turnId: string): boolean;
+  recoverSessionPromptQueue(updatedAt: string): string[];
 }
 
 export type SessionStateStore = SessionRuntimeStore &

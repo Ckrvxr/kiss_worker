@@ -1,10 +1,17 @@
 import { chmodSync, existsSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
-import { DatabaseSync, type StatementSync } from "node:sqlite";
+import {
+  DatabaseSync,
+  type SQLInputValue,
+  type StatementSync,
+} from "node:sqlite";
 import type {
   SessionAttentionState,
   SessionExecutionState,
   SessionLiveTurn,
+  SessionPromptMode,
+  SessionPromptQueueItem,
+  SessionPromptQueueStatus,
 } from "@kiss-worker/protocol";
 import type {
   CommandClaimResult,
@@ -14,6 +21,8 @@ import type {
 import type {
   SessionRuntimeRecord,
   SessionRuntimeStore,
+  SessionPromptQueueInput,
+  SessionPromptQueueStore,
   SessionDeletionStore,
   SkillPreferenceStore,
   SettingsStore,
@@ -37,6 +46,7 @@ const REQUIRED_TABLES = [
   "command_receipts",
   "settings",
   "session_runtime",
+  "session_prompt_queue",
   "tasks",
 ] as const;
 const SENSITIVE_SETTING_KEY =
@@ -61,7 +71,10 @@ function optionalString(
   return value;
 }
 
-function changedOne(statement: StatementSync, ...values: string[]): boolean {
+function changedOne(
+  statement: StatementSync,
+  ...values: SQLInputValue[]
+): boolean {
   const { changes } = statement.run(...values);
   return changes === 1 || changes === 1n;
 }
@@ -74,6 +87,28 @@ function taskFromRow(row: Record<string, unknown>): TaskRecord {
     piSessionFile: optionalString(row, "pi_session_file"),
     createdAt: requiredString(row, "created_at"),
     updatedAt: requiredString(row, "updated_at"),
+  };
+}
+
+function queueItemFromRow(
+  row: Record<string, unknown>,
+): SessionPromptQueueItem {
+  const status = requiredString(row, "status") as SessionPromptQueueStatus;
+  const mode = requiredString(row, "mode") as SessionPromptMode;
+  return {
+    sessionId: requiredString(
+      row,
+      "session_id",
+    ) as SessionPromptQueueItem["sessionId"],
+    turnId: requiredString(row, "turn_id") as SessionPromptQueueItem["turnId"],
+    message: requiredString(row, "message"),
+    mode,
+    status,
+    createdAt: requiredString(row, "created_at"),
+    updatedAt: requiredString(row, "updated_at"),
+    ...(optionalString(row, "error_message")
+      ? { errorMessage: optionalString(row, "error_message")! }
+      : {}),
   };
 }
 
@@ -112,6 +147,7 @@ export class AppDatabase
     SessionTaskStore,
     SessionDeletionStore,
     SessionRuntimeStore,
+    SessionPromptQueueStore,
     SettingsStore,
     SkillPreferenceStore
 {
@@ -401,6 +437,170 @@ export class AppDatabase
     return result.changes === 1 || result.changes === 1n;
   }
 
+  enqueueSessionPrompt(input: SessionPromptQueueInput): SessionPromptQueueItem {
+    this.#assertOpen();
+    return this.transaction(() => {
+      const sequenceRow = this.#database
+        .prepare(
+          `SELECT COALESCE(MAX(sequence), -1) + 1 AS next_sequence
+           FROM session_prompt_queue WHERE session_id = ?`,
+        )
+        .get(input.sessionId);
+      const sequence = Number(sequenceRow?.next_sequence ?? 0);
+      this.#database
+        .prepare(
+          `INSERT INTO session_prompt_queue (
+             session_id, turn_id, message, mode, priority, sequence,
+             status, error_message, created_at, updated_at
+           ) VALUES (?, ?, ?, ?, ?, ?, 'queued', NULL, ?, ?)`,
+        )
+        .run(
+          input.sessionId,
+          input.turnId,
+          input.message,
+          input.mode,
+          input.mode === "interrupt" ? 1 : 0,
+          sequence,
+          input.createdAt,
+          input.updatedAt,
+        );
+      return {
+        sessionId: input.sessionId as SessionPromptQueueItem["sessionId"],
+        turnId: input.turnId as SessionPromptQueueItem["turnId"],
+        message: input.message,
+        mode: input.mode,
+        status: "queued",
+        createdAt: input.createdAt,
+        updatedAt: input.updatedAt,
+      };
+    });
+  }
+
+  listSessionPromptQueue(sessionId: string): SessionPromptQueueItem[] {
+    this.#assertOpen();
+    return this.#database
+      .prepare(
+        `SELECT session_id, turn_id, message, mode, status,
+                error_message, created_at, updated_at
+         FROM session_prompt_queue
+         WHERE session_id = ?
+         ORDER BY
+           CASE status WHEN 'running' THEN 0 WHEN 'queued' THEN 1 ELSE 2 END,
+           CASE WHEN status = 'queued' THEN priority ELSE 0 END DESC,
+           CASE WHEN status IN ('running', 'queued') THEN sequence ELSE 0 END ASC,
+           updated_at DESC, sequence DESC`,
+      )
+      .all(sessionId)
+      .map((row) => queueItemFromRow(row));
+  }
+
+  claimNextSessionPrompt(
+    sessionId: string,
+    updatedAt = new Date().toISOString(),
+  ): SessionPromptQueueItem | undefined {
+    this.#assertOpen();
+    return this.transaction(() => {
+      const row = this.#database
+        .prepare(
+          `SELECT session_id, turn_id, message, mode, status,
+                  error_message, created_at, updated_at
+           FROM session_prompt_queue
+           WHERE session_id = ? AND status = 'queued'
+           ORDER BY priority DESC, sequence ASC
+           LIMIT 1`,
+        )
+        .get(sessionId);
+      if (row === undefined) return undefined;
+      const item = queueItemFromRow(row);
+      const result = this.#database
+        .prepare(
+          `UPDATE session_prompt_queue
+           SET status = 'running', updated_at = ?
+           WHERE session_id = ? AND turn_id = ? AND status = 'queued'`,
+        )
+        .run(updatedAt, sessionId, item.turnId);
+      if (!(result.changes === 1 || result.changes === 1n)) return undefined;
+      return { ...item, status: "running", updatedAt };
+    });
+  }
+
+  markSessionPromptCompleted(
+    sessionId: string,
+    turnId: string,
+    updatedAt: string,
+  ): boolean {
+    return this.#markSessionPromptTerminal(
+      sessionId,
+      turnId,
+      "completed",
+      null,
+      updatedAt,
+    );
+  }
+
+  markSessionPromptFailed(
+    sessionId: string,
+    turnId: string,
+    errorMessage: string,
+    updatedAt: string,
+  ): boolean {
+    return this.#markSessionPromptTerminal(
+      sessionId,
+      turnId,
+      "failed",
+      errorMessage,
+      updatedAt,
+    );
+  }
+
+  markSessionPromptInterrupted(
+    sessionId: string,
+    turnId: string,
+    updatedAt: string,
+  ): boolean {
+    return this.#markSessionPromptTerminal(
+      sessionId,
+      turnId,
+      "interrupted",
+      null,
+      updatedAt,
+    );
+  }
+
+  deleteQueuedSessionPrompt(sessionId: string, turnId: string): boolean {
+    this.#assertOpen();
+    return changedOne(
+      this.#database.prepare(
+        `DELETE FROM session_prompt_queue
+         WHERE session_id = ? AND turn_id = ? AND status = 'queued'`,
+      ),
+      sessionId,
+      turnId,
+    );
+  }
+
+  recoverSessionPromptQueue(updatedAt: string): string[] {
+    this.#assertOpen();
+    return this.transaction(() => {
+      this.#database
+        .prepare(
+          `UPDATE session_prompt_queue
+           SET status = 'unknown', error_message = NULL, updated_at = ?
+           WHERE status = 'running'`,
+        )
+        .run(updatedAt);
+      return this.#database
+        .prepare(
+          `SELECT DISTINCT session_id
+           FROM session_prompt_queue
+           WHERE status = 'queued'
+           ORDER BY session_id ASC`,
+        )
+        .all()
+        .map((row) => requiredString(row, "session_id"));
+    });
+  }
+
   deleteTask(id: string): boolean {
     this.#assertOpen();
     const statement = this.#database.prepare("DELETE FROM tasks WHERE id = ?");
@@ -562,6 +762,25 @@ export class AppDatabase
           live_turn_json TEXT,
           updated_at TEXT NOT NULL
         ) STRICT;
+
+        CREATE TABLE session_prompt_queue (
+          session_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+          turn_id TEXT NOT NULL,
+          message TEXT NOT NULL,
+          mode TEXT NOT NULL CHECK (mode IN ('queue', 'interrupt')),
+          priority INTEGER NOT NULL CHECK (priority IN (0, 1)),
+          sequence INTEGER NOT NULL,
+          status TEXT NOT NULL CHECK (
+            status IN ('queued', 'running', 'completed', 'failed', 'interrupted', 'unknown')
+          ),
+          error_message TEXT,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          PRIMARY KEY (session_id, turn_id),
+          UNIQUE (session_id, sequence)
+        ) STRICT;
+        CREATE INDEX session_prompt_queue_order
+          ON session_prompt_queue (session_id, status, priority, sequence);
         COMMIT;
       `);
       return;
@@ -579,6 +798,27 @@ export class AppDatabase
         `Unsupported application database schema version: ${version}`,
       );
     }
+
+    this.#database.exec(`
+      CREATE TABLE IF NOT EXISTS session_prompt_queue (
+        session_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+        turn_id TEXT NOT NULL,
+        message TEXT NOT NULL,
+        mode TEXT NOT NULL CHECK (mode IN ('queue', 'interrupt')),
+        priority INTEGER NOT NULL CHECK (priority IN (0, 1)),
+        sequence INTEGER NOT NULL,
+        status TEXT NOT NULL CHECK (
+          status IN ('queued', 'running', 'completed', 'failed', 'interrupted', 'unknown')
+        ),
+        error_message TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (session_id, turn_id),
+        UNIQUE (session_id, sequence)
+      ) STRICT;
+      CREATE INDEX IF NOT EXISTS session_prompt_queue_order
+        ON session_prompt_queue (session_id, status, priority, sequence);
+    `);
 
     const rows = this.#database
       .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
@@ -616,5 +856,27 @@ export class AppDatabase
         : null,
       updatedAt: requiredString(row, "updated_at"),
     };
+  }
+
+  #markSessionPromptTerminal(
+    sessionId: string,
+    turnId: string,
+    status: "completed" | "failed" | "interrupted",
+    errorMessage: string | null,
+    updatedAt: string,
+  ): boolean {
+    this.#assertOpen();
+    return changedOne(
+      this.#database.prepare(
+        `UPDATE session_prompt_queue
+         SET status = ?, error_message = ?, updated_at = ?
+         WHERE session_id = ? AND turn_id = ? AND status = 'running'`,
+      ),
+      status,
+      errorMessage,
+      updatedAt,
+      sessionId,
+      turnId,
+    );
   }
 }

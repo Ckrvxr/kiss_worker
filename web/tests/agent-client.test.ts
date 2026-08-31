@@ -32,6 +32,7 @@ describe("AgentClient contract", () => {
       deleteSession: async () => undefined,
       openSession: async () => session,
       prompt: async () => undefined,
+      deleteQueuedPrompt: async () => undefined,
       abort: async () => undefined,
       close: async () => undefined,
       subscribe: () => () => undefined,

@@ -2,68 +2,36 @@ import { createSignal } from "solid-js";
 import { createHighlighterCore, type HighlighterCore } from "shiki/core";
 import { createJavaScriptRegexEngine } from "shiki/engine/javascript";
 
-import githubDark from "shiki/themes/github-dark.mjs";
-import githubLight from "shiki/themes/github-light.mjs";
-
-import langBash from "shiki/langs/bash.mjs";
-import langC from "shiki/langs/c.mjs";
-import langCpp from "shiki/langs/cpp.mjs";
-import langCss from "shiki/langs/css.mjs";
-import langDiff from "shiki/langs/diff.mjs";
-import langDockerfile from "shiki/langs/dockerfile.mjs";
-import langGo from "shiki/langs/go.mjs";
-import langHtml from "shiki/langs/html.mjs";
-import langIni from "shiki/langs/ini.mjs";
-import langJava from "shiki/langs/java.mjs";
-import langJavascript from "shiki/langs/javascript.mjs";
-import langJson from "shiki/langs/json.mjs";
-import langJsonc from "shiki/langs/jsonc.mjs";
-import langJsx from "shiki/langs/jsx.mjs";
-import langKotlin from "shiki/langs/kotlin.mjs";
-import langLua from "shiki/langs/lua.mjs";
-import langMarkdown from "shiki/langs/markdown.mjs";
-import langPython from "shiki/langs/python.mjs";
-import langRust from "shiki/langs/rust.mjs";
-import langScss from "shiki/langs/scss.mjs";
-import langSql from "shiki/langs/sql.mjs";
-import langSwift from "shiki/langs/swift.mjs";
-import langToml from "shiki/langs/toml.mjs";
-import langTsx from "shiki/langs/tsx.mjs";
-import langTypescript from "shiki/langs/typescript.mjs";
-import langYaml from "shiki/langs/yaml.mjs";
-
 const BUNDLED_LANGS = [
-  langBash,
-  langC,
-  langCpp,
-  langCss,
-  langDiff,
-  langDockerfile,
-  langGo,
-  langHtml,
-  langIni,
-  langJava,
-  langJavascript,
-  langJson,
-  langJsonc,
-  langJsx,
-  langKotlin,
-  langLua,
-  langMarkdown,
-  langPython,
-  langRust,
-  langScss,
-  langSql,
-  langSwift,
-  langToml,
-  langTsx,
-  langTypescript,
-  langYaml,
-].map((item: any) => item.default || item);
+  import("shiki/langs/bash.mjs"),
+  import("shiki/langs/c.mjs"),
+  import("shiki/langs/cpp.mjs"),
+  import("shiki/langs/css.mjs"),
+  import("shiki/langs/diff.mjs"),
+  import("shiki/langs/dockerfile.mjs"),
+  import("shiki/langs/go.mjs"),
+  import("shiki/langs/html.mjs"),
+  import("shiki/langs/ini.mjs"),
+  import("shiki/langs/java.mjs"),
+  import("shiki/langs/javascript.mjs"),
+  import("shiki/langs/json.mjs"),
+  import("shiki/langs/jsonc.mjs"),
+  import("shiki/langs/jsx.mjs"),
+  import("shiki/langs/kotlin.mjs"),
+  import("shiki/langs/lua.mjs"),
+  import("shiki/langs/markdown.mjs"),
+  import("shiki/langs/python.mjs"),
+  import("shiki/langs/rust.mjs"),
+  import("shiki/langs/scss.mjs"),
+  import("shiki/langs/sql.mjs"),
+  import("shiki/langs/swift.mjs"),
+  import("shiki/langs/toml.mjs"),
+  import("shiki/langs/tsx.mjs"),
+  import("shiki/langs/typescript.mjs"),
+  import("shiki/langs/yaml.mjs"),
+];
 
-const BUNDLED_THEMES = [githubDark, githubLight].map(
-  (item: any) => item.default || item,
-);
+const BUNDLED_THEMES = [import("shiki/themes/github-dark.mjs")];
 
 const [isHighlighterReady, setIsHighlighterReady] = createSignal(false);
 let highlighterInstance: HighlighterCore | null = null;

@@ -1,4 +1,12 @@
-import { For, Show, createMemo, createSignal } from "solid-js";
+import {
+  For,
+  Show,
+  createMemo,
+  createEffect,
+  createSignal,
+  onCleanup,
+  onMount,
+} from "solid-js";
 import type {
   AgentModel,
   AgentProvider,
@@ -21,10 +29,14 @@ export function ModelPicker(props: ModelPickerProps) {
   const { t } = useI18n();
   const [modelMenuOpen, setModelMenuOpen] = createSignal(false);
   const [thinkingMenuOpen, setThinkingMenuOpen] = createSignal(false);
+  const [previewThinkingLevel, setPreviewThinkingLevel] =
+    createSignal<ThinkingLevel>();
   const [query, setQuery] = createSignal("");
   const models = () => props.models ?? [];
   const providers = () => props.providers ?? [];
   const selectedModel = () => props.selectedModel;
+  let modelPicker: HTMLDivElement | undefined;
+  let thinkingPicker: HTMLDivElement | undefined;
   const filteredModels = () => {
     const normalized = query().trim().toLowerCase();
     if (!normalized) return models();
@@ -51,8 +63,13 @@ export function ModelPicker(props: ModelPickerProps) {
   const thinkingLevel = () => {
     const model = selectedModel();
     if (!model?.reasoning) return "off";
-    return props.thinkingLevel ?? model.defaultThinking ?? "medium";
+    const preview = previewThinkingLevel();
+    return preview && model.thinkingLevels.includes(preview)
+      ? preview
+      : (props.thinkingLevel ?? model.defaultThinking ?? "medium");
   };
+  const thinkingLevelLabel = () =>
+    t(`model.thinking.${thinkingLevel()}`, {}, thinkingLevel());
   const thinkingLevels = () => selectedModel()?.thinkingLevels ?? [];
   const thinkingIndex = createMemo(() => {
     const index = thinkingLevels().indexOf(thinkingLevel());
@@ -68,10 +85,59 @@ export function ModelPicker(props: ModelPickerProps) {
     setThinkingMenuOpen(false);
     setQuery("");
   };
+  const handleDocumentClick = (event: MouseEvent) => {
+    const target = event.target;
+    if (!(target instanceof Node)) return;
+    const eventPath = event.composedPath();
+    const isInside = (element: Node | undefined) =>
+      Boolean(
+        element && (eventPath.includes(element) || element.contains(target)),
+      );
+    if (modelMenuOpen() && !isInside(modelPicker)) {
+      setModelMenuOpen(false);
+      setQuery("");
+    }
+    if (thinkingMenuOpen() && !isInside(thinkingPicker)) {
+      setThinkingMenuOpen(false);
+    }
+  };
+
+  const handleDocumentKeyDown = (event: KeyboardEvent) => {
+    if (event.key !== "Escape") return;
+    setModelMenuOpen(false);
+    setThinkingMenuOpen(false);
+    setQuery("");
+  };
+
+  createEffect(() => {
+    const model = selectedModel();
+    const externalLevel = props.thinkingLevel;
+    setPreviewThinkingLevel(
+      model?.reasoning &&
+        externalLevel &&
+        model.thinkingLevels.includes(externalLevel)
+        ? externalLevel
+        : undefined,
+    );
+  });
+
+  onMount(() => {
+    document.addEventListener("click", handleDocumentClick);
+    document.addEventListener("keydown", handleDocumentKeyDown);
+  });
+  onCleanup(() => {
+    document.removeEventListener("click", handleDocumentClick);
+    document.removeEventListener("keydown", handleDocumentKeyDown);
+  });
 
   return (
     <>
-      <div class="model-picker">
+      <div
+        class="model-picker"
+        ref={(element) => {
+          modelPicker = element;
+        }}
+      >
         <button
           aria-expanded={modelMenuOpen()}
           aria-haspopup="dialog"
@@ -137,64 +203,71 @@ export function ModelPicker(props: ModelPickerProps) {
       </div>
 
       <Show when={selectedModel()?.reasoning}>
-        <div class="model-picker model-picker--thinking">
+        <div
+          class="model-picker model-picker--thinking"
+          data-expanded={thinkingMenuOpen()}
+          ref={(element) => {
+            thinkingPicker = element;
+          }}
+        >
           <button
             aria-expanded={thinkingMenuOpen()}
-            aria-haspopup="dialog"
             aria-label={t("model.thinkingLevel")}
             class="model-picker__trigger model-picker__trigger--thinking"
             disabled={props.disabled}
-            title={thinkingLevel()}
+            title={thinkingLevelLabel()}
             type="button"
             onClick={() => {
               setModelMenuOpen(false);
               setThinkingMenuOpen((open) => !open);
             }}
           >
-            <Icon name="brand-walmart" size={15} />
-            <span>{thinkingLevel()}</span>
+            <Icon name="spark" size={15} />
+            <Show when={!thinkingMenuOpen()}>
+              <span>{thinkingLevelLabel()}</span>
+            </Show>
           </button>
           <Show when={thinkingMenuOpen()}>
             <div
               aria-label={t("model.thinkingLevel")}
-              class="model-picker__popover"
-              role="dialog"
+              class="model-picker__thinking-control"
+              role="group"
             >
-              <div class="model-picker__thinking-panel">
-                <div class="model-picker__thinking-heading">
-                  <h3>{t("model.thinkingLevel")}</h3>
-                  <strong>{t(`model.thinking.${thinkingLevel()}`)}</strong>
+              <output class="model-picker__thinking-label">
+                {thinkingLevelLabel()}
+              </output>
+              <div
+                class="model-picker__thinking-slider"
+                style={`--thinking-progress: ${thinkingProgress()}%`}
+              >
+                <div aria-hidden="true" class="model-picker__thinking-steps">
+                  <For each={thinkingLevels()}>
+                    {(_, index) => (
+                      <span
+                        class="model-picker__thinking-step"
+                        data-active={index() <= thinkingIndex()}
+                      />
+                    )}
+                  </For>
                 </div>
-                <div
-                  class="model-picker__thinking-slider"
-                  style={`--thinking-progress: ${thinkingProgress()}%`}
-                >
-                  <div aria-hidden="true" class="model-picker__thinking-steps">
-                    <For each={thinkingLevels()}>
-                      {(_, index) => (
-                        <span
-                          class="model-picker__thinking-step"
-                          data-active={index() <= thinkingIndex()}
-                        />
-                      )}
-                    </For>
-                  </div>
-                  <input
-                    aria-label={t("model.thinkingLevel")}
-                    aria-valuetext={t(`model.thinking.${thinkingLevel()}`)}
-                    disabled={props.disabled || thinkingLevels().length < 2}
-                    max={Math.max(thinkingLevels().length - 1, 0)}
-                    min="0"
-                    step="1"
-                    type="range"
-                    value={thinkingIndex()}
-                    onInput={(event) => {
-                      const level =
-                        thinkingLevels()[Number(event.currentTarget.value)];
-                      if (level) props.onThinkingChange?.(level);
-                    }}
-                  />
-                </div>
+                <input
+                  aria-label={t("model.thinkingLevel")}
+                  aria-valuetext={t(`model.thinking.${thinkingLevel()}`)}
+                  disabled={props.disabled || thinkingLevels().length < 2}
+                  max={Math.max(thinkingLevels().length - 1, 0)}
+                  min="0"
+                  step="1"
+                  type="range"
+                  value={thinkingIndex()}
+                  onInput={(event) => {
+                    const level =
+                      thinkingLevels()[Number(event.currentTarget.value)];
+                    if (level) {
+                      setPreviewThinkingLevel(level);
+                      props.onThinkingChange?.(level);
+                    }
+                  }}
+                />
               </div>
             </div>
           </Show>

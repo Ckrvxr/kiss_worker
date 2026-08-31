@@ -3,8 +3,11 @@ import type {
   AgentEvent,
   AgentModelCatalog,
   AgentSettings,
+  AgentSessionHistory,
   AgentSessionRecord,
+  AgentSessionQueueUpdate,
   SkillCatalog,
+  SessionPromptQueueItem,
 } from "./agent-contract";
 import type { RuntimeAgentClient } from "./runtime-agent-client";
 
@@ -16,6 +19,10 @@ type E2EStreamEvent = AgentEvent extends infer Event
 
 export function createE2EAgentClient(): RuntimeAgentClient {
   const listeners = new Set<(event: AgentEvent) => void>();
+  const queueListeners = new Set<(update: AgentSessionQueueUpdate) => void>();
+  const queueItems = new Map<string, SessionPromptQueueItem[]>();
+  const sessionHistories = new Map<string, AgentSessionHistory>();
+  const runningSessions = new Set<string>();
   const sessions: AgentSessionRecord[] = [];
   let settings: AgentSettings = {};
   let skillCatalog: SkillCatalog = {
@@ -111,6 +118,10 @@ export function createE2EAgentClient(): RuntimeAgentClient {
   const emit = (event: AgentEvent) => {
     for (const listener of listeners) listener(event);
   };
+  const emitQueue = (sessionId: string, items: SessionPromptQueueItem[]) => {
+    queueItems.set(sessionId, items);
+    for (const listener of queueListeners) listener({ sessionId, items });
+  };
   const skillCatalogListeners = new Set<(catalog: SkillCatalog) => void>();
 
   return {
@@ -158,12 +169,24 @@ export function createE2EAgentClient(): RuntimeAgentClient {
     deleteSession: async (sessionId) => {
       const index = sessions.findIndex((session) => session.id === sessionId);
       if (index >= 0) sessions.splice(index, 1);
+      sessionHistories.delete(sessionId);
+    },
+    deleteQueuedPrompt: async ({ sessionId, turnId }) => {
+      emitQueue(
+        sessionId,
+        (queueItems.get(sessionId) ?? []).filter(
+          (item) =>
+            item.turnId !== (turnId as SessionPromptQueueItem["turnId"]) ||
+            item.status !== "queued",
+        ),
+      );
     },
     openSession: async ({ projectPath, sessionId }) => ({
       sessionId,
       projectPath,
       state: "ready" as const,
-      history: { messages: [] },
+      history: sessionHistories.get(sessionId) ?? { messages: [] },
+      queue: queueItems.get(sessionId) ?? [],
     }),
     getModelCatalog: async () =>
       hasAddedBuiltinProvider ? modelCatalog : emptyModelCatalog,
@@ -250,9 +273,42 @@ export function createE2EAgentClient(): RuntimeAgentClient {
     logoutProvider: async () => modelCatalog,
     setModel: async () => undefined,
     setThinkingLevel: async () => undefined,
-    prompt: async ({ sessionId, message, turnId }) => {
+    prompt: async ({ sessionId, message, mode, turnId }) => {
       const resolvedTurnId = turnId ?? `e2e-turn-${Date.now()}`;
+      if (mode === "queue" && runningSessions.has(sessionId)) {
+        const timestamp = new Date().toISOString();
+        const queuedItem: SessionPromptQueueItem = {
+          sessionId: sessionId as SessionPromptQueueItem["sessionId"],
+          turnId: resolvedTurnId as SessionPromptQueueItem["turnId"],
+          message,
+          mode: "queue",
+          status: "queued",
+          createdAt: timestamp,
+          updatedAt: timestamp,
+        };
+        const withoutCurrent = (queueItems.get(sessionId) ?? []).filter(
+          (item) => item.turnId !== queuedItem.turnId,
+        );
+        emitQueue(sessionId, [...withoutCurrent, queuedItem]);
+        return "queued";
+      }
+
+      runningSessions.add(sessionId);
       const messageId = `${resolvedTurnId}-assistant-0`;
+      const history = sessionHistories.get(sessionId) ?? { messages: [] };
+      const startedHistory: AgentSessionHistory = {
+        messages: [
+          ...history.messages,
+          {
+            id: `${resolvedTurnId}-user`,
+            role: "user",
+            content: message,
+            tools: [],
+            status: "completed",
+          },
+        ],
+      };
+      sessionHistories.set(sessionId, startedHistory);
       let eventSequence = 0;
       const emitStreamEvent = (event: E2EStreamEvent) =>
         emit({
@@ -332,19 +388,38 @@ export function createE2EAgentClient(): RuntimeAgentClient {
                 messageId,
                 delta: "```text\nstream → tools → markdown\n```",
               });
+              sessionHistories.set(sessionId, {
+                messages: [
+                  ...startedHistory.messages,
+                  {
+                    id: messageId,
+                    role: "assistant",
+                    content: `## 阶段一\n\nPi 已处理：${message}\n\n| 检查项 | 状态 |\n| --- | --- |\n| 对话流 | 稳定 |\n\n\`\`\`text\nstream → tools → markdown\n\`\`\``,
+                    tools: [],
+                    status: "completed",
+                  },
+                ],
+              });
+              runningSessions.delete(sessionId);
               emitStreamEvent({ type: "agent_end" });
-            }, 45);
-          }, 45);
+            }, 350);
+          }, 350);
         }, 70);
       }, 30);
+      return "direct";
     },
     abort: async ({ sessionId }) => {
+      runningSessions.delete(sessionId);
       emit({ type: "agent_end", sessionId });
     },
     close: async () => undefined,
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
+    },
+    subscribeSessionQueueUpdates(listener) {
+      queueListeners.add(listener);
+      return () => queueListeners.delete(listener);
     },
     pickProjectDirectory: async () => {
       return "/tmp/kiss-worker-e2e-project";

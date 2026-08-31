@@ -109,6 +109,68 @@ describe("TaskComposer", () => {
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
+  it("keeps running input editable and submits the selected interrupt mode", async () => {
+    const onSubmit = vi.fn();
+    render(() => (
+      <TaskComposer
+        isRunning
+        onSubmit={onSubmit}
+        showFolderPicker={false}
+        showPromptModeToggle
+      />
+    ));
+
+    const promptInput = screen.getByRole("textbox", {
+      name: "任务提示",
+    }) as HTMLTextAreaElement;
+    expect(promptInput.disabled).toBe(false);
+    expect(
+      screen.getByRole("button", { name: "排队" }).getAttribute("aria-pressed"),
+    ).toBe("true");
+    expect(
+      screen.getByRole("button", { name: "打断" }).getAttribute("aria-pressed"),
+    ).toBe("false");
+
+    await fireEvent.click(screen.getByRole("button", { name: "打断" }));
+    await fireEvent.input(promptInput, { target: { value: "插队操作" } });
+    expect(screen.getByRole("button", { name: "打断并发送" })).toBeTruthy();
+    await fireEvent.click(screen.getByRole("button", { name: "打断并发送" }));
+
+    expect(onSubmit).toHaveBeenCalledWith({
+      folderPath: null,
+      prompt: "插队操作",
+      mode: "interrupt",
+    });
+    expect(
+      screen.getByRole("button", { name: "排队" }).getAttribute("aria-pressed"),
+    ).toBe("true");
+  });
+
+  it("hides queue controls and submits directly while idle", async () => {
+    const onSubmit = vi.fn();
+    render(() => (
+      <TaskComposer
+        onSubmit={onSubmit}
+        showFolderPicker={false}
+        showPromptModeToggle
+      />
+    ));
+
+    expect(screen.queryByRole("button", { name: "排队" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "打断" })).toBeNull();
+
+    const promptInput = screen.getByRole("textbox", {
+      name: "任务提示",
+    });
+    await fireEvent.input(promptInput, { target: { value: "空闲时直接发送" } });
+    await fireEvent.click(screen.getByRole("button", { name: "发送任务" }));
+
+    expect(onSubmit).toHaveBeenCalledWith({
+      folderPath: null,
+      prompt: "空闲时直接发送",
+    });
+  });
+
   it("falls back to the browser directory picker when the native picker fails", async () => {
     const picker = {
       pick: vi.fn().mockRejectedValue(new Error("native picker unavailable")),
@@ -217,22 +279,22 @@ describe("TaskComposer", () => {
     const thinkingButton = screen.getByRole("button", {
       name: "选择思考强度",
     });
+    const thinkingPicker = thinkingButton.closest(".model-picker--thinking");
     const folderButton =
       container.querySelector<HTMLButtonElement>(".folder-picker");
     expect(modelButton.textContent).toContain("o3-mini");
-    expect(thinkingButton.textContent).toContain("low");
+    expect(thinkingButton.textContent).toContain("低");
+    expect(thinkingPicker?.getAttribute("data-expanded")).toBe("false");
     expect(modelButton.querySelectorAll("svg")).toHaveLength(1);
     expect(thinkingButton.querySelectorAll("svg")).toHaveLength(1);
     expect(modelButton.querySelector('[data-icon="at"]')).toBeTruthy();
     expect(
       modelButton.querySelector('[data-icon="at"]')?.getAttribute("width"),
     ).toBe("15");
-    expect(
-      thinkingButton.querySelector('[data-icon="brand-walmart"]'),
-    ).toBeTruthy();
+    expect(thinkingButton.querySelector('[data-icon="spark"]')).toBeTruthy();
     expect(
       thinkingButton
-        .querySelector('[data-icon="brand-walmart"]')
+        .querySelector('[data-icon="spark"]')
         ?.getAttribute("width"),
     ).toBe("15");
     expect(folderButton).toBeTruthy();
@@ -263,26 +325,40 @@ describe("TaskComposer", () => {
     );
     expect(screen.queryByRole("dialog", { name: "选择思考强度" })).toBeNull();
 
-    await fireEvent.click(thinkingButton);
-    const thinkingDialog = screen.getByRole("dialog", {
-      name: "选择思考强度",
-    });
-    expect(thinkingDialog).toBeTruthy();
-    expect(thinkingDialog.textContent).not.toContain("low");
-    expect(thinkingDialog.textContent).not.toContain("high");
-    expect(screen.queryByRole("menuitemradio")).toBeNull();
+    await fireEvent.click(
+      thinkingButton.querySelector("span") ?? thinkingButton,
+    );
+    expect(screen.queryByRole("dialog", { name: "选择思考强度" })).toBeNull();
+    expect(thinkingPicker?.getAttribute("data-expanded")).toBe("true");
     const thinkingSlider = screen.getByRole("slider", {
       name: "选择思考强度",
     }) as HTMLInputElement;
+    expect(thinkingPicker?.contains(thinkingSlider)).toBe(true);
+    expect(thinkingPicker?.textContent).toContain("低");
+    expect(thinkingPicker?.textContent).not.toContain("low");
+    expect(thinkingPicker?.textContent).not.toContain("选择思考强度");
+    expect(screen.queryByRole("menuitemradio")).toBeNull();
     expect(thinkingSlider.min).toBe("0");
     expect(thinkingSlider.max).toBe("1");
     expect(thinkingSlider.value).toBe("0");
     expect(thinkingSlider.getAttribute("aria-valuetext")).toBe("低");
     expect(
-      thinkingDialog.querySelectorAll(".model-picker__thinking-step"),
+      thinkingPicker?.querySelectorAll(".model-picker__thinking-step"),
     ).toHaveLength(2);
 
     await fireEvent.input(thinkingSlider, { target: { value: "1" } });
     expect(onThinkingChange).toHaveBeenCalledWith("high");
+    expect(thinkingSlider.value).toBe("1");
+    expect(thinkingSlider.getAttribute("aria-valuetext")).toBe("高");
+    expect(thinkingPicker?.textContent).toContain("高");
+
+    await fireEvent.click(document.body);
+    expect(thinkingPicker?.getAttribute("data-expanded")).toBe("false");
+    expect(screen.queryByRole("slider", { name: "选择思考强度" })).toBeNull();
+
+    await fireEvent.click(modelButton);
+    expect(screen.getByRole("dialog", { name: "模型列表" })).toBeTruthy();
+    await fireEvent.click(document.body);
+    expect(screen.queryByRole("dialog", { name: "模型列表" })).toBeNull();
   });
 });

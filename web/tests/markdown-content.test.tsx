@@ -40,6 +40,21 @@ describe("MarkdownContent", () => {
     expect(pre?.textContent).toContain("- removed line");
   });
 
+  it("keeps every block when rendering completed rich Markdown", async () => {
+    await initHighlighter();
+
+    const markdownText =
+      "## 阶段一\n\nPi 已处理：切换会话\n\n| 检查项 | 状态 |\n| --- | --- |\n| 对话流 | 稳定 |\n\n```text\nstream → tools → markdown\n```";
+    const view = render(() => <MarkdownContent content={markdownText} />);
+
+    expect(view.getByRole("heading", { name: "阶段一" })).toBeTruthy();
+    expect(view.getByText("Pi 已处理：切换会话")).toBeTruthy();
+    expect(view.getByRole("table").textContent).toContain("对话流");
+    expect(view.container.querySelector("pre")?.textContent).toContain(
+      "stream → tools → markdown",
+    );
+  });
+
   it("coalesces streaming Markdown updates into one browser frame", async () => {
     const frames: FrameRequestCallback[] = [];
     vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {

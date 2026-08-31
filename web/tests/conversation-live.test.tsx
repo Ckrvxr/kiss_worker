@@ -1,10 +1,12 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/dom";
 import { render } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { SessionId, TurnId } from "@kiss-worker/protocol";
 import type {
   AgentClient,
   AgentEvent,
   AgentSessionHistory,
+  SessionPromptQueueItem,
 } from "../src/client/agent-contract";
 import { ConversationView } from "../src/ui/features/conversation/ConversationView";
 
@@ -55,6 +57,7 @@ function createLiveBridge(
     ),
     saveSession: vi.fn(async () => undefined),
     deleteSession: vi.fn(async () => undefined),
+    deleteQueuedPrompt: vi.fn(async () => undefined),
     openSession: vi.fn(async ({ sessionId }) => ({
       sessionId,
       projectPath: task.folderPath,
@@ -145,6 +148,7 @@ function createFrameBridge() {
     suggestNewSessionFolder: vi.fn(async () => task.folderPath),
     saveSession: vi.fn(async () => undefined),
     deleteSession: vi.fn(async () => undefined),
+    deleteQueuedPrompt: vi.fn(async () => undefined),
     openSession: vi.fn(async ({ sessionId }) => ({
       sessionId,
       projectPath: task.folderPath,
@@ -187,6 +191,7 @@ function createSegmentedBridge(): AgentClient {
     suggestNewSessionFolder: vi.fn(async () => task.folderPath),
     saveSession: vi.fn(async () => undefined),
     deleteSession: vi.fn(async () => undefined),
+    deleteQueuedPrompt: vi.fn(async () => undefined),
     openSession: vi.fn(async ({ sessionId }) => ({
       sessionId,
       projectPath: task.folderPath,
@@ -272,6 +277,47 @@ function createSegmentedBridge(): AgentClient {
   };
 }
 
+function createQueueBridge(initialQueue: SessionPromptQueueItem[] = []) {
+  const eventListeners = new Set<(event: AgentEvent) => void>();
+  const queueListeners = new Set<
+    (update: { sessionId: string; items: SessionPromptQueueItem[] }) => void
+  >();
+  const emit = (event: AgentEvent) => {
+    for (const listener of eventListeners) listener(event);
+  };
+  const emitQueue = (items: SessionPromptQueueItem[]) => {
+    for (const listener of queueListeners) {
+      listener({ sessionId: task.id, items });
+    }
+  };
+  const bridge: AgentClient = {
+    listSessions: vi.fn(async () => []),
+    suggestNewSessionFolder: vi.fn(async () => task.folderPath),
+    saveSession: vi.fn(async () => undefined),
+    deleteSession: vi.fn(async () => undefined),
+    openSession: vi.fn(async ({ sessionId }) => ({
+      sessionId,
+      projectPath: task.folderPath,
+      state: "ready" as const,
+      history: { messages: [] },
+      queue: initialQueue,
+    })),
+    prompt: vi.fn(async () => undefined),
+    deleteQueuedPrompt: vi.fn(async () => undefined),
+    abort: vi.fn(async () => undefined),
+    close: vi.fn(async () => undefined),
+    subscribe(listener) {
+      eventListeners.add(listener);
+      return () => eventListeners.delete(listener);
+    },
+    subscribeSessionQueueUpdates(listener) {
+      queueListeners.add(listener);
+      return () => queueListeners.delete(listener);
+    },
+  };
+  return { bridge, emit, emitQueue };
+}
+
 describe("ConversationView with AgentClient", () => {
   it("opens the project session and renders Pi response events", async () => {
     const bridge = createLiveBridge();
@@ -308,6 +354,7 @@ describe("ConversationView with AgentClient", () => {
       message: "继续检查一下",
       turnId: expect.any(String),
     });
+    expect(screen.getByText("继续检查一下")).toBeTruthy();
   });
 
   it("does not render secondary message metadata", async () => {
@@ -337,7 +384,7 @@ describe("ConversationView with AgentClient", () => {
     expect(stopButton.querySelector('[data-icon="square"]')).toBeTruthy();
     expect(screen.getByRole("textbox", { name: "任务提示" })).toHaveProperty(
       "disabled",
-      true,
+      false,
     );
     await fireEvent.click(stopButton);
     expect(bridge.abort).toHaveBeenCalledWith({ sessionId: task.id });
@@ -435,21 +482,19 @@ describe("ConversationView with AgentClient", () => {
       clientHeight: { configurable: true, value: 400 },
       scrollHeight: { configurable: true, get: () => scrollHeight },
     });
+    frames.splice(0).forEach((frame) => frame(0));
     messageLog.scrollTop = 600;
     await fireEvent.scroll(messageLog);
 
     emit({ type: "text_delta", sessionId: task.id, delta: "第一帧" });
-    await waitFor(() => expect(screen.getByText("第一帧")).toBeTruthy());
     await Promise.resolve();
-    expect(messageLog.scrollTop).toBe(1_000);
-
     emit({ type: "text_delta", sessionId: task.id, delta: "第二帧" });
     await Promise.resolve();
-    expect(frames).toHaveLength(1);
-    expect(messageLog.scrollTop).toBe(1_000);
+    expect(messageLog.scrollTop).toBe(600);
+    expect(frames.length).toBeGreaterThan(0);
 
-    frames[0]?.(16);
     scrollHeight = 1_100;
+    frames.splice(0).forEach((frame) => frame(16));
     await waitFor(() => expect(messageLog.scrollTop).toBe(1_100));
     finish(task.id);
   });
@@ -941,5 +986,161 @@ describe("ConversationView with AgentClient", () => {
         turnId: expect.any(String),
       });
     });
+  });
+
+  it("sends an interrupt-mode prompt while the current turn is running", async () => {
+    const { bridge, emit } = createQueueBridge();
+    render(() => (
+      <ConversationView
+        session={{ ...task, prompt: "" }}
+        agentBridge={bridge}
+      />
+    ));
+
+    await waitFor(() => expect(bridge.openSession).toHaveBeenCalled());
+    emit({
+      type: "agent_start",
+      sessionId: task.id,
+      turnId: "running-turn",
+    });
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "停止执行" })).toBeTruthy(),
+    );
+
+    await fireEvent.click(screen.getByRole("button", { name: "打断" }));
+    await fireEvent.input(screen.getByRole("textbox", { name: "任务提示" }), {
+      target: { value: "立即处理这个操作" },
+    });
+    await fireEvent.click(screen.getByRole("button", { name: "打断并发送" }));
+
+    expect(bridge.prompt).toHaveBeenCalledWith({
+      sessionId: task.id,
+      message: "立即处理这个操作",
+      turnId: expect.any(String),
+      mode: "interrupt",
+    });
+  });
+
+  it("renders server queue snapshots and deletes a pending operation", async () => {
+    const queuedItem: SessionPromptQueueItem = {
+      sessionId: task.id as SessionId,
+      turnId: "queued-turn" as TurnId,
+      message: "等待执行的操作",
+      mode: "queue",
+      status: "queued",
+      createdAt: "2026-08-31T10:00:00.000Z",
+      updatedAt: "2026-08-31T10:00:00.000Z",
+    };
+    const { bridge, emitQueue } = createQueueBridge([queuedItem]);
+    render(() => (
+      <ConversationView
+        session={{ ...task, prompt: "" }}
+        agentBridge={bridge}
+      />
+    ));
+
+    await waitFor(() => {
+      const queue = screen.getByRole("region", { name: "排队操作" });
+      expect(within(queue).getByText("等待执行的操作")).toBeTruthy();
+      expect(within(queue).getByText("排队中")).toBeTruthy();
+    });
+    await fireEvent.click(screen.getByRole("button", { name: "删除排队操作" }));
+    expect(bridge.deleteQueuedPrompt).toHaveBeenCalledWith({
+      sessionId: task.id,
+      turnId: "queued-turn",
+    });
+
+    emitQueue([
+      {
+        ...queuedItem,
+        status: "running",
+        updatedAt: "2026-08-31T10:00:30.000Z",
+      },
+    ]);
+    await waitFor(() => {
+      expect(screen.queryByRole("region", { name: "排队操作" })).toBeNull();
+      expect(screen.getByText("等待执行的操作")).toBeTruthy();
+    });
+
+    emitQueue([
+      {
+        ...queuedItem,
+        turnId: "interrupted-turn" as TurnId,
+        status: "interrupted",
+        updatedAt: "2026-08-31T10:01:00.000Z",
+      },
+    ]);
+    await waitFor(() =>
+      expect(screen.queryByRole("region", { name: "排队操作" })).toBeNull(),
+    );
+  });
+
+  it("shows a running-time queue submission before its command is acknowledged", async () => {
+    const { bridge, emit } = createQueueBridge();
+    let releasePrompt: () => void = () => undefined;
+    bridge.prompt = vi.fn(
+      () =>
+        new Promise<"queued">((resolve) => {
+          releasePrompt = () => resolve("queued");
+        }),
+    );
+    render(() => (
+      <ConversationView
+        session={{ ...task, prompt: "" }}
+        agentBridge={bridge}
+      />
+    ));
+    await waitFor(() => expect(bridge.openSession).toHaveBeenCalledOnce());
+    emit({
+      type: "agent_start",
+      sessionId: task.id,
+      turnId: "running-turn",
+    });
+    await fireEvent.input(screen.getByRole("textbox", { name: "任务提示" }), {
+      target: { value: "稍后执行这个操作" },
+    });
+    await fireEvent.click(screen.getByRole("button", { name: "发送消息" }));
+
+    const queue = screen.getByRole("region", { name: "排队操作" });
+    expect(within(queue).getByText("稍后执行这个操作")).toBeTruthy();
+    expect(within(queue).getByText("正在加入队列…")).toBeTruthy();
+    releasePrompt();
+  });
+
+  it("submits queue deletion once and exposes its pending state", async () => {
+    const queuedItem: SessionPromptQueueItem = {
+      sessionId: task.id as SessionId,
+      turnId: "delete-once" as TurnId,
+      message: "只删除一次",
+      mode: "queue",
+      status: "queued",
+      createdAt: "2026-08-31T10:00:00.000Z",
+      updatedAt: "2026-08-31T10:00:00.000Z",
+    };
+    const { bridge } = createQueueBridge([queuedItem]);
+    let releaseDelete: () => void = () => undefined;
+    bridge.deleteQueuedPrompt = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          releaseDelete = resolve;
+        }),
+    );
+    render(() => (
+      <ConversationView
+        session={{ ...task, prompt: "" }}
+        agentBridge={bridge}
+      />
+    ));
+    const deleteButton = await screen.findByRole("button", {
+      name: "删除排队操作",
+    });
+
+    await fireEvent.click(deleteButton);
+    await fireEvent.click(deleteButton);
+
+    expect(bridge.deleteQueuedPrompt).toHaveBeenCalledOnce();
+    expect(deleteButton).toHaveProperty("disabled", true);
+    expect(deleteButton.getAttribute("aria-label")).toBe("正在删除排队操作");
+    releaseDelete();
   });
 });

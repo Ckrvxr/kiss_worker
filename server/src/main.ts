@@ -188,6 +188,8 @@ async function start(): Promise<void> {
     },
   );
 
+  await sessionService.resumeQueuedSessions();
+
   const address = await app.listen({
     host: LOOPBACK_HOST,
     port: readPort(process.env.KISS_WORKER_PORT),
@@ -205,7 +207,6 @@ async function start(): Promise<void> {
       serverInstanceId,
     })}\n`,
   );
-
   let closing = false;
   const shutdown = async (signal: NodeJS.Signals) => {
     if (closing) return;

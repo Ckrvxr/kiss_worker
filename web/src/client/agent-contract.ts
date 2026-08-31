@@ -5,7 +5,11 @@ import type {
   EnvironmentIntegrityResponse,
   SessionAttentionState,
   SessionExecutionState,
+  SessionPromptDispatch,
   SessionLiveTurn,
+  SessionPromptMode,
+  SessionPromptQueueItem,
+  SessionSelectedModel,
   SessionTimelineItem,
   SkillCatalog,
 } from "@kiss-worker/protocol";
@@ -17,7 +21,11 @@ export type {
   EnvironmentIntegrityResponse,
   SessionAttentionState,
   SessionExecutionState,
+  SessionPromptDispatch,
   SessionLiveTurn,
+  SessionPromptMode,
+  SessionPromptQueueItem,
+  SessionSelectedModel,
   SessionTimelineItem,
   SkillCatalog,
 };
@@ -57,6 +65,14 @@ export type AgentSession = {
   activeTurnId?: string;
   attentionTurnId?: string;
   liveTurn?: SessionLiveTurn;
+  queue?: SessionPromptQueueItem[];
+  selectedModel?: SessionSelectedModel;
+  thinkingLevel?: ThinkingLevel;
+};
+
+export type AgentSessionQueueUpdate = {
+  sessionId: string;
+  items: SessionPromptQueueItem[];
 };
 
 export type AgentSessionRecord = {
@@ -302,6 +318,11 @@ export interface AgentClient {
     message: string;
     /** Client-generated identity that scopes one complete agent turn. */
     turnId?: string;
+    mode?: SessionPromptMode;
+  }): Promise<SessionPromptDispatch | void>;
+  deleteQueuedPrompt(input: {
+    sessionId: string;
+    turnId: string;
   }): Promise<void>;
   setModel?(input: {
     sessionId: string;
@@ -321,6 +342,9 @@ export interface AgentClient {
   subscribe(listener: (event: AgentEvent) => void): () => void;
   subscribeSessionUpdates?(
     listener: (session: AgentSessionRecord) => void,
+  ): () => void;
+  subscribeSessionQueueUpdates?(
+    listener: (update: AgentSessionQueueUpdate) => void,
   ): () => void;
   subscribeModelCatalog?(
     listener: (catalog: AgentModelCatalog) => void,

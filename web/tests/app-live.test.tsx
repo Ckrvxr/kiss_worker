@@ -18,6 +18,7 @@ function createBridge(): AgentClient {
     ),
     saveSession: vi.fn(async () => undefined),
     deleteSession: vi.fn(async () => undefined),
+    deleteQueuedPrompt: vi.fn(async () => undefined),
     openSession: vi.fn(async ({ projectPath, sessionId }) => ({
       sessionId,
       projectPath,
@@ -80,6 +81,7 @@ function createStreamingBridgeWithSessionUpdates() {
     suggestNewSessionFolder: vi.fn(async () => "/Users/me/kiss-worker"),
     saveSession: vi.fn(async () => undefined),
     deleteSession: vi.fn(async () => undefined),
+    deleteQueuedPrompt: vi.fn(async () => undefined),
     openSession: vi.fn(async ({ sessionId, projectPath }) => {
       openCount += 1;
       return {

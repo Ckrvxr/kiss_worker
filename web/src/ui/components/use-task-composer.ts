@@ -3,6 +3,7 @@ import type { Capability } from "./ComposerTools";
 import type {
   AgentModel,
   AgentProvider,
+  SessionPromptMode,
   ThinkingLevel,
 } from "../../client/agent-contract";
 import { useI18n } from "../../i18n/i18n";
@@ -14,6 +15,7 @@ export type FolderPicker = {
 export type ComposerSubmission = {
   folderPath: string | null;
   prompt: string;
+  mode?: SessionPromptMode;
 };
 
 export type TaskComposerProps = {
@@ -29,6 +31,7 @@ export type TaskComposerProps = {
   disabled?: boolean;
   isRunning?: boolean;
   onAbort?: () => void;
+  showPromptModeToggle?: boolean;
   models?: AgentModel[];
   providers?: AgentProvider[];
   selectedModel?: AgentModel;
@@ -65,6 +68,7 @@ export function useTaskComposer(props: TaskComposerProps) {
     props.initialFolderSelected ?? false,
   );
   const [prompt, setPrompt] = createSignal("");
+  const [promptMode, setPromptMode] = createSignal<SessionPromptMode>("queue");
   const [isPicking, setIsPicking] = createSignal(false);
   const [isToolsOpen, setIsToolsOpen] = createSignal(false);
   const [toolQuery, setToolQuery] = createSignal("");
@@ -261,7 +265,11 @@ export function useTaskComposer(props: TaskComposerProps) {
     props.onSubmit({
       folderPath: folder(),
       prompt: prompt(),
+      ...(props.showPromptModeToggle && props.isRunning
+        ? { mode: promptMode() }
+        : {}),
     });
+    setPromptMode("queue");
     setPrompt("");
     if (promptInput) {
       promptInput.value = "";
@@ -286,6 +294,7 @@ export function useTaskComposer(props: TaskComposerProps) {
     isToolsOpen,
     openContextPicker,
     prompt,
+    promptMode,
     removeCapability,
     selectedCapabilities,
     setContextInput: (element: HTMLInputElement) => {
@@ -298,6 +307,7 @@ export function useTaskComposer(props: TaskComposerProps) {
     setPromptInput: (element: HTMLTextAreaElement) => {
       promptInput = element;
     },
+    setPromptMode,
     setToolMenu: (element: HTMLDivElement) => {
       toolMenu = element;
     },

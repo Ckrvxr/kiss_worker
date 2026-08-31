@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/dom";
 import { render } from "@solidjs/testing-library";
 import { describe, expect, it, vi } from "vitest";
+import type { AgentModel, AgentSession } from "../src/client/agent-contract";
 import { ConversationView } from "../src/ui/features/conversation/ConversationView";
 import { createExplicitTestBridge } from "./support/test-agent-client";
 
@@ -13,6 +14,188 @@ const task = {
 };
 
 describe("ConversationView", () => {
+  it("does not flash empty running messages while a persisted session opens", async () => {
+    const bridge = createExplicitTestBridge();
+    let resolveOpen!: (session: AgentSession) => void;
+    vi.mocked(bridge.openSession).mockImplementation(
+      () =>
+        new Promise<AgentSession>((resolve) => {
+          resolveOpen = resolve;
+        }),
+    );
+
+    render(() => (
+      <ConversationView
+        session={{ ...task, prompt: "" }}
+        agentBridge={bridge}
+      />
+    ));
+
+    expect(document.querySelectorAll(".conversation-message")).toHaveLength(0);
+
+    resolveOpen({
+      sessionId: task.id,
+      projectPath: task.folderPath,
+      state: "ready",
+      history: { messages: [] },
+    });
+    await waitFor(() => expect(bridge.openSession).toHaveBeenCalledOnce());
+  });
+
+  it("opens a persisted session without overwriting its runtime defaults", async () => {
+    const bridge = createExplicitTestBridge();
+    const model: AgentModel = {
+      providerId: "openrouter",
+      id: "openai/o3-mini",
+      name: "o3-mini",
+      alias: "",
+      api: "openai-completions" as const,
+      reasoning: true,
+      thinkingLevels: ["off", "low", "high"],
+      defaultThinking: "low" as const,
+      input: ["text" as const],
+      contextWindow: 200000,
+      maxTokens: 100000,
+      enabled: true,
+      source: "builtin" as const,
+    };
+    render(() => (
+      <ConversationView
+        session={{ ...task, prompt: "" }}
+        agentBridge={bridge}
+        models={[model]}
+        selectedModel={model}
+        thinkingLevel="high"
+      />
+    ));
+
+    await waitFor(() => expect(bridge.openSession).toHaveBeenCalledOnce());
+    expect(bridge.openSession).toHaveBeenCalledWith({
+      projectPath: task.folderPath,
+      sessionId: task.id,
+    });
+  });
+
+  it("restores model and thinking controls from the opened session snapshot", async () => {
+    const bridge = createExplicitTestBridge();
+    const defaultModel: AgentModel = {
+      providerId: "openrouter",
+      id: "openai/gpt-4o-mini",
+      name: "GPT-4o mini",
+      alias: "",
+      api: "openai-completions" as const,
+      reasoning: false,
+      thinkingLevels: [],
+      defaultThinking: "off" as const,
+      input: ["text" as const],
+      contextWindow: 128000,
+      maxTokens: 16000,
+      enabled: true,
+      source: "builtin" as const,
+    };
+    const restoredModel: AgentModel = {
+      providerId: "openrouter",
+      id: "openai/o3-mini",
+      name: "o3-mini",
+      alias: "",
+      api: "openai-completions" as const,
+      reasoning: true,
+      thinkingLevels: ["off", "low", "high"],
+      defaultThinking: "low" as const,
+      input: ["text" as const],
+      contextWindow: 200000,
+      maxTokens: 100000,
+      enabled: true,
+      source: "builtin" as const,
+    };
+    vi.mocked(bridge.openSession).mockResolvedValue({
+      sessionId: task.id,
+      projectPath: task.folderPath,
+      state: "ready",
+      history: { messages: [] },
+      selectedModel: {
+        provider: "openrouter",
+        id: restoredModel.id,
+        name: restoredModel.name,
+        reasoning: true,
+        thinkingLevels: ["off", "low", "high"],
+        input: ["text"],
+      },
+      thinkingLevel: "high",
+    } as Awaited<ReturnType<typeof bridge.openSession>>);
+
+    render(() => (
+      <ConversationView
+        session={{ ...task, prompt: "" }}
+        agentBridge={bridge}
+        models={[defaultModel, restoredModel]}
+        selectedModel={defaultModel}
+        thinkingLevel="off"
+      />
+    ));
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "选择模型" }).textContent,
+      ).toContain("o3-mini"),
+    );
+    expect(
+      screen.getByRole("button", { name: "选择思考强度" }).textContent,
+    ).toContain("高");
+  });
+
+  it("keeps the latest thinking choice visible while older updates finish", async () => {
+    const bridge = createExplicitTestBridge();
+    const releases: Array<() => void> = [];
+    bridge.setThinkingLevel = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          releases.push(resolve);
+        }),
+    );
+    const model: AgentModel = {
+      providerId: "openrouter",
+      id: "openai/o3-mini",
+      name: "o3-mini",
+      alias: "",
+      api: "openai-completions" as const,
+      reasoning: true,
+      thinkingLevels: ["off", "low", "high"],
+      defaultThinking: "off" as const,
+      input: ["text" as const],
+      contextWindow: 200000,
+      maxTokens: 100000,
+      enabled: true,
+      source: "builtin" as const,
+    };
+    render(() => (
+      <ConversationView
+        session={{ ...task, prompt: "" }}
+        agentBridge={bridge}
+        models={[model]}
+        selectedModel={model}
+        thinkingLevel="off"
+      />
+    ));
+    await waitFor(() => expect(bridge.openSession).toHaveBeenCalledOnce());
+
+    await fireEvent.click(screen.getByRole("button", { name: "选择思考强度" }));
+    const slider = screen.getByRole("slider", {
+      name: "选择思考强度",
+    }) as HTMLInputElement;
+    await fireEvent.input(slider, { target: { value: "1" } });
+    await fireEvent.input(slider, { target: { value: "2" } });
+    expect(slider.getAttribute("aria-valuetext")).toBe("高");
+
+    releases[0]?.();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(slider.value).toBe("2");
+    expect(slider.getAttribute("aria-valuetext")).toBe("高");
+
+    releases[1]?.();
+  });
+
   it("applies a selected model to the live Pi session", async () => {
     const bridge = createExplicitTestBridge();
     bridge.setModel = vi.fn(async () => undefined);

@@ -8,6 +8,7 @@ describe("NetworkAgentClient", () => {
   });
 
   it("initializes, loads snapshot, and issues commands", async () => {
+    let postedSessionCommand: Record<string, unknown> | undefined;
     const fetchMock = vi
       .fn()
       .mockImplementation(async (url: string, init?: RequestInit) => {
@@ -66,6 +67,7 @@ describe("NetworkAgentClient", () => {
         }
         if (urlStr.includes("/api/commands") && init?.method === "POST") {
           const body = JSON.parse(init.body as string);
+          postedSessionCommand = body.command;
           return {
             ok: true,
             status: 200,
@@ -73,7 +75,7 @@ describe("NetworkAgentClient", () => {
               clientCommandId: body.clientCommandId,
               state: "succeeded",
               acceptedRevision: 2,
-              result: { ok: true },
+              result: { ok: true, dispatch: "direct" },
             }),
           };
         }
@@ -101,8 +103,27 @@ describe("NetworkAgentClient", () => {
     expect(settings["ui.theme"]).toBe("dark");
 
     await expect(
-      client.prompt({ sessionId: "sess-1", message: "hi" }),
+      client.prompt({
+        sessionId: "sess-1",
+        message: "hi",
+        mode: "interrupt",
+      }),
+    ).resolves.toBe("direct");
+    expect(postedSessionCommand).toEqual({
+      type: "session.prompt.enqueue",
+      sessionId: "sess-1",
+      message: "hi",
+      mode: "interrupt",
+      turnId: expect.any(String),
+    });
+    await expect(
+      client.deleteQueuedPrompt({ sessionId: "sess-1", turnId: "turn-queued" }),
     ).resolves.toBeUndefined();
+    expect(postedSessionCommand).toEqual({
+      type: "session.prompt.delete",
+      sessionId: "sess-1",
+      turnId: "turn-queued",
+    });
     await expect(
       client.abort({ sessionId: "sess-1" }),
     ).resolves.toBeUndefined();
@@ -335,6 +356,15 @@ describe("NetworkAgentClient", () => {
             acceptedRevision: 1,
             result: {
               cwd: "/project",
+              model: {
+                provider: "openrouter",
+                id: "openai/o3-mini",
+                name: "o3-mini",
+                reasoning: true,
+                thinkingLevels: ["off", "low", "high"],
+                input: ["text"],
+              },
+              thinkingLevel: "high",
               history: {
                 messages: [
                   {
@@ -344,6 +374,17 @@ describe("NetworkAgentClient", () => {
                   },
                 ],
               },
+              queue: [
+                {
+                  sessionId: "sess-1",
+                  turnId: "turn-queued",
+                  message: "排队操作",
+                  mode: "queue",
+                  status: "queued",
+                  createdAt: "2026-08-29T15:19:00.000Z",
+                  updatedAt: "2026-08-29T15:19:00.000Z",
+                },
+              ],
             },
           }),
         };
@@ -359,6 +400,16 @@ describe("NetworkAgentClient", () => {
     expect(session.history?.messages[0]).toMatchObject({
       content: "历史问题",
       createdAt: "2026-08-29T15:18:00.000Z",
+    });
+    expect(session.queue).toEqual([
+      expect.objectContaining({ turnId: "turn-queued", status: "queued" }),
+    ]);
+    expect(session).toMatchObject({
+      selectedModel: {
+        provider: "openrouter",
+        id: "openai/o3-mini",
+      },
+      thinkingLevel: "high",
     });
   });
 
@@ -389,6 +440,7 @@ describe("NetworkAgentClient", () => {
                 thinking: "正在思考",
                 tools: [],
               },
+              queue: [],
             },
           }),
         };
@@ -418,6 +470,100 @@ describe("NetworkAgentClient", () => {
       sessionId: "sess-live",
       turnId: "turn-live",
     });
+  });
+
+  it("dispatches server queue snapshots to queue listeners", async () => {
+    const originalWebSocket = window.WebSocket;
+    class MockWebSocket {
+      static instance: MockWebSocket | undefined;
+      readonly OPEN = 1;
+      readyState = 1;
+      onmessage: ((event: MessageEvent) => void) | null = null;
+      onclose: (() => void) | null = null;
+
+      constructor() {
+        MockWebSocket.instance = this;
+      }
+
+      close() {
+        this.readyState = 3;
+      }
+
+      emit(event: unknown) {
+        this.onmessage?.({ data: JSON.stringify(event) } as MessageEvent);
+      }
+    }
+    Object.defineProperty(window, "WebSocket", {
+      configurable: true,
+      value: MockWebSocket,
+    });
+    globalThis.fetch = vi.fn(async (url: RequestInfo | URL) => {
+      const path = String(url);
+      if (path.includes("/api/auth/session")) {
+        return { ok: true, status: 200, json: async () => ({}) };
+      }
+      if (path.includes("/api/snapshot")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            serverInstanceId: "srv-queue",
+            stateRevision: 0,
+            eventSequence: 0,
+            recentSessions: { items: [], nextCursor: null },
+            settings: {},
+            modelCatalog: {
+              providers: [],
+              providerPresets: [],
+              models: [],
+              availableModels: [],
+            },
+            runtime: { activeSessionIds: [] },
+          }),
+        };
+      }
+      return { ok: false, status: 404, json: async () => ({}) };
+    }) as unknown as typeof fetch;
+
+    try {
+      const updates: unknown[] = [];
+      const client = new NetworkAgentClient("http://127.0.0.1:4173");
+      client.subscribeSessionQueueUpdates?.((update) => updates.push(update));
+      await client.initialize();
+      MockWebSocket.instance?.emit({
+        serverInstanceId: "srv-queue",
+        sequence: 1,
+        stateRevision: 0,
+        eventId: "event-queue",
+        type: "session.queue.updated",
+        payload: {
+          sessionId: "sess-queue",
+          items: [
+            {
+              sessionId: "sess-queue",
+              turnId: "turn-queue",
+              message: "继续操作",
+              mode: "queue",
+              status: "queued",
+              createdAt: "2026-08-31T00:00:00.000Z",
+              updatedAt: "2026-08-31T00:00:00.000Z",
+            },
+          ],
+        },
+      });
+
+      expect(updates).toEqual([
+        {
+          sessionId: "sess-queue",
+          items: [expect.objectContaining({ turnId: "turn-queue" })],
+        },
+      ]);
+    } finally {
+      Object.defineProperty(window, "WebSocket", {
+        configurable: true,
+        value: originalWebSocket,
+      });
+    }
   });
 
   it("propagates native folder picker failures for the UI fallback", async () => {

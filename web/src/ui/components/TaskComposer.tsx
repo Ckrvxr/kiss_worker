@@ -18,9 +18,14 @@ export type {
 export function TaskComposer(props: TaskComposerProps) {
   const { t } = useI18n();
   const composer = useTaskComposer(props);
-  const isAbortAction = () => Boolean(props.isRunning && props.onAbort);
+  const isAbortAction = () =>
+    Boolean(props.isRunning && props.onAbort && !composer.canSubmit());
   const actionLabel = () =>
-    isAbortAction() ? t("conversation.stop") : composer.submitLabel();
+    isAbortAction()
+      ? t("conversation.stop")
+      : props.isRunning && composer.promptMode() === "interrupt"
+        ? t("conversation.interruptAndSend")
+        : composer.submitLabel();
   const [collapsed, setCollapsed] = createSignal(false);
   const [expandedHeight, setExpandedHeight] = createSignal<number | null>(null);
   let composerForm: HTMLFormElement | undefined;
@@ -136,6 +141,33 @@ export function TaskComposer(props: TaskComposerProps) {
                 thinkingLevel={props.thinkingLevel}
               />
             </div>
+
+            <Show when={props.showPromptModeToggle && props.isRunning}>
+              <div
+                aria-label={t("composer.promptModeLabel")}
+                class="prompt-mode-toggle"
+                role="group"
+              >
+                <button
+                  aria-pressed={composer.promptMode() === "queue"}
+                  class="prompt-mode-toggle__button"
+                  title={t("composer.queueMode")}
+                  type="button"
+                  onClick={() => composer.setPromptMode("queue")}
+                >
+                  {t("composer.queueMode")}
+                </button>
+                <button
+                  aria-pressed={composer.promptMode() === "interrupt"}
+                  class="prompt-mode-toggle__button"
+                  title={t("composer.interruptMode")}
+                  type="button"
+                  onClick={() => composer.setPromptMode("interrupt")}
+                >
+                  {t("composer.interruptMode")}
+                </button>
+              </div>
+            </Show>
 
             <button
               aria-label={actionLabel()}

@@ -6,8 +6,10 @@ import type {
   AgentSettings,
   SessionHistory,
   SessionId,
+  SessionPromptDispatch,
   SessionSnapshot,
   SessionSummary,
+  SessionPromptMode,
   ThinkingLevel,
   TurnId,
 } from "@kiss-worker/protocol";
@@ -18,10 +20,12 @@ import type {
   SessionDeletionStore,
   SessionTaskStore,
   SessionRuntimeStore,
+  SessionPromptQueueStore,
 } from "./storage-ports.js";
 import type { EventBroadcaster } from "./event-broadcaster.js";
 import { SessionStateService } from "./session-state-service.js";
 import type { SessionRegistryPort } from "../pi/session-registry.js";
+import { SessionPromptQueueService } from "./session-queue-service.js";
 
 const DEFAULT_FALLBACK_FOLDER = path.join(homedir(), "Documents", "KissWorker");
 const NOOP_SESSION_ARTIFACT_STORE: SessionArtifactStore = {
@@ -47,15 +51,19 @@ export interface OpenSessionOptions {
 }
 
 export class SessionService {
-  readonly #tasks: SessionTaskStore;
+  readonly #tasks: SessionTaskStore & SessionPromptQueueStore;
   readonly #sessionRecords: SessionDeletionStore;
   readonly #registry: SessionRegistryPort;
   readonly #broadcaster: EventBroadcaster;
   readonly #stateService: SessionStateService;
   readonly #artifacts: SessionArtifactStore;
+  readonly #queue: SessionPromptQueueService;
 
   constructor(
-    database: SessionTaskStore & SessionRuntimeStore & SessionDeletionStore,
+    database: SessionTaskStore &
+      SessionRuntimeStore &
+      SessionDeletionStore &
+      SessionPromptQueueStore,
     registry: SessionRegistryPort,
     broadcaster: EventBroadcaster,
     stateService = new SessionStateService(database, broadcaster),
@@ -67,6 +75,13 @@ export class SessionService {
     this.#broadcaster = broadcaster;
     this.#stateService = stateService;
     this.#artifacts = artifacts;
+    this.#queue = new SessionPromptQueueService({
+      broadcaster,
+      registry,
+      stateService,
+      store: database,
+      tasks: database,
+    });
   }
 
   get stateService(): SessionStateService {
@@ -123,10 +138,7 @@ export class SessionService {
 
     if (options.prompt && options.prompt.trim()) {
       const turnId = `turn-${randomUUID()}` as TurnId;
-      if (this.#stateService.getState(sessionId).executionState === "idle") {
-        this.#stateService.startTurn(sessionId, turnId, options.prompt);
-      }
-      void this.prompt(sessionId, turnId, options.prompt);
+      await this.prompt(sessionId, turnId, options.prompt);
     }
 
     return this.getSessionSnapshot(sessionId);
@@ -242,6 +254,7 @@ export class SessionService {
       ...(runtimeState.attentionTurnId
         ? { attentionTurnId: runtimeState.attentionTurnId as TurnId }
         : {}),
+      queue: this.#queue.list(sessionId),
       ...(runtimeState.liveTurn ? { liveTurn: runtimeState.liveTurn } : {}),
     };
   }
@@ -250,61 +263,33 @@ export class SessionService {
     sessionId: SessionId,
     turnId: TurnId,
     message: string,
-  ): Promise<void> {
-    const task = this.#tasks.getTask(sessionId);
-    if (task) {
-      task.updatedAt = new Date().toISOString();
-      this.#tasks.upsertTask(task);
-    }
-    await this.#registry.execute(sessionId, async (runtime) => {
-      this.#stateService.startTurn(sessionId, turnId, message);
-      try {
-        if (!runtime.session.prompt) {
-          throw new Error("Session does not support prompt");
-        }
-        await runtime.session.prompt(message, turnId);
-      } catch (error) {
-        const state = this.#stateService.getState(sessionId);
-        if (
-          state.executionState === "aborting" ||
-          state.attentionState === "interrupted"
-        ) {
-          this.#stateService.markInterrupted(sessionId, turnId);
-        } else {
-          this.#stateService.markError(
-            sessionId,
-            turnId,
-            error instanceof Error ? error.message : String(error),
-          );
-        }
-        throw error;
-      }
-    });
+    mode: SessionPromptMode = "queue",
+  ): Promise<SessionPromptDispatch> {
+    return this.#queue.submit({ sessionId, turnId, message, mode });
+  }
+
+  async deletePrompt(sessionId: SessionId, turnId: TurnId): Promise<void> {
+    this.#queue.delete(sessionId, turnId);
   }
 
   async abort(sessionId: SessionId): Promise<void> {
-    const state = this.#stateService.getState(sessionId);
-    if (state.executionState === "idle") return;
-    this.#stateService.beginAbort(sessionId);
-    await this.#registry.interrupt(sessionId, async (runtime) => {
-      try {
-        if (!runtime.session.abort) {
-          throw new Error("Session does not support abort");
-        }
-        await runtime.session.abort();
-      } catch (error) {
-        this.#stateService.markError(
-          sessionId,
-          state.activeTurnId ?? undefined,
-          error instanceof Error ? error.message : String(error),
-        );
-        throw error;
-      }
-    });
-    this.#stateService.markInterrupted(
-      sessionId,
-      state.activeTurnId ?? undefined,
+    await this.#queue.abort(sessionId);
+  }
+
+  async resumeQueuedSessions(): Promise<void> {
+    const sessionIds = this.#tasks.recoverSessionPromptQueue(
+      new Date().toISOString(),
     );
+    for (const value of sessionIds) {
+      const sessionId = value as SessionId;
+      const task = this.#tasks.getTask(sessionId);
+      if (!task) continue;
+      try {
+        await this.openSession({ sessionId, cwd: task.cwd });
+      } catch {
+        // Keep the queued rows for the next startup if a runtime cannot open.
+      }
+    }
   }
 
   async markRead(sessionId: SessionId, turnId?: TurnId): Promise<void> {

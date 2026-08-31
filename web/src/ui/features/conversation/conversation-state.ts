@@ -601,6 +601,7 @@ export function createLiveConversation(
       role: "user",
       content: prompt,
       createdAt,
+      ...(turnId ? { turnId } : {}),
     },
     {
       id: `${idPrefix}-assistant`,
@@ -741,16 +742,30 @@ export function createConversationFromHistory(
 
   if (assistantAfterLiveUser >= 0) {
     return messages.map((message, index) =>
-      index === assistantAfterLiveUser ? liveAssistant : message,
+      index === lastUserIndex
+        ? { ...message, turnId: liveTurn.turnId }
+        : index === assistantAfterLiveUser
+          ? liveAssistant
+          : message,
     );
   }
-  if (hasLiveUser) return [...messages, liveAssistant];
+  if (hasLiveUser) {
+    return [
+      ...messages.map((message, index) =>
+        index === lastUserIndex
+          ? { ...message, turnId: liveTurn.turnId }
+          : message,
+      ),
+      liveAssistant,
+    ];
+  }
   return [
     ...messages,
     {
       id: `live-${liveTurn.turnId}-user`,
       role: "user",
       content: liveTurn.prompt,
+      turnId: liveTurn.turnId,
     },
     liveAssistant,
   ];
@@ -899,6 +914,24 @@ export function appendLiveTurn(
     activeThinkingStepId: null,
     activeTurnHadError: false,
     interruptedTurnIds: new Set(),
+  };
+}
+
+export function removeLiveTurn(
+  state: ConversationStreamState,
+  turnId: string,
+): ConversationStreamState {
+  const messages = state.messages.filter(
+    (message) => message.turnId !== turnId,
+  );
+  const next = createConversationStreamState(messages);
+  return {
+    ...next,
+    seenEventIds: state.seenEventIds,
+    settledTurnIds: state.settledTurnIds,
+    interruptedTurnIds: state.interruptedTurnIds,
+    assistantSegmentOwners: state.assistantSegmentOwners,
+    assistantSegmentContents: state.assistantSegmentContents,
   };
 }
 

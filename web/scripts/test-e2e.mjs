@@ -180,17 +180,28 @@ try {
   runBrowser(["click", ".model-picker__option:nth-child(2)"]);
   runBrowser(["wait", "100"]);
   runBrowser(["click", ".model-picker__trigger--thinking"]);
+  runBrowser(["wait", "100"]);
   const modelChooserState = readBrowserJson(
     `JSON.stringify({
       modelButtons: [...document.querySelectorAll('.model-picker__trigger')].map((button) => button.getAttribute('aria-label')),
       modelText: document.querySelector('.model-picker__trigger:not(.model-picker__trigger--thinking)')?.textContent?.trim(),
-      thinkingText: document.querySelector('.model-picker__trigger--thinking')?.textContent?.trim(),
+      thinkingText: document.querySelector('.model-picker__thinking-label')?.textContent?.trim(),
+      thinkingExpanded: document.querySelector('.model-picker--thinking')?.getAttribute('data-expanded'),
+      thinkingDialog: document.querySelectorAll('[role="dialog"][aria-label="选择思考强度"]').length,
+      sliderInThinkingPicker: Boolean(document.querySelector('.model-picker--thinking[data-expanded="true"] .model-picker__thinking-slider')),
       thinkingSteps: document.querySelectorAll('.model-picker__thinking-step').length,
       thinkingSlider: document.querySelector('.model-picker__thinking-slider input')?.getAttribute('type'),
-      popoverAboveTrigger: (() => {
-        const popover = document.querySelector('.model-picker__popover')?.getBoundingClientRect();
-        const trigger = document.querySelector('.model-picker__trigger--thinking')?.getBoundingClientRect();
-        return Boolean(popover && trigger && popover.bottom <= trigger.top + 1);
+      sliderGeometry: (() => {
+        const slider = document.querySelector('.model-picker__thinking-slider input');
+        if (!slider) return [];
+        const positions = [];
+        for (let value = Number(slider.min); value <= Number(slider.max); value += 1) {
+          slider.value = String(value);
+          slider.dispatchEvent(new Event('input', { bubbles: true }));
+          const rect = slider.getBoundingClientRect();
+          positions.push({ left: rect.left, width: rect.width });
+        }
+        return positions;
       })(),
     })`,
   );
@@ -208,23 +219,33 @@ try {
   ) {
     throw new Error("Model selector should show the selected model");
   }
-  if (
-    !/^(off|minimal|low|medium|high|xhigh|max)$/.test(
-      modelChooserState.thinkingText,
-    )
-  ) {
-    throw new Error("Thinking selector should show the selected level");
+  if (!modelChooserState.thinkingText) {
+    throw new Error(
+      `Thinking selector should show one localized level label: ${JSON.stringify(modelChooserState)}`,
+    );
   }
   if (
     modelChooserState.thinkingSteps < 1 ||
-    modelChooserState.thinkingSlider !== "range"
+    modelChooserState.thinkingSlider !== "range" ||
+    modelChooserState.thinkingExpanded !== "true" ||
+    modelChooserState.thinkingDialog !== 0 ||
+    !modelChooserState.sliderInThinkingPicker
   ) {
     throw new Error(
-      "Thinking selector should expose thinking levels as a stepped slider",
+      "Thinking selector should expand inline as a stepped slider without a dialog",
     );
   }
-  if (!modelChooserState.popoverAboveTrigger) {
-    throw new Error("Model picker popover should open above the composer");
+  if (
+    modelChooserState.sliderGeometry.length < 2 ||
+    modelChooserState.sliderGeometry.some(
+      ({ left, width }) =>
+        Math.abs(left - modelChooserState.sliderGeometry[0].left) > 0.5 ||
+        Math.abs(width - modelChooserState.sliderGeometry[0].width) > 0.5,
+    )
+  ) {
+    throw new Error(
+      `Thinking slider track must not move when its label changes: ${JSON.stringify(modelChooserState.sliderGeometry)}`,
+    );
   }
 
   runBrowser(["set", "viewport", "599", "600"]);
@@ -468,6 +489,37 @@ try {
   ]);
   runBrowser(["wait", "500"]);
   runBrowser(["click", ".send-button"]);
+  runBrowser(["wait", ".prompt-mode-toggle"]);
+  runBrowser(["fill", "textarea.task-composer__input", "等待当前输出后再执行"]);
+  runBrowser(["click", ".send-button"]);
+  runBrowser(["wait", ".conversation-queue"]);
+  const queuedOperationState = readBrowserJson(
+    `JSON.stringify({
+      message: document.querySelector('.conversation-queue__item-content p')?.textContent?.trim(),
+      items: document.querySelectorAll('.conversation-queue__item').length,
+      deleteDisabled: document.querySelector('.conversation-queue__delete')?.disabled,
+    })`,
+  );
+  if (
+    queuedOperationState.message !== "等待当前输出后再执行" ||
+    queuedOperationState.items !== 1 ||
+    queuedOperationState.deleteDisabled !== false
+  ) {
+    throw new Error(
+      `Running-time queue feedback is incomplete: ${JSON.stringify(queuedOperationState)}`,
+    );
+  }
+  runBrowser(["click", ".conversation-queue__delete"]);
+  runBrowser(["wait", "200"]);
+  if (
+    readBrowserJson(
+      `JSON.stringify({ items: document.querySelectorAll('.conversation-queue__item').length })`,
+    ).items !== 0
+  ) {
+    throw new Error(
+      "Deleting a queued operation should remove it once acknowledged",
+    );
+  }
   runBrowser(["wait", "--text", "Pi 已处理：验证本地目录和首条任务流程"]);
   runBrowser(["wait", "300"]);
   const snapshot = runBrowser(["snapshot", "-i", "--compact"]);
@@ -735,6 +787,61 @@ try {
     throw new Error("Expected streamed thinking in expanded process page text");
   }
 
+  runBrowser(["click", ".new-chat"]);
+  runBrowser(["click", ".folder-picker"]);
+  runBrowser(["fill", "textarea.task-composer__input", "第二个用于切换的会话"]);
+  runBrowser(["click", ".send-button"]);
+  runBrowser(["wait", "--text", "Pi 已处理：第二个用于切换的会话"]);
+  runBrowser(["wait", "--text", "stream → tools → markdown"]);
+  runBrowser([
+    "click",
+    'button.sidebar-link[aria-label="验证本地目录和首条任务流程"]',
+  ]);
+  runBrowser(["wait", "--text", "Pi 已处理：继续验证第二轮对话"]);
+  const firstRestoredConversation = readBrowserJson(
+    `JSON.stringify({
+      userMessages: [...document.querySelectorAll('.conversation-message--user')].map((message) => message.textContent),
+      assistantMessages: [...document.querySelectorAll('.conversation-message--assistant')].map((message) => message.textContent),
+    })`,
+  );
+  if (
+    !firstRestoredConversation.userMessages.some((message) =>
+      message.includes("继续验证第二轮对话"),
+    ) ||
+    firstRestoredConversation.userMessages.some((message) =>
+      message.includes("第二个用于切换的会话"),
+    )
+  ) {
+    throw new Error(
+      `Switching back restored the wrong conversation: ${JSON.stringify(firstRestoredConversation)}`,
+    );
+  }
+  runBrowser([
+    "click",
+    'button.sidebar-link[aria-label="第二个用于切换的会话"]',
+  ]);
+  runBrowser(["wait", "300"]);
+  const secondRestoredConversation = readBrowserJson(
+    `JSON.stringify({
+      url: window.location.pathname,
+      userMessages: [...document.querySelectorAll('.conversation-message--user')].map((message) => message.textContent),
+      assistantMessages: [...document.querySelectorAll('.conversation-message--assistant')].map((message) => message.textContent),
+    })`,
+  );
+  if (
+    secondRestoredConversation.userMessages.length !== 1 ||
+    !secondRestoredConversation.userMessages[0].includes(
+      "第二个用于切换的会话",
+    ) ||
+    !secondRestoredConversation.assistantMessages.some((message) =>
+      message.includes("Pi 已处理：第二个用于切换的会话"),
+    )
+  ) {
+    throw new Error(
+      `Switching forward restored the wrong conversation: ${JSON.stringify(secondRestoredConversation)}`,
+    );
+  }
+
   const hasNoHorizontalOverflow = runBrowser([
     "eval",
     "document.documentElement.scrollWidth <= window.innerWidth",
@@ -758,10 +865,15 @@ try {
     );
   }
 
-  runBrowser(["back"]);
+  runBrowser(["click", ".new-chat"]);
   runBrowser(["wait", "200"]);
   const homeUrl = runBrowser(["get", "url"]).trim();
-  if (homeUrl !== e2eUrl) {
+  const parsedHomeUrl = new URL(homeUrl);
+  const parsedE2eUrl = new URL(e2eUrl);
+  if (
+    parsedHomeUrl.origin !== parsedE2eUrl.origin ||
+    parsedHomeUrl.pathname !== "/"
+  ) {
     throw new Error(`Expected home route, received ${homeUrl}`);
   }
 

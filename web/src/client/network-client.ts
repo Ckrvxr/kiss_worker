@@ -6,6 +6,7 @@ import type {
   AgentModelConfigInput,
   AgentProviderConfigInput,
   AgentSession,
+  AgentSessionQueueUpdate,
   AgentSessionHistory,
   AgentSessionRecord,
   AgentSettings,
@@ -24,6 +25,8 @@ import {
   RecentEventsResponseSchema,
   ServerEventSchema,
   SessionIdSchema,
+  SessionQueueUpdatedPayloadSchema,
+  SessionPromptDispatchSchema,
   SkillCatalogSchema,
   TurnIdSchema,
 } from "@kiss-worker/protocol";
@@ -44,6 +47,9 @@ export class NetworkAgentClient implements AgentClient {
   private readonly listeners = new Set<(event: AgentEvent) => void>();
   private readonly sessionListeners = new Set<
     (session: AgentSessionRecord) => void
+  >();
+  private readonly sessionQueueListeners = new Set<
+    (update: AgentSessionQueueUpdate) => void
   >();
   private readonly baseUrl: string;
   private ws: WebSocket | null = null;
@@ -220,6 +226,15 @@ export class NetworkAgentClient implements AgentClient {
     if (serverEvent.type === "session.updated") {
       const session = this.mapSessionRecord(serverEvent.payload);
       for (const listener of this.sessionListeners) listener(session);
+    } else if (serverEvent.type === "session.queue.updated") {
+      if (!Value.Check(SessionQueueUpdatedPayloadSchema, serverEvent.payload)) {
+        return;
+      }
+      const update: AgentSessionQueueUpdate = {
+        sessionId: String(serverEvent.payload.sessionId),
+        items: serverEvent.payload.items,
+      };
+      for (const listener of this.sessionQueueListeners) listener(update);
     } else if (serverEvent.type === "agent.event") {
       const payload = serverEvent.payload;
       const mapped = this.mapAgentEvent(payload);
@@ -577,6 +592,11 @@ export class NetworkAgentClient implements AgentClient {
       ...(snapshot.attentionTurnId
         ? { attentionTurnId: snapshot.attentionTurnId }
         : {}),
+      queue: snapshot.queue ?? [],
+      ...(snapshot.model ? { selectedModel: snapshot.model } : {}),
+      ...(snapshot.thinkingLevel
+        ? { thinkingLevel: snapshot.thinkingLevel }
+        : {}),
       ...(snapshot.liveTurn ? { liveTurn: snapshot.liveTurn } : {}),
     };
   }
@@ -585,13 +605,31 @@ export class NetworkAgentClient implements AgentClient {
     sessionId: string;
     message: string;
     turnId?: string;
-  }): Promise<void> {
+    mode?: import("@kiss-worker/protocol").SessionPromptMode;
+  }): Promise<import("@kiss-worker/protocol").SessionPromptDispatch> {
     const turnId = input.turnId || `turn-${crypto.randomUUID()}`;
-    await this.command({
+    const result = await this.command({
       type: "session.prompt.enqueue",
       sessionId: this.toSessionId(input.sessionId),
       turnId: this.toTurnId(turnId),
       message: input.message,
+      ...(input.mode ? { mode: input.mode } : {}),
+    });
+    const dispatch =
+      result && typeof result === "object" && "dispatch" in result
+        ? (result as { dispatch?: unknown }).dispatch
+        : "direct";
+    return Value.Parse(SessionPromptDispatchSchema, dispatch);
+  }
+
+  async deleteQueuedPrompt(input: {
+    sessionId: string;
+    turnId: string;
+  }): Promise<void> {
+    await this.command({
+      type: "session.prompt.delete",
+      sessionId: this.toSessionId(input.sessionId),
+      turnId: this.toTurnId(input.turnId),
     });
   }
 
@@ -651,6 +689,13 @@ export class NetworkAgentClient implements AgentClient {
   ): () => void {
     this.sessionListeners.add(listener);
     return () => this.sessionListeners.delete(listener);
+  }
+
+  subscribeSessionQueueUpdates(
+    listener: (update: AgentSessionQueueUpdate) => void,
+  ): () => void {
+    this.sessionQueueListeners.add(listener);
+    return () => this.sessionQueueListeners.delete(listener);
   }
 
   subscribeModelCatalog(
