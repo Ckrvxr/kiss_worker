@@ -5,8 +5,8 @@
   "type": "module",
   "exports": {
     ".": {
-      "types": "./dist/app.d.ts",
-      "import": "./dist/app.js"
+      "types": "./dist/transport/http-server.d.ts",
+      "import": "./dist/transport/http-server.js"
     }
   },
   "scripts": {

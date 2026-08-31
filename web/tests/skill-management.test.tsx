@@ -3,7 +3,7 @@ import { render } from "@solidjs/testing-library";
 import { describe, expect, it, vi } from "vitest";
 
 import type { SkillCatalog } from "@kiss-worker/protocol";
-import type { AgentBridge } from "../src/bridge/agent-contract";
+import type { AgentClient } from "../src/client/agent-contract";
 import { I18nProvider } from "../src/i18n/i18n";
 import { SkillManagementPanel } from "../src/ui/features/settings/SkillManagementPanel";
 
@@ -63,7 +63,7 @@ function renderPanel() {
     },
     openUserSkillsDirectory: vi.fn(async () => undefined),
     openApplicationSkillsDirectory: vi.fn(async () => undefined),
-  } as unknown as AgentBridge;
+  } as unknown as AgentClient;
 
   render(() => (
     <I18nProvider initialPreference="zh-CN">

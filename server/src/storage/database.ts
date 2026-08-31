@@ -6,6 +6,29 @@ import type {
   SessionExecutionState,
   SessionLiveTurn,
 } from "@kiss-worker/protocol";
+import type {
+  CommandClaimResult,
+  CommandStatus,
+  StoredCommandReceipt,
+} from "../application/command-ports.js";
+import type {
+  SessionRuntimeRecord,
+  SessionRuntimeStore,
+  SessionDeletionStore,
+  SkillPreferenceStore,
+  SettingsStore,
+  SessionTaskStore,
+  TaskPage,
+  TaskPageQuery,
+  TaskRecord,
+} from "../application/storage-ports.js";
+export type {
+  SessionRuntimeRecord,
+  TaskPage,
+  TaskPageQuery,
+  TaskRecord,
+} from "../application/storage-ports.js";
+import { InvalidCursorError } from "../errors.js";
 
 const SCHEMA_VERSION = 2;
 const DATABASE_TIMEOUT_MS = 5_000;
@@ -19,32 +42,6 @@ const REQUIRED_TABLES = [
 const SENSITIVE_SETTING_KEY =
   /(?:api.?key|credential|oauth|password|secret|token)/i;
 const SKILL_PREFERENCES_SETTING_KEY = "skills.enabled";
-
-export interface TaskRecord {
-  id: string;
-  title: string;
-  cwd: string;
-  piSessionFile: string | null;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export type CommandStatus = "accepted" | "succeeded" | "failed" | "unknown";
-
-export type ClaimCommandResult =
-  | { kind: "claimed" | "duplicate"; status: CommandStatus }
-  | { kind: "conflict" };
-
-export type SessionRuntimeRecord = {
-  sessionId: string;
-  executionState: SessionExecutionState;
-  attentionState: SessionAttentionState;
-  activeTurnId: string | null;
-  attentionTurnId?: string | null;
-  attentionOccurredAt?: string | null;
-  liveTurn: SessionLiveTurn | null;
-  updatedAt: string;
-};
 
 function requiredString(row: Record<string, unknown>, key: string): string {
   const value = row[key];
@@ -69,7 +66,55 @@ function changedOne(statement: StatementSync, ...values: string[]): boolean {
   return changes === 1 || changes === 1n;
 }
 
-export class AppDatabase {
+function taskFromRow(row: Record<string, unknown>): TaskRecord {
+  return {
+    id: requiredString(row, "id"),
+    title: requiredString(row, "title"),
+    cwd: requiredString(row, "cwd"),
+    piSessionFile: optionalString(row, "pi_session_file"),
+    createdAt: requiredString(row, "created_at"),
+    updatedAt: requiredString(row, "updated_at"),
+  };
+}
+
+function encodeTaskCursor(task: Pick<TaskRecord, "id" | "updatedAt">): string {
+  return Buffer.from(
+    JSON.stringify({ id: task.id, updatedAt: task.updatedAt }),
+    "utf8",
+  ).toString("base64url");
+}
+
+function decodeTaskCursor(
+  cursor: string,
+): Pick<TaskRecord, "id" | "updatedAt"> {
+  try {
+    const value: unknown = JSON.parse(
+      Buffer.from(cursor, "base64url").toString("utf8"),
+    );
+    if (
+      typeof value !== "object" ||
+      value === null ||
+      typeof (value as { id?: unknown }).id !== "string" ||
+      typeof (value as { updatedAt?: unknown }).updatedAt !== "string" ||
+      (value as { id: string }).id.length === 0 ||
+      (value as { updatedAt: string }).updatedAt.length === 0
+    ) {
+      throw new Error("invalid cursor shape");
+    }
+    return value as Pick<TaskRecord, "id" | "updatedAt">;
+  } catch {
+    throw new InvalidCursorError();
+  }
+}
+
+export class AppDatabase
+  implements
+    SessionTaskStore,
+    SessionDeletionStore,
+    SessionRuntimeStore,
+    SettingsStore,
+    SkillPreferenceStore
+{
   readonly #database: DatabaseSync;
   #closed = false;
 
@@ -156,14 +201,43 @@ export class AppDatabase {
          ORDER BY updated_at DESC, id ASC`,
       )
       .all()
-      .map((row) => ({
-        id: requiredString(row, "id"),
-        title: requiredString(row, "title"),
-        cwd: requiredString(row, "cwd"),
-        piSessionFile: optionalString(row, "pi_session_file"),
-        createdAt: requiredString(row, "created_at"),
-        updatedAt: requiredString(row, "updated_at"),
-      }));
+      .map((row) => taskFromRow(row));
+  }
+
+  listTaskPage(query: TaskPageQuery): TaskPage {
+    this.#assertOpen();
+    if (!Number.isInteger(query.pageSize) || query.pageSize < 1) {
+      throw new RangeError("Task page size must be a positive integer");
+    }
+
+    const cursor = query.cursor ? decodeTaskCursor(query.cursor) : undefined;
+    const rows = this.#database
+      .prepare(
+        `SELECT id, title, cwd, pi_session_file, created_at, updated_at
+         FROM tasks
+         WHERE (
+           ? IS NULL OR
+           updated_at < ? OR
+           (updated_at = ? AND id > ?)
+         )
+         ORDER BY updated_at DESC, id ASC
+         LIMIT ?`,
+      )
+      .all(
+        cursor?.updatedAt ?? null,
+        cursor?.updatedAt ?? null,
+        cursor?.updatedAt ?? null,
+        cursor?.id ?? null,
+        query.pageSize + 1,
+      )
+      .map((row) => taskFromRow(row));
+
+    const hasNextPage = rows.length > query.pageSize;
+    const items = hasNextPage ? rows.slice(0, query.pageSize) : rows;
+    return {
+      items,
+      nextCursor: hasNextPage ? encodeTaskCursor(items.at(-1)!) : null,
+    };
   }
 
   setSetting(key: string, value: unknown, updatedAt: string): void {
@@ -333,6 +407,14 @@ export class AppDatabase {
     return changedOne(statement, id);
   }
 
+  deleteSession(sessionId: string): boolean {
+    return this.transaction(() => {
+      const deleted = this.deleteTask(sessionId);
+      this.deleteSessionRuntime(sessionId);
+      return deleted;
+    });
+  }
+
   getAllSettings(): Record<string, string | boolean> {
     this.#assertOpen();
     const rows = this.#database
@@ -366,11 +448,7 @@ export class AppDatabase {
       .run(status, resultJson, updatedAt, commandId);
   }
 
-  getCommandReceipt(
-    commandId: string,
-  ):
-    | { status: CommandStatus; payloadHash: string; resultJson: string | null }
-    | undefined {
+  getCommandReceipt(commandId: string): StoredCommandReceipt | undefined {
     this.#assertOpen();
     const row = this.#database
       .prepare(
@@ -390,7 +468,7 @@ export class AppDatabase {
     commandId: string,
     payloadHash: string,
     createdAt: string,
-  ): ClaimCommandResult {
+  ): CommandClaimResult {
     this.#assertOpen();
     const inserted = changedOne(
       this.#database.prepare(

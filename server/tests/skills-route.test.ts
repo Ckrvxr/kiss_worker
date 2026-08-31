@@ -6,14 +6,14 @@ import { SkillCatalogSchema } from "@kiss-worker/protocol";
 import { Value } from "typebox/value";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { createCoreApp } from "../src/app.js";
-import { createBootstrapAuthority } from "../src/auth.js";
+import { createBootstrapAuthority } from "../src/transport/auth.js";
 import { SkillCatalogService } from "../src/application/skill-catalog-service.js";
 import { AppDatabase } from "../src/storage/database.js";
+import { createTestServer } from "./support/create-test-server.js";
 
 const HOST = "127.0.0.1:4173";
 const ORIGIN = `http://${HOST}`;
-const apps: Array<Awaited<ReturnType<typeof createCoreApp>>> = [];
+const apps: Array<Awaited<ReturnType<typeof createTestServer>>> = [];
 
 afterEach(async () => {
   await Promise.all(apps.splice(0).map((app) => app.close()));
@@ -33,7 +33,7 @@ describe("installed skills transport", () => {
 
     const database = new AppDatabase(":memory:");
     const credentials = createBootstrapAuthority();
-    const app = await createCoreApp({
+    const app = await createTestServer({
       bootstrapAuthority: credentials.authority,
       database,
       skillCatalogService: new SkillCatalogService(database, {
@@ -76,7 +76,7 @@ describe("installed skills transport", () => {
   });
 
   it("requires the local session before returning installed skills", async () => {
-    const app = await createCoreApp({
+    const app = await createTestServer({
       logger: false,
       serverInstanceId: "server-skills-auth",
     });

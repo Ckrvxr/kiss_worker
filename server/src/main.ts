@@ -3,18 +3,25 @@ import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import type { ServerInstanceId } from "@kiss-worker/protocol";
-import { createCoreApp } from "./app.js";
-import { createBootstrapAuthority } from "./auth.js";
+import type { AgentEvent, ServerInstanceId } from "@kiss-worker/protocol";
+import { createHttpServer } from "./transport/http-server.js";
+import { createBootstrapAuthority } from "./transport/auth.js";
 import { CommandService } from "./application/command-service.js";
+import { CommandDispatcher } from "./application/command-dispatcher.js";
+import { ModelCommandHandler } from "./application/model-command-handler.js";
+import { SessionCommandHandler } from "./application/session-command-handler.js";
+import { SettingsCommandHandler } from "./application/settings-command-handler.js";
 import { EventBroadcaster } from "./application/event-broadcaster.js";
 import { SessionService } from "./application/session-service.js";
+import { SessionQueryService } from "./application/session-query-service.js";
 import { SnapshotService } from "./application/snapshot.js";
 import { SkillCatalogService } from "./application/skill-catalog-service.js";
 import { SessionStateService } from "./application/session-state-service.js";
+import { EnvironmentIntegrityService } from "./application/environment-integrity-service.js";
 import { PiSdkAdapter } from "./pi/pi-sdk-adapter.js";
 import { SessionRegistry } from "./pi/session-registry.js";
 import { AppDatabase } from "./storage/database.js";
+import { SystemTrashSessionArtifactStore } from "./storage/session-artifacts.js";
 
 const LOOPBACK_HOST = "127.0.0.1";
 const DEFAULT_PORT = 0;
@@ -92,6 +99,7 @@ async function start(): Promise<void> {
     DEFAULT_PI_SESSION_DIR,
     "KISS_WORKER_PI_SESSION_DIR",
   );
+  const sessionArtifacts = new SystemTrashSessionArtifactStore(sessionDir);
   const skillCatalogService = new SkillCatalogService(database);
 
   const piAdapter = await PiSdkAdapter.create({
@@ -104,55 +112,81 @@ async function start(): Promise<void> {
   });
   const broadcaster = new EventBroadcaster(serverInstanceId);
   const sessionStateService = new SessionStateService(database, broadcaster);
+  sessionStateService.recoverStaleActivity();
+  const sessionQueryService = new SessionQueryService(
+    database,
+    sessionStateService,
+  );
 
-  const sessionRegistry = new SessionRegistry(piAdapter, (sessionId, event) => {
-    sessionStateService.applyAgentEvent(event);
-    broadcaster.broadcast({
-      type: "agent.event",
-      payload: event,
-    });
-  });
+  const sessionRegistry = new SessionRegistry<AgentEvent>(
+    piAdapter,
+    (sessionId, event) => {
+      sessionStateService.applyAgentEvent(event);
+      broadcaster.broadcast({
+        type: "agent.event",
+        payload: event,
+      });
+    },
+  );
 
   const sessionService = new SessionService(
     database,
     sessionRegistry,
     broadcaster,
     sessionStateService,
+    sessionArtifacts,
+  );
+  const commandDispatcher = new CommandDispatcher(
+    new SessionCommandHandler(sessionService),
+    new SettingsCommandHandler(
+      database,
+      sessionService,
+      broadcaster,
+      skillCatalogService,
+    ),
+    new ModelCommandHandler(piAdapter.controller, broadcaster),
   );
   const commandService = new CommandService(
     database,
-    sessionService,
+    commandDispatcher,
     broadcaster,
-    piAdapter.controller,
   );
   const snapshotService = new SnapshotService(
     database,
     serverInstanceId,
+    sessionQueryService,
     broadcaster,
     piAdapter.controller,
     sessionRegistry,
-    sessionStateService,
   );
 
-  const app = await createCoreApp({
-    bootstrapAuthority: bootstrap.authority,
-    database,
-    broadcaster,
-    sessionRegistry,
-    sessionService,
-    commandService,
-    sessionStateService,
-    skillCatalogService,
-    modelController: piAdapter.controller,
-    snapshotService,
-    logger: { stream: process.stderr },
-    serverInstanceId,
-    webRoot: readAbsolutePath(
-      process.env.KISS_WORKER_WEB_ROOT,
-      DEFAULT_WEB_ROOT,
-      "KISS_WORKER_WEB_ROOT",
-    ),
-  });
+  const app = await createHttpServer(
+    {
+      auth: bootstrap.authority,
+      commands: commandService,
+      environment: new EnvironmentIntegrityService(),
+      events: broadcaster,
+      sessions: sessionService,
+      sessionQuery: sessionQueryService,
+      skills: skillCatalogService,
+      snapshot: snapshotService,
+    },
+    {
+      logger: { stream: process.stderr },
+      shutdown: async () => {
+        try {
+          await sessionRegistry.dispose();
+        } finally {
+          database.close();
+        }
+      },
+      webRoot: readAbsolutePath(
+        process.env.KISS_WORKER_WEB_ROOT,
+        DEFAULT_WEB_ROOT,
+        "KISS_WORKER_WEB_ROOT",
+      ),
+    },
+  );
 
   const address = await app.listen({
     host: LOOPBACK_HOST,

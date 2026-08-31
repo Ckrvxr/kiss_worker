@@ -5,9 +5,13 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { ServerInstanceId } from "@kiss-worker/protocol";
 
+import { CommandDispatcher } from "../src/application/command-dispatcher.js";
 import { CommandService } from "../src/application/command-service.js";
 import { EventBroadcaster } from "../src/application/event-broadcaster.js";
+import { ModelCommandHandler } from "../src/application/model-command-handler.js";
+import { SessionCommandHandler } from "../src/application/session-command-handler.js";
 import { SessionService } from "../src/application/session-service.js";
+import { SettingsCommandHandler } from "../src/application/settings-command-handler.js";
 import { SkillCatalogService } from "../src/application/skill-catalog-service.js";
 import { SessionRegistry } from "../src/pi/session-registry.js";
 import { AppDatabase } from "../src/storage/database.js";
@@ -62,10 +66,17 @@ describe("skill commands", () => {
     });
     const commandService = new CommandService(
       database,
-      sessionService,
+      new CommandDispatcher(
+        new SessionCommandHandler(sessionService),
+        new SettingsCommandHandler(
+          database,
+          sessionService,
+          broadcaster,
+          skillCatalogService,
+        ),
+        new ModelCommandHandler(undefined, broadcaster),
+      ),
       broadcaster,
-      undefined,
-      skillCatalogService,
     );
     const events: unknown[] = [];
     broadcaster.subscribe((event) => events.push(JSON.parse(event)));
@@ -162,10 +173,17 @@ describe("skill commands", () => {
     });
     const commandService = new CommandService(
       database,
-      sessionService,
+      new CommandDispatcher(
+        new SessionCommandHandler(sessionService),
+        new SettingsCommandHandler(
+          database,
+          sessionService,
+          broadcaster,
+          skillCatalogService,
+        ),
+        new ModelCommandHandler(undefined, broadcaster),
+      ),
       broadcaster,
-      undefined,
-      skillCatalogService,
     );
     const skillId = skillCatalogService.catalog().groups[0]!.skills[0]!.id;
 

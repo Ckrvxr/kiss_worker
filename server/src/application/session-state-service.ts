@@ -11,7 +11,10 @@ import type {
 } from "@kiss-worker/protocol";
 
 import type { EventBroadcaster } from "./event-broadcaster.js";
-import type { AppDatabase, SessionRuntimeRecord } from "../storage/database.js";
+import type {
+  SessionRuntimeRecord,
+  SessionStateStore,
+} from "./storage-ports.js";
 
 const now = () => new Date().toISOString();
 
@@ -109,23 +112,23 @@ function legacyTimeline(current: SessionLiveTurn): SessionTimelineItem[] {
 }
 
 export class SessionStateService {
-  readonly #database: AppDatabase;
+  readonly #store: SessionStateStore;
   readonly #broadcaster: EventBroadcaster;
 
-  constructor(database: AppDatabase, broadcaster: EventBroadcaster) {
-    this.#database = database;
+  constructor(store: SessionStateStore, broadcaster: EventBroadcaster) {
+    this.#store = store;
     this.#broadcaster = broadcaster;
   }
 
   getState(sessionId: SessionId): SessionRuntimeRecord {
     return (
-      this.#database.getSessionRuntime(sessionId) ?? defaultRuntime(sessionId)
+      this.#store.getSessionRuntime(sessionId) ?? defaultRuntime(sessionId)
     );
   }
 
   getSummary(
     sessionId: SessionId,
-    task = this.#database.getTask(sessionId),
+    task = this.#store.getTask(sessionId),
   ): SessionSummary {
     if (!task) throw new Error(`Session not found: ${sessionId}`);
     const state = this.getState(sessionId);
@@ -147,11 +150,11 @@ export class SessionStateService {
   }
 
   resetSession(sessionId: SessionId): void {
-    this.#database.deleteSessionRuntime(sessionId);
+    this.#store.deleteSessionRuntime(sessionId);
   }
 
   deleteSession(sessionId: SessionId): void {
-    this.#database.deleteSessionRuntime(sessionId);
+    this.#store.deleteSessionRuntime(sessionId);
   }
 
   startTurn(sessionId: SessionId, turnId: string, prompt: string): void {
@@ -163,7 +166,7 @@ export class SessionStateService {
       liveTurn: createLiveTurn(turnId, prompt),
       updatedAt: now(),
     };
-    this.#database.upsertSessionRuntime(record);
+    this.#store.upsertSessionRuntime(record);
     this.#publishIfPossible(record);
   }
 
@@ -175,7 +178,7 @@ export class SessionStateService {
       executionState: "aborting" as const,
       updatedAt: now(),
     };
-    this.#database.upsertSessionRuntime(next);
+    this.#store.upsertSessionRuntime(next);
     this.#publishIfPossible(next);
   }
 
@@ -199,7 +202,7 @@ export class SessionStateService {
         : current.liveTurn,
       updatedAt: now(),
     };
-    this.#database.upsertSessionRuntime(next);
+    this.#store.upsertSessionRuntime(next);
     this.#publishIfPossible(next);
   }
 
@@ -229,13 +232,13 @@ export class SessionStateService {
         : null,
       updatedAt: now(),
     };
-    this.#database.upsertSessionRuntime(next);
+    this.#store.upsertSessionRuntime(next);
     this.#publishIfPossible(next);
   }
 
   applyAgentEvent(event: AgentEvent): void {
     const sessionId = event.sessionId as SessionId;
-    const current = this.#database.getSessionRuntime(sessionId);
+    const current = this.#store.getSessionRuntime(sessionId);
     if (!current) return;
     if (
       current.executionState === "idle" &&
@@ -312,7 +315,7 @@ export class SessionStateService {
       }
     }
 
-    this.#database.upsertSessionRuntime(next);
+    this.#store.upsertSessionRuntime(next);
     if (
       current.executionState !== next.executionState ||
       current.attentionState !== next.attentionState
@@ -322,7 +325,7 @@ export class SessionStateService {
   }
 
   markRead(sessionId: SessionId, turnId?: string): boolean {
-    const changed = this.#database.markSessionAttentionRead(
+    const changed = this.#store.markSessionAttentionRead(
       sessionId,
       turnId,
       now(),
@@ -332,7 +335,7 @@ export class SessionStateService {
   }
 
   recoverStaleActivity(updatedAt = now()): void {
-    for (const current of this.#database.listSessionRuntimes()) {
+    for (const current of this.#store.listSessionRuntimes()) {
       if (current.executionState === "idle") continue;
       const liveTurn = current.liveTurn
         ? { ...current.liveTurn, status: "unknown" as const }
@@ -348,7 +351,7 @@ export class SessionStateService {
         liveTurn,
         updatedAt,
       };
-      this.#database.upsertSessionRuntime(next);
+      this.#store.upsertSessionRuntime(next);
     }
   }
 
@@ -435,22 +438,24 @@ export class SessionStateService {
   }
 
   #publishIfPossible(record: SessionRuntimeRecord): void {
-    const task = this.#database.getTask(record.sessionId);
+    const task = this.#store.getTask(record.sessionId);
     if (!task) return;
     this.#broadcaster.incrementRevision();
     this.#broadcaster.broadcast({
       type: "session.updated",
       payload: {
-        id: record.sessionId,
+        id: record.sessionId as SessionId,
         title: task.title,
         cwd: task.cwd,
         updatedAt: task.updatedAt,
         isStreaming: record.executionState !== "idle",
         executionState: record.executionState,
         attentionState: record.attentionState,
-        ...(record.activeTurnId ? { activeTurnId: record.activeTurnId } : {}),
+        ...(record.activeTurnId
+          ? { activeTurnId: record.activeTurnId as TurnId }
+          : {}),
         ...(record.attentionTurnId
-          ? { attentionTurnId: record.attentionTurnId }
+          ? { attentionTurnId: record.attentionTurnId as TurnId }
           : {}),
       },
     });

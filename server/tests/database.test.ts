@@ -21,6 +21,53 @@ async function databasePath() {
 }
 
 describe("AppDatabase", () => {
+  it("lists task pages with a stable cursor over updatedAt and id", () => {
+    const database = new AppDatabase(":memory:");
+    databases.push(database);
+
+    const tasks = [
+      {
+        id: "task-1",
+        title: "First task",
+        cwd: "/tmp/project",
+        piSessionFile: null,
+        createdAt: "2026-08-29T00:00:00.000Z",
+        updatedAt: "2026-08-29T01:00:00.000Z",
+      },
+      {
+        id: "task-2",
+        title: "Second task",
+        cwd: "/tmp/project",
+        piSessionFile: null,
+        createdAt: "2026-08-29T00:01:00.000Z",
+        updatedAt: "2026-08-29T02:00:00.000Z",
+      },
+      {
+        id: "task-3",
+        title: "Third task",
+        cwd: "/tmp/project",
+        piSessionFile: null,
+        createdAt: "2026-08-29T00:02:00.000Z",
+        updatedAt: "2026-08-29T03:00:00.000Z",
+      },
+    ];
+    for (const task of tasks) database.upsertTask(task);
+
+    const firstPage = database.listTaskPage({ pageSize: 2 });
+    expect(firstPage.items.map((task) => task.id)).toEqual([
+      "task-3",
+      "task-2",
+    ]);
+    expect(firstPage.nextCursor).toEqual(expect.any(String));
+
+    const secondPage = database.listTaskPage({
+      cursor: firstPage.nextCursor!,
+      pageSize: 2,
+    });
+    expect(secondPage.items.map((task) => task.id)).toEqual(["task-1"]);
+    expect(secondPage.nextCursor).toBeNull();
+  });
+
   it("persists task metadata and JSON settings across a restart", async () => {
     const path = await databasePath();
     const first = new AppDatabase(path);

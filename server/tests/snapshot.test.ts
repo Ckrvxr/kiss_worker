@@ -6,15 +6,15 @@ import { AppSnapshotSchema } from "@kiss-worker/protocol";
 import { Value } from "typebox/value";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { createCoreApp } from "../src/app.js";
-import { createBootstrapAuthority } from "../src/auth.js";
+import { createBootstrapAuthority } from "../src/transport/auth.js";
 import { EventBroadcaster } from "../src/application/event-broadcaster.js";
 import { AppDatabase } from "../src/storage/database.js";
 import type { ServerInstanceId, TurnId } from "@kiss-worker/protocol";
+import { createTestServer } from "./support/create-test-server.js";
 
 const HOST = "127.0.0.1:4173";
 const ORIGIN = `http://${HOST}`;
-const apps: Array<Awaited<ReturnType<typeof createCoreApp>>> = [];
+const apps: Array<Awaited<ReturnType<typeof createTestServer>>> = [];
 
 afterEach(async () => {
   await Promise.all(apps.splice(0).map((app) => app.close()));
@@ -26,7 +26,7 @@ async function authenticatedApp(
   broadcaster?: EventBroadcaster,
 ) {
   const credential = createBootstrapAuthority();
-  const app = await createCoreApp({
+  const app = await createTestServer({
     bootstrapAuthority: credential.authority,
     database,
     logger: false,
@@ -48,8 +48,68 @@ async function authenticatedApp(
 }
 
 describe("application snapshot transport", () => {
+  it("returns session summaries through a cursor-paginated endpoint", async () => {
+    const database = new AppDatabase(":memory:");
+    for (const [id, hour] of [
+      ["session-1", "01"],
+      ["session-2", "02"],
+      ["session-3", "03"],
+    ] as const) {
+      database.upsertTask({
+        id,
+        title: id,
+        cwd: "/tmp/project",
+        piSessionFile: null,
+        createdAt: `2026-08-31T00:00:00.000Z`,
+        updatedAt: `2026-08-31T${hour}:00:00.000Z`,
+      });
+    }
+    const { app, cookie } = await authenticatedApp(database);
+
+    const firstPage = await app.inject({
+      method: "GET",
+      url: "/api/sessions?pageSize=2",
+      headers: { host: HOST, cookie },
+    });
+    const firstBody = firstPage.json();
+
+    expect(firstPage.statusCode).toBe(200);
+    expect(firstBody.items.map((item: { id: string }) => item.id)).toEqual([
+      "session-3",
+      "session-2",
+    ]);
+    expect(firstBody.nextCursor).toEqual(expect.any(String));
+
+    const secondPage = await app.inject({
+      method: "GET",
+      url: `/api/sessions?pageSize=2&cursor=${encodeURIComponent(firstBody.nextCursor)}`,
+      headers: { host: HOST, cookie },
+    });
+
+    expect(secondPage.statusCode).toBe(200);
+    expect(
+      secondPage.json().items.map((item: { id: string }) => item.id),
+    ).toEqual(["session-1"]);
+    expect(secondPage.json().nextCursor).toBeNull();
+  });
+
+  it("rejects an invalid session cursor as a validation error", async () => {
+    const { app, cookie } = await authenticatedApp(new AppDatabase(":memory:"));
+
+    const response = await app.inject({
+      method: "GET",
+      url: "/api/sessions?cursor=not-a-valid-cursor",
+      headers: { host: HOST, cookie },
+    });
+
+    expect(response.statusCode).toBe(422);
+    expect(response.json().error).toMatchObject({
+      code: "VALIDATION_ERROR",
+    });
+  });
+
   it("requires authentication", async () => {
-    const app = await createCoreApp({
+    const app = await createTestServer({
       logger: false,
       serverInstanceId: "server-snapshot",
     });

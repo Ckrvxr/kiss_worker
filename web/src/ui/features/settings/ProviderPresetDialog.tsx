@@ -1,5 +1,5 @@
 import { For, Show, createSignal } from "solid-js";
-import type { AgentProviderPreset } from "../../../bridge/agent-contract";
+import type { AgentProviderPreset } from "../../../client/agent-contract";
 import { useI18n } from "../../../i18n/i18n";
 
 export type ProviderPresetDialogProps = {

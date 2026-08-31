@@ -1,4 +1,4 @@
-import type { AgentSessionRecord } from "../../../bridge/agent-contract";
+import type { AgentSessionRecord } from "../../../client/agent-contract";
 
 export type SessionRecord = AgentSessionRecord;
 

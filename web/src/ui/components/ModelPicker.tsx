@@ -1,5 +1,5 @@
 import { For, Show, createMemo, createSignal } from "solid-js";
-import type { AgentModel, ThinkingLevel } from "../../bridge/agent-contract";
+import type { AgentModel, ThinkingLevel } from "../../client/agent-contract";
 import { useI18n } from "../../i18n/i18n";
 import { Icon } from "./Icon";
 

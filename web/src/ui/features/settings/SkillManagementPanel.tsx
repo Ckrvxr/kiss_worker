@@ -1,11 +1,11 @@
 import { For, Show, createSignal, onCleanup, onMount } from "solid-js";
 import type { SkillCatalog, SkillScope } from "@kiss-worker/protocol";
 
-import type { AgentBridge } from "../../../bridge/agent-contract";
+import type { AgentClient } from "../../../client/agent-contract";
 import { useI18n } from "../../../i18n/i18n";
 
 export type SkillManagementPanelProps = {
-  agentBridge?: AgentBridge;
+  agentBridge?: AgentClient;
   onFeedback?: (message: string) => void;
 };
 

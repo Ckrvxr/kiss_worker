@@ -3,7 +3,7 @@ import type {
   AgentModel,
   AgentModelOrderMode,
   AgentProvider,
-} from "../../../bridge/agent-contract";
+} from "../../../client/agent-contract";
 import { useI18n, type Translate } from "../../../i18n/i18n";
 import { Icon } from "../../components/Icon";
 

@@ -505,7 +505,9 @@ try {
     richConversationState.processSurface.background !==
       "rgba(255, 253, 249, 0.76)" ||
     richConversationState.processSurface.border !== "solid" ||
-    !richConversationState.processSurface.boxShadow.includes("rgba(72, 108, 78, 0.05)")
+    !richConversationState.processSurface.boxShadow.includes(
+      "rgba(72, 108, 78, 0.05)",
+    )
   ) {
     throw new Error(
       `Conversation should render one stable rich answer: ${JSON.stringify(richConversationState)}`,
@@ -514,28 +516,20 @@ try {
 
   const floatingHeaderState = readBrowserJson(
     `JSON.stringify({
-      headerChildren: Array.from(document.querySelector('.conversation-view__header')?.children ?? []).map((child) => child.className),
-      headerHeight: document.querySelector('.conversation-view__header')?.getBoundingClientRect().height,
-      headerPosition: getComputedStyle(document.querySelector('.conversation-view__header')).position,
+      headerPresent: Boolean(document.querySelector('.conversation-view__header')),
+      statusPresent: Boolean(document.querySelector('.conversation-status-light')),
+      titlePresent: Boolean(document.querySelector('.conversation-view__title-card')),
       messagesPaddingTop: getComputedStyle(document.querySelector('.conversation-view__messages')).paddingTop,
-      statusCard: document.querySelector('.conversation-status-light')?.parentElement === document.querySelector('.conversation-view__header'),
-      titleCard: document.querySelector('.conversation-view h1')?.parentElement?.classList.contains('conversation-view__title-card'),
-      titleOverflow: getComputedStyle(document.querySelector('.conversation-view h1')).textOverflow,
-      titleWhitespace: getComputedStyle(document.querySelector('.conversation-view h1')).whiteSpace,
     })`,
   );
   if (
-    floatingHeaderState.headerChildren.length !== 2 ||
-    floatingHeaderState.statusCard !== true ||
-    floatingHeaderState.titleCard !== true ||
-    floatingHeaderState.headerPosition !== "absolute" ||
-    floatingHeaderState.messagesPaddingTop !== "82px" ||
-    floatingHeaderState.headerHeight >= 90 ||
-    floatingHeaderState.titleOverflow !== "ellipsis" ||
-    floatingHeaderState.titleWhitespace !== "nowrap"
+    floatingHeaderState.headerPresent !== false ||
+    floatingHeaderState.statusPresent !== false ||
+    floatingHeaderState.titlePresent !== false ||
+    !floatingHeaderState.messagesPaddingTop.startsWith("44px")
   ) {
     throw new Error(
-      `Conversation header should use two compact floating cards: ${JSON.stringify(floatingHeaderState)}`,
+      `Conversation should keep the deleted header cards absent: ${JSON.stringify(floatingHeaderState)}`,
     );
   }
 
@@ -588,6 +582,10 @@ try {
   }
 
   runBrowser(["click", ".conversation-process-toggle"]);
+  runBrowser([
+    "eval",
+    `document.querySelector('.conversation-process[aria-hidden="false"] .conversation-process__step[data-kind="tool"] .conversation-process__step-toggle')?.click()`,
+  ]);
   runBrowser(["wait", "--text", "details.diff"]);
   const structuredToolState = readBrowserJson(
     `JSON.stringify({
@@ -623,11 +621,8 @@ try {
     `JSON.stringify({
       mode: document.querySelector('.sidebar')?.dataset.layoutMode,
       header: (() => {
-        const status = document.querySelector('.conversation-status-light')?.getBoundingClientRect();
-        const title = document.querySelector('.conversation-view__title-card')?.getBoundingClientRect();
         return {
-          sameRow: Boolean(status && title && Math.abs(status.top - title.top) <= 1),
-          titleWidth: title?.width,
+          present: Boolean(document.querySelector('.conversation-view__header')),
         };
       })(),
       composer: (() => {
@@ -640,12 +635,9 @@ try {
   if (conversationResponsiveState.mode !== "topbar") {
     throw new Error("Conversation should use topbar navigation below 500px");
   }
-  if (
-    !conversationResponsiveState.header?.sameRow ||
-    conversationResponsiveState.header.titleWidth <= 0
-  ) {
+  if (conversationResponsiveState.header?.present !== false) {
     throw new Error(
-      `Conversation header cards should stay in one row at 499px: ${JSON.stringify(conversationResponsiveState.header)}`,
+      `Conversation header should remain absent at 499px: ${JSON.stringify(conversationResponsiveState.header)}`,
     );
   }
   if (
@@ -704,8 +696,22 @@ try {
   }
 
   runBrowser([
-    "click",
-    ".conversation-message--assistant:last-of-type .conversation-process-toggle",
+    "eval",
+    `(() => {
+      const toggle = [...document.querySelectorAll('.conversation-message--assistant')]
+        .at(-1)
+        ?.querySelector('.conversation-process-toggle');
+      if (toggle?.getAttribute('aria-expanded') !== 'true') toggle?.click();
+    })()`,
+  ]);
+  runBrowser([
+    "eval",
+    `(() => {
+      const toggle = [...document.querySelectorAll('.conversation-message--assistant')]
+        .at(-1)
+        ?.querySelector('.conversation-process__step[data-kind="thinking"] .conversation-process__step-toggle');
+      if (toggle?.getAttribute('aria-expanded') !== 'true') toggle?.click();
+    })()`,
   ]);
   runBrowser(["wait", "--text", "先确认当前项目状态"]);
   const expandedPageText = runBrowser(["eval", "document.body.innerText"]);

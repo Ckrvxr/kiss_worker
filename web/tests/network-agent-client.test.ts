@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import type { AgentEvent } from "../src/bridge/agent-contract";
+import type { AgentEvent } from "../src/client/agent-contract";
 import { NetworkAgentClient } from "../src/client/network-client";
 
 describe("NetworkAgentClient", () => {
@@ -136,7 +136,12 @@ describe("NetworkAgentClient", () => {
         return {
           ok: true,
           status: 200,
-          json: async () => ({ state: "succeeded", result: catalog }),
+          json: async () => ({
+            clientCommandId: "cmd-test",
+            state: "succeeded",
+            acceptedRevision: 1,
+            result: catalog,
+          }),
         };
       },
     ) as unknown as typeof fetch;
@@ -182,7 +187,12 @@ describe("NetworkAgentClient", () => {
         return {
           ok: true,
           status: 200,
-          json: async () => ({ state: "succeeded", result: catalog }),
+          json: async () => ({
+            clientCommandId: "cmd-test",
+            state: "succeeded",
+            acceptedRevision: 1,
+            result: catalog,
+          }),
         };
       },
     ) as unknown as typeof fetch;
@@ -212,7 +222,12 @@ describe("NetworkAgentClient", () => {
         return {
           ok: true,
           status: 200,
-          json: async () => ({ state: "succeeded", result: catalog }),
+          json: async () => ({
+            clientCommandId: "cmd-test",
+            state: "succeeded",
+            acceptedRevision: 1,
+            result: catalog,
+          }),
         };
       },
     ) as unknown as typeof fetch;
@@ -250,7 +265,12 @@ describe("NetworkAgentClient", () => {
         return {
           ok: true,
           status: 200,
-          json: async () => ({ state: "succeeded", result: catalog }),
+          json: async () => ({
+            clientCommandId: "cmd-test",
+            state: "succeeded",
+            acceptedRevision: 1,
+            result: catalog,
+          }),
         };
       },
     ) as unknown as typeof fetch;
@@ -281,7 +301,12 @@ describe("NetworkAgentClient", () => {
         return {
           ok: true,
           status: 200,
-          json: async () => ({ state: "succeeded", result: catalog }),
+          json: async () => ({
+            clientCommandId: "cmd-test",
+            state: "succeeded",
+            acceptedRevision: 1,
+            result: catalog,
+          }),
         };
       },
     ) as unknown as typeof fetch;
@@ -305,7 +330,9 @@ describe("NetworkAgentClient", () => {
           ok: true,
           status: 200,
           json: async () => ({
+            clientCommandId: "cmd-test",
             state: "succeeded",
+            acceptedRevision: 1,
             result: {
               cwd: "/project",
               history: {
@@ -344,7 +371,9 @@ describe("NetworkAgentClient", () => {
           ok: true,
           status: 200,
           json: async () => ({
+            clientCommandId: "cmd-test",
             state: "succeeded",
+            acceptedRevision: 1,
             result: {
               cwd: "/project",
               history: { messages: [] },
@@ -538,5 +567,116 @@ describe("NetworkAgentClient", () => {
         value: originalWebSocket,
       });
     }
+  });
+
+  it("ignores malformed websocket events instead of dispatching untrusted data", async () => {
+    const originalWebSocket = window.WebSocket;
+    class MockWebSocket {
+      static instances: MockWebSocket[] = [];
+      readonly OPEN = 1;
+      readyState = 1;
+      onmessage: ((event: MessageEvent) => void) | null = null;
+      onclose: (() => void) | null = null;
+
+      constructor() {
+        MockWebSocket.instances.push(this);
+      }
+
+      close() {
+        this.readyState = 3;
+      }
+
+      emit(event: unknown) {
+        this.onmessage?.({ data: JSON.stringify(event) } as MessageEvent);
+      }
+    }
+    Object.defineProperty(window, "WebSocket", {
+      configurable: true,
+      value: MockWebSocket,
+    });
+
+    globalThis.fetch = vi.fn(async (url: RequestInfo | URL) => {
+      const path = String(url);
+      if (path.includes("/api/auth/session")) {
+        return { ok: true, status: 200, json: async () => ({}) };
+      }
+      if (path.includes("/api/snapshot")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            serverInstanceId: "srv-1",
+            stateRevision: 0,
+            eventSequence: 0,
+            recentSessions: { items: [], nextCursor: null },
+            settings: {},
+            modelCatalog: {
+              providers: [],
+              providerPresets: [],
+              models: [],
+              availableModels: [],
+            },
+            runtime: { activeSessionIds: [] },
+          }),
+        };
+      }
+      return { ok: false, status: 404, json: async () => ({}) };
+    }) as unknown as typeof fetch;
+
+    try {
+      const received: AgentEvent[] = [];
+      const client = new NetworkAgentClient("http://127.0.0.1:4173");
+      client.subscribe((event) => received.push(event));
+      await client.initialize();
+      MockWebSocket.instances[0]?.emit({ type: "agent.event", payload: {} });
+
+      expect(received).toEqual([]);
+    } finally {
+      Object.defineProperty(window, "WebSocket", {
+        configurable: true,
+        value: originalWebSocket,
+      });
+    }
+  });
+
+  it("maps the UI modelId to the shared protocol id field", async () => {
+    const catalog = {
+      providers: [],
+      providerPresets: [],
+      models: [],
+      availableModels: [],
+    };
+    let postedCommand: { command: Record<string, unknown> } | undefined;
+    globalThis.fetch = vi.fn(
+      async (_url: RequestInfo | URL, init?: RequestInit) => {
+        postedCommand = JSON.parse(String(init?.body)) as typeof postedCommand;
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            clientCommandId: "cmd-test",
+            state: "succeeded",
+            acceptedRevision: 1,
+            result: catalog,
+          }),
+        };
+      },
+    ) as unknown as typeof fetch;
+
+    const client = new NetworkAgentClient("http://127.0.0.1:4173");
+    await client.saveModel({
+      providerId: "openrouter",
+      modelId: "gpt-5",
+      contextWindow: 128000,
+      maxTokens: 4096,
+      input: ["text"],
+      reasoning: true,
+    });
+
+    expect(postedCommand?.command).toMatchObject({
+      type: "model.save_model",
+      config: { providerId: "openrouter", id: "gpt-5" },
+    });
+    expect(postedCommand?.command).not.toHaveProperty("config.modelId");
   });
 });

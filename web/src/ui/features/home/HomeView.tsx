@@ -13,7 +13,7 @@ import type {
   AgentModel,
   AgentModelCatalog,
   ThinkingLevel,
-} from "../../../bridge/agent-contract";
+} from "../../../client/agent-contract";
 import { useI18n } from "../../../i18n/i18n";
 
 export type { FolderPicker } from "../../components/TaskComposer";

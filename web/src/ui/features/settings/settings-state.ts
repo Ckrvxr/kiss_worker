@@ -4,13 +4,11 @@ import {
   type SettingsGroup,
 } from "./settings-data";
 import type { LocalePreference } from "../../../i18n/i18n";
-import type {
-  StartupSessionPreference,
-  StartupWindowMode,
-} from "../../../bridge/agent-contract";
 
 export type SettingsValue = string | boolean;
 export type SettingsValues = Record<string, SettingsValue>;
+export type StartupWindowMode = "restore-last" | "default";
+export type StartupSessionPreference = "new-session" | "last-session";
 export const SETTINGS_STORAGE_KEY = "kiss-worker.settings";
 
 export type StartupRoute =

@@ -3,29 +3,16 @@
 ### 环境要求
 
 - macOS
-- Node.js。通过官方 npm 包安装 Pi 时，需要 Node.js `>=22.19.0`
+- Node.js `>=24`
 - npm、CMake 和 Qt 6.9+
 - Go Task
-- 系统中可执行的真实 Pi 程序（用于定位对应的 Pi SDK，PATH 提供或由环境变量指定）
-
-Pi 不随仓库提交，也不会由 Task 自动安装。
 
 ### 安装依赖
 
 ```sh
 brew install go-task
-npm install --prefix web
+npm install
 ```
-
-推荐通过 npm 安装系统 Pi：
-
-```sh
-npm install -g --ignore-scripts @earendil-works/pi-coding-agent
-export KISS_WORKER_PI_PROGRAM="$(command -v pi)"
-test -x "$KISS_WORKER_PI_PROGRAM"
-```
-
-也可以使用自行下载或构建的真实 Pi，但必须通过 `KISS_WORKER_PI_PROGRAM` 指向可执行文件的绝对路径。项目不再携带或自动发现工作区内的 `pi/`。
 
 ### 启动开发环境
 
@@ -33,39 +20,36 @@ test -x "$KISS_WORKER_PI_PROGRAM"
 task dev
 ```
 
-`task dev` 会启动前端和桌面宿主，并连接 PATH 中的系统 Pi。若需要使用其他版本，`KISS_WORKER_PI_PROGRAM` 可指定某个真实 Pi 的绝对路径；如果系统 Pi 不存在，命令会直接失败。
+`task dev` 会启动 Vite、Node Core 和桌面宿主。Node Core 在同一进程直接加载 Pi SDK，不再启动额外的 Pi 转发进程。
 
 ## Pi 配置
 
-开发期可以通过环境变量选择 provider、model 和思考强度；API Key/OAuth 请在设置页完成。模型接入首次为空，打开“添加供应商”后从 Pi 预设中一次选择一个并确认添加；自定义供应商仍通过同一对话框进入：
+开发期通过设置页选择 provider、model 和思考强度；API Key/OAuth 也只在设置页完成。Node Core 的目录可以按需覆盖：
 
-| 环境变量                        | 默认值                  | 作用                             |
-| ------------------------------- | ----------------------- | -------------------------------- |
-| `KISS_WORKER_PI_PROGRAM`        | 自动发现                | 覆盖自动发现的真实 Pi 可执行文件 |
-| `KISS_WORKER_UI_URL`            | `http://127.0.0.1:4173` | 桌面宿主要加载的本地 UI 地址     |
-| `KISS_WORKER_PI_PROVIDER`       | 空；由设置页选择        | 模型 provider                    |
-| `KISS_WORKER_PI_MODEL`          | 空；由设置页选择        | 使用的模型                       |
-| `KISS_WORKER_PI_THINKING_LEVEL` | 空；由设置页选择        | 思考强度                         |
+| 环境变量                     | 默认值                                           | 作用                         |
+| ---------------------------- | ------------------------------------------------ | ---------------------------- |
+| `KISS_WORKER_DATABASE_PATH`  | `~/.local/share/kiss_worker_beta/ui/app.sqlite3` | SQLite 应用数据路径          |
+| `KISS_WORKER_PI_AGENT_DIR`   | `~/.config/kiss_worker_beta/pi`                  | Pi 配置、模型和凭据根目录    |
+| `KISS_WORKER_PI_SESSION_DIR` | `~/.local/share/kiss_worker_beta/pi/sessions`    | Pi 原生会话目录              |
+| `KISS_WORKER_WEB_ROOT`       | 构建后的 `web/dist`                              | Node 提供的 Web 静态资源目录 |
 
-思考强度支持 `off`、`minimal`、`low`、`medium`、`high`、`xhigh` 和 `max`。模型、认证和会话均由系统 Node.js 启动的 Pi SDK sidecar 处理。
+开发脚本另使用 `KISS_WORKER_UI_URL` 指定桌面宿主要加载的本地 URL；它不改变 Node Core 的业务协议。
+
+思考强度支持 `off`、`minimal`、`low`、`medium`、`high`、`xhigh` 和 `max`。模型、认证和会话均由 Node Core 进程中的 Pi SDK 处理。
 
 设置页通过 Pi SDK 动态显示已添加的 OAuth/API provider；未添加的内置 provider 只作为可选预设返回。API Key 由 Pi 写入应用私有 `auth.json`，OAuth 复用 Pi provider 的原生流程；Web UI 不持久化密钥。模型选择器位于文件夹选择右侧，reasoning 模型会显示思考强度按钮。
 
-Web 界面支持简体中文和 English。默认跟随系统语言，也可以在设置 · 常规 · 语言中显式选择；选择会立即生效，并由 Qt 宿主保存到应用专用 UI 配置，重启后恢复。Web 的 `localStorage` 仍作为无原生桥接时的回退存储。动态供应商名、模型 ID、别称和用户输入保持原文。未来 macOS 菜单和托盘应复用 `web/src/i18n/locales/` 中的 key，不要另建一套文案。
+Web 界面支持简体中文和 English。默认跟随系统语言，也可以在设置 · 常规 · 语言中显式选择；选择会立即生效，并保存到 Node Core 的 SQLite 设置表，重启后恢复。Web 的 `localStorage` 只允许保存非权威的界面偏好。动态供应商名、模型 ID、别称和用户输入保持原文。未来 macOS 菜单和托盘应复用 `web/src/i18n/locales/` 中的 key，不要另建一套文案。
 
 “模型接入”页面打开时只读取已添加供应商的目录，切换供应商时只刷新当前供应商；添加预设后才会首次加载该供应商。内置供应商的目录刷新由 Pi SDK 负责；自定义供应商使用基础地址对应的 `/models`（也可单独填写模型列表地址），并通过 Pi SDK 的 provider 处理实际模型请求。自定义 API 格式使用 Anthropic Messages (`/v1/messages`)、Chat Completions (`/chat/completions`) 或 Responses (`/responses`)；模型也可以手动添加或编辑。关闭的供应商/模型只隐藏，不删除；显式删除已添加供应商会移除其本地接入状态；远端消失的模型会保留并标记为不可用。
 
-例如，使用 OpenRouter：
+Node Core 默认只监听 loopback。需要单独启动服务时可直接运行：
 
 ```sh
-KISS_WORKER_PI_PROVIDER=openrouter \
-KISS_WORKER_PI_MODEL=poolside/laguna-s-2.1:free \
-KISS_WORKER_PI_PROGRAM=/absolute/path/to/pi \
-KISS_WORKER_UI_URL=http://127.0.0.1:4173 \
-qt/build/kiss_worker_qt
+npm run dev --workspace @kiss-worker/server
 ```
 
-启动后在设置页完成 provider 的 API Key 或 OAuth 接入，再在文件夹选择右侧选择模型。
+启动后在设置页完成 provider 的 API Key 或 OAuth 接入，再选择文件夹和模型。
 
 ## 常用命令
 
@@ -95,7 +79,7 @@ ctest --test-dir qt/build --output-on-failure
 
 ## 测试
 
-前端使用 Vitest、jsdom 和 Solid testing library。Qt 部分使用 CTest，sidecar 边界测试使用 fake Node sidecar，另有真实 Pi SDK 临时目录测试。浏览器 E2E 使用 `agent-browser`，覆盖选择目录、创建会话、进入对话、发送后续消息和返回 Home 等流程。
+前端使用 Vitest、jsdom 和 Solid testing library；Node Core 使用应用服务、SQLite、HTTP/WebSocket 和 Pi adapter 测试；Qt 部分使用 CTest。浏览器 E2E 使用 `agent-browser`，覆盖选择目录、创建会话、进入对话、发送后续消息和返回 Home 等流程。
 
 运行完整的前端与 Qt 测试：
 
@@ -108,10 +92,11 @@ task test
 ```text
 .
 ├── web/       # Solid.js 界面、前端测试和开发脚本
-├── qt/        # macOS 桌面宿主和 Qt 测试
+├── server/    # Node Core、应用服务、Pi adapter、SQLite 和 HTTP/WS transport
+├── qt/        # Qt 桌面宿主和 Qt 测试
 ├── docs/      # 开发运行和数据管理说明
 ├── SPEC-*.md  # 界面与运行能力的规格文件
-└── tasks/     # 实施计划、roadmap 和待办
+└── packages/  # 共享协议和运行时 schema
 ```
 
 前端主要页面位于 `web/src/ui/features/`，通用输入区域位于 `web/src/ui/components/`。桌面宿主的构建定义在 `qt/CMakeLists.txt`。

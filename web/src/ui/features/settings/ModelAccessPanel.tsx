@@ -7,13 +7,13 @@ import {
   onMount,
 } from "solid-js";
 import type {
-  AgentBridge,
+  AgentClient,
   AgentModel,
   AgentModelCatalog,
   AgentModelOrder,
   AgentModelOrderMode,
   AgentProvider,
-} from "../../../bridge/agent-contract";
+} from "../../../client/agent-contract";
 import { useI18n } from "../../../i18n/i18n";
 import { Icon } from "../../components/Icon";
 import { ModelConfigDialog } from "./ModelConfigDialog";
@@ -21,7 +21,7 @@ import { ProviderCard } from "./ProviderCard";
 import { ProviderConfigDialog } from "./ProviderConfigDialog";
 
 export type ModelAccessPanelProps = {
-  agentBridge?: AgentBridge;
+  agentBridge?: AgentClient;
   onCatalogChange?: (catalog: AgentModelCatalog) => void;
   onFeedback?: (message: string | undefined) => void;
 };
@@ -308,7 +308,7 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
   };
 
   const saveProvider = async (
-    input: Parameters<NonNullable<AgentBridge["saveCustomProvider"]>>[0],
+    input: Parameters<NonNullable<AgentClient["saveCustomProvider"]>>[0],
     apiKey?: string,
   ) => {
     if (!props.agentBridge?.saveCustomProvider) return;
@@ -422,7 +422,7 @@ export function ModelAccessPanel(props: ModelAccessPanelProps) {
   };
 
   const saveModel = async (
-    input: Parameters<NonNullable<AgentBridge["saveModel"]>>[0],
+    input: Parameters<NonNullable<AgentClient["saveModel"]>>[0],
     providerId: string,
   ) => {
     if (!props.agentBridge?.saveModel) return;

@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/dom";
 import { render } from "@solidjs/testing-library";
 import { describe, expect, it, vi } from "vitest";
 import { ConversationView } from "../src/ui/features/conversation/ConversationView";
-import { createExplicitTestBridge } from "./support/test-agent-bridge";
+import { createExplicitTestBridge } from "./support/test-agent-client";
 
 const task = {
   id: "task-1",

@@ -1,0 +1,257 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Kiss Worker 重构后分离式架构",
+    "output": "refactored-architecture.html",
+    "locale": "zh-CN",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/Ckrvxr/kiss_worker.git",
+      "revision": "e9c5ddf3121b29ef0fd707f8c18852fcb26fd4cc"
+    },
+    "views": [
+      {
+        "id": "runtime-path",
+        "label": "运行时主链路",
+        "focus": ["web-ui", "node-transport", "app-core", "sqlite", "pi-adapter", "pi-sdk"],
+        "note": "业务请求统一进入 Node Core，由应用层协调 SQLite 与 Pi SDK。"
+      },
+      {
+        "id": "boundary-ownership",
+        "label": "边界与职责",
+        "focus": ["qt-shell", "node-transport", "app-core", "platform", "protocol"],
+        "note": "Qt 只负责宿主能力，Transport 负责协议，Application 负责业务。"
+      },
+      {
+        "id": "storage-and-runtime",
+        "label": "状态与运行时",
+        "focus": ["app-core", "sqlite", "pi-adapter", "pi-sdk", "platform"],
+        "note": "应用元数据进入 SQLite，Pi 会话和凭据通过适配器管理。"
+      }
+    ]
+  },
+  "components": [
+    {
+      "id": "web-ui",
+      "type": "frontend",
+      "label": "Official Web UI",
+      "sublabel": "Solid.js + OfficialClient",
+      "tag": "交互 / 展示",
+      "pos": [40, 210],
+      "size": [230, 112],
+      "sources": [{ "path": "web/src/main.tsx", "line": 1 }]
+    },
+    {
+      "id": "qt-shell",
+      "type": "frontend",
+      "label": "Qt Desktop Shell",
+      "sublabel": "WebView + NativeShell",
+      "tag": "宿主 / 原生能力",
+      "pos": [40, 500],
+      "size": [230, 112],
+      "sources": [{ "path": "qt/src/main.cpp", "line": 86 }]
+    },
+    {
+      "id": "protocol",
+      "type": "messagebus",
+      "label": "Shared Protocol",
+      "sublabel": "Commands / Events / Schemas",
+      "tag": "唯一线协议",
+      "pos": [40, 50],
+      "size": [250, 112],
+      "sources": [{ "path": "packages/protocol/src/index.ts", "line": 759 }]
+    },
+    {
+      "id": "node-transport",
+      "type": "backend",
+      "label": "Node Transport",
+      "sublabel": "HTTP / WebSocket / Auth",
+      "tag": "边界适配",
+      "pos": [370, 210],
+      "size": [250, 112]
+    },
+    {
+      "id": "app-core",
+      "type": "backend",
+      "label": "Application Core",
+      "sublabel": "Commands / Queries / Domain Events",
+      "tag": "唯一业务权威",
+      "pos": [700, 210],
+      "size": [270, 112],
+      "sources": [{ "path": "server/src/application/command-service.ts", "line": 57 }]
+    },
+    {
+      "id": "platform",
+      "type": "backend",
+      "label": "Platform Adapters",
+      "sublabel": "Filesystem / Trash / Clock / Process",
+      "tag": "Ports 的实现",
+      "pos": [700, 430],
+      "size": [270, 112]
+    },
+    {
+      "id": "sqlite",
+      "type": "database",
+      "label": "SQLite",
+      "sublabel": "Sessions / Settings / Receipts",
+      "tag": "应用元数据权威源",
+      "pos": [1050, 80],
+      "size": [250, 112],
+      "sources": [{ "path": "server/src/storage/database.ts", "line": 1 }]
+    },
+    {
+      "id": "pi-adapter",
+      "type": "backend",
+      "label": "Pi Runtime Adapter",
+      "sublabel": "Session / Event / History Mapping",
+      "tag": "隔离外部 SDK",
+      "pos": [1050, 250],
+      "size": [250, 112],
+      "sources": [{ "path": "server/src/pi/pi-sdk-adapter.ts", "line": 1 }]
+    },
+    {
+      "id": "pi-sdk",
+      "type": "backend",
+      "label": "Pi SDK",
+      "sublabel": "Same Node Process",
+      "tag": "Agent 执行",
+      "pos": [1050, 430],
+      "size": [250, 112]
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "Qt Shell Process",
+      "wraps": ["qt-shell"],
+      "pad": 28
+    },
+    {
+      "kind": "region",
+      "label": "Node Core Process",
+      "wraps": ["node-transport", "app-core", "platform", "pi-adapter", "pi-sdk"],
+      "pad": 34
+    },
+    {
+      "kind": "security-group",
+      "label": "Authoritative Storage",
+      "wraps": ["sqlite"],
+      "pad": 28
+    }
+  ],
+  "connections": [
+    {
+      "id": "web-to-node",
+      "from": "web-ui",
+      "to": "node-transport",
+      "label": "HTTP + WebSocket",
+      "variant": "emphasis",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "id": "qt-hosts-web",
+      "from": "qt-shell",
+      "to": "web-ui",
+      "label": "Host Web UI",
+      "variant": "dashed",
+      "fromSide": "top",
+      "toSide": "bottom"
+    },
+    {
+      "id": "qt-controls-node",
+      "from": "qt-shell",
+      "to": "node-transport",
+      "label": "spawn / ready / shutdown JSONL only",
+      "variant": "dashed",
+      "fromSide": "right",
+      "toSide": "bottom",
+      "via": [[300, 556], [300, 360], [495, 360]]
+    },
+    {
+      "id": "transport-to-core",
+      "from": "node-transport",
+      "to": "app-core",
+      "label": "Validated commands / queries",
+      "variant": "emphasis",
+      "fromSide": "right",
+      "toSide": "left",
+      "labelDy": -50
+    },
+    {
+      "id": "core-to-sqlite",
+      "from": "app-core",
+      "to": "sqlite",
+      "label": "Repositories + transactions",
+      "fromSide": "right",
+      "toSide": "left",
+      "labelDy": 18
+    },
+    {
+      "id": "core-to-pi",
+      "from": "app-core",
+      "to": "pi-adapter",
+      "label": "PiRuntime port",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "id": "adapter-to-sdk",
+      "from": "pi-adapter",
+      "to": "pi-sdk",
+      "label": "session / prompt / events",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "labelDy": 24
+    },
+    {
+      "id": "core-to-platform",
+      "from": "app-core",
+      "to": "platform",
+      "label": "Filesystem / OS ports",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "labelDy": 24
+    },
+    {
+      "id": "transport-protocol",
+      "from": "node-transport",
+      "to": "protocol",
+      "label": "Parse / encode",
+      "variant": "dashed",
+      "fromSide": "top",
+      "toSide": "right",
+      "via": [[495, 170], [330, 170], [330, 106]]
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "分离原则",
+      "items": [
+        "Node Core 是唯一业务权威，Web 只读快照并订阅事件。",
+        "Qt 只管理进程、窗口、托盘和原生能力。",
+        "Application 依赖 Ports，不依赖 Fastify、Qt、SQLite 实现或 Pi SDK。"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "通用层",
+      "items": [
+        "Shared Protocol 只放命令、事件、Schema、错误和分页契约。",
+        "Application Ports 统一抽象 Repository、PiRuntime、Filesystem、Clock。",
+        "Transport 负责协议转换，Domain Events 不直接绑定 WebSocket。"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "删除旧链路",
+      "items": [
+        "删除 Qt AgentBridge、PiControlProcess、pi-control.mjs。",
+        "删除 Web 自定义 AgentBridge 契约和 legacy conversation 状态。",
+        "删除重复的 Qt model-access 实现，模型能力只保留 Node 版本。"
+      ]
+    }
+  ]
+}

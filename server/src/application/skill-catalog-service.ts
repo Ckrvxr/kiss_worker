@@ -11,7 +11,7 @@ import type {
   SkillScope,
 } from "@kiss-worker/protocol";
 
-import type { AppDatabase } from "../storage/database.js";
+import type { SkillPreferenceStore } from "./storage-ports.js";
 
 export interface SkillRootPaths {
   userSkillsRoot: string;
@@ -52,10 +52,13 @@ function toDescriptor(
 }
 
 export class SkillCatalogService {
-  readonly #database: AppDatabase;
+  readonly #database: SkillPreferenceStore;
   readonly #roots: SkillRootPaths;
 
-  constructor(database: AppDatabase, options: SkillCatalogServiceOptions = {}) {
+  constructor(
+    database: SkillPreferenceStore,
+    options: SkillCatalogServiceOptions = {},
+  ) {
     this.#database = database;
     const defaults = defaultRoots();
     this.#roots = {

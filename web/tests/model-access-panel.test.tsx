@@ -2,13 +2,13 @@ import { createEvent, fireEvent, screen, waitFor } from "@testing-library/dom";
 import { render } from "@solidjs/testing-library";
 import { vi } from "vitest";
 import type {
-  AgentBridge,
+  AgentClient,
   AgentModel,
   AgentModelCatalog,
   AgentProvider,
-} from "../src/bridge/agent-contract";
+} from "../src/client/agent-contract";
 import { SettingsView } from "../src/ui/features/settings/SettingsView";
-import { createExplicitTestBridge } from "./support/test-agent-bridge";
+import { createExplicitTestBridge } from "./support/test-agent-client";
 
 function createProvider(
   id: string,
@@ -283,7 +283,7 @@ describe("ModelAccessPanel", () => {
   it("switches between independent model orders and keeps manual dragging available", async () => {
     const bridge = createExplicitTestBridge();
     type SetModelOrderInput = Parameters<
-      NonNullable<AgentBridge["setModelOrder"]>
+      NonNullable<AgentClient["setModelOrder"]>
     >[0];
     bridge.getModelCatalog = vi.fn(async () => sortableProviderCatalog);
     bridge.setModelOrder = vi.fn(async (input: SetModelOrderInput) => ({
@@ -444,7 +444,7 @@ describe("ModelAccessPanel", () => {
   it("reorders models immediately during drag and persists the drop position", async () => {
     const bridge = createExplicitTestBridge();
     type SetModelOrderInput = Parameters<
-      NonNullable<AgentBridge["setModelOrder"]>
+      NonNullable<AgentClient["setModelOrder"]>
     >[0];
     bridge.getModelCatalog = vi.fn(async () => sortableProviderCatalog);
     bridge.setModelOrder = vi.fn(async (input: SetModelOrderInput) => ({
@@ -541,7 +541,7 @@ describe("ModelAccessPanel", () => {
     bridge.getModelCatalog = vi.fn(async () => providerCatalog);
     let deleteCallThis: unknown;
     bridge.deleteBuiltinProvider = vi.fn(function (
-      this: AgentBridge,
+      this: AgentClient,
       _providerId: string,
     ) {
       deleteCallThis = this;

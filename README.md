@@ -41,7 +41,7 @@ Kiss Worker 会把自己的配置、会话索引和 Pi 会话保存在应用专�
 - 设置页支持模型供应商、模型和凭据管理；自定义供应商支持 Anthropic Messages、Chat Completions 和 Responses 三种 API 格式。
 - 环境完整性页面会检查 Node.js、Pi、ripgrep（rg）和 fd，并显示版本或失效原因；进入页面自动检查，也可以手动重新检查。
 - 设置页的存储、命令等尚未完成的页面会标记为开发中。
-- 对话、模型目录和认证共用一个 Node.js sidecar；Pi 配置与会话数据仍写入 Kiss Worker 的私有目录。
+- 对话、模型目录和认证共用一个 Node Core；Pi SDK 与 Node Core 同进程运行，配置与会话数据仍写入 Kiss Worker 的私有目录。
 - 侧栏可以搜索、切换和管理最近会话；Web 界面支持简体中文和 English，切换语言立即生效。
 - 前端、服务端、桌面宿主和浏览器流程都有测试入口。
 

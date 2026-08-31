@@ -26,14 +26,14 @@ import { AppUpdatePanel } from "./AppUpdatePanel";
 import { EnvironmentIntegrityPanel } from "./EnvironmentIntegrityPanel";
 import { SkillManagementPanel } from "./SkillManagementPanel";
 import type {
-  AgentBridge,
+  AgentClient,
   AgentModelCatalog,
-} from "../../../bridge/agent-contract";
+} from "../../../client/agent-contract";
 
 export type SettingsViewProps = {
   entryId: string;
   onEntrySelect: (entryId: string) => void;
-  agentBridge?: AgentBridge;
+  agentBridge?: AgentClient;
   onModelCatalogChange?: (catalog: AgentModelCatalog) => void;
 };
 

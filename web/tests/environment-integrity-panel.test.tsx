@@ -3,12 +3,12 @@ import { render } from "@solidjs/testing-library";
 import { describe, expect, it, vi } from "vitest";
 
 import type {
-  AgentBridge,
+  AgentClient,
   EnvironmentIntegrityResponse,
-} from "../src/bridge/agent-contract";
+} from "../src/client/agent-contract";
 import { I18nProvider } from "../src/i18n/i18n";
 import { EnvironmentIntegrityPanel } from "../src/ui/features/settings/EnvironmentIntegrityPanel";
-import { createExplicitTestBridge } from "./support/test-agent-bridge";
+import { createExplicitTestBridge } from "./support/test-agent-client";
 
 const response: EnvironmentIntegrityResponse = {
   checkedAt: "2026-08-29T00:00:00.000Z",
@@ -20,7 +20,7 @@ const response: EnvironmentIntegrityResponse = {
   ],
 };
 
-function renderPanel(agentBridge: AgentBridge) {
+function renderPanel(agentBridge: AgentClient) {
   return render(() => (
     <I18nProvider initialPreference="zh-CN">
       <EnvironmentIntegrityPanel agentBridge={agentBridge} />

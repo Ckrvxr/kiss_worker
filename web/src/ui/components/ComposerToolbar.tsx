@@ -2,7 +2,7 @@ import { For, Show } from "solid-js";
 import { Icon } from "./Icon";
 import { ComposerTools, type Capability } from "./ComposerTools";
 import { ModelPicker } from "./ModelPicker";
-import type { AgentModel, ThinkingLevel } from "../../bridge/agent-contract";
+import type { AgentModel, ThinkingLevel } from "../../client/agent-contract";
 import { useI18n } from "../../i18n/i18n";
 
 export type ComposerToolbarProps = {

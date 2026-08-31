@@ -7,6 +7,12 @@ import type {
 
 export type EventSubscriber = (eventJson: string) => void;
 
+export type BroadcastEvent = ServerEvent extends infer Event
+  ? Event extends { type: string; payload: unknown }
+    ? Pick<Event, "type" | "payload">
+    : never
+  : never;
+
 export class EventBroadcaster {
   readonly #serverInstanceId: ServerInstanceId;
   readonly #subscribers = new Set<EventSubscriber>();
@@ -41,26 +47,16 @@ export class EventBroadcaster {
     return () => this.#subscribers.delete(subscriber);
   }
 
-  broadcast(
-    event:
-      | { type: "session.updated"; payload: any }
-      | { type: "runtime.updated"; payload: any }
-      | { type: "agent.event"; payload: any }
-      | { type: "model.catalog.updated"; payload: any }
-      | { type: "settings.updated"; payload: any }
-      | { type: "skills.updated"; payload: any }
-      | { type: "model.auth_prompt"; payload: any }
-      | { type: "model.auth_event"; payload: any },
-  ): ServerEvent {
+  broadcast(event: BroadcastEvent): ServerEvent {
     this.#sequence += 1;
-    const serverEvent: ServerEvent = {
+    const serverEvent = {
       serverInstanceId: this.#serverInstanceId,
       sequence: this.#sequence,
       stateRevision: this.#stateRevision,
       eventId: randomUUID() as EventId,
-      type: event.type as any,
+      type: event.type,
       payload: event.payload,
-    };
+    } as ServerEvent;
 
     this.#eventBuffer.push(serverEvent);
     if (this.#eventBuffer.length > this.#maxBufferSize) {

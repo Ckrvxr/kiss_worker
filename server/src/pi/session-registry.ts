@@ -1,4 +1,9 @@
-import type { SessionId } from "@kiss-worker/protocol";
+import type {
+  SessionHistory,
+  SessionId,
+  SessionSelectedModel,
+  ThinkingLevel,
+} from "@kiss-worker/protocol";
 
 export interface ManagedSession<Event> {
   readonly sessionId: string;
@@ -7,6 +12,13 @@ export interface ManagedSession<Event> {
   reloadSkills(): Promise<void>;
   setBuiltinTools(toolNames: readonly string[]): void;
   subscribe(listener: (event: Event) => void): () => void;
+  prompt?(message: string, turnId?: string): Promise<void>;
+  abort?(): Promise<void>;
+  setModel?(provider: string, modelId: string): Promise<void>;
+  setThinkingLevel?(level: ThinkingLevel): Promise<void>;
+  getHistory?(): SessionHistory;
+  getSelectedModel?(): SessionSelectedModel | null;
+  getThinkingLevel?(): ThinkingLevel | null;
 }
 
 export interface ManagedRuntime<Event> {
@@ -14,10 +26,20 @@ export interface ManagedRuntime<Event> {
   dispose(): Promise<void>;
 }
 
+export type SessionRuntimeSession = Omit<ManagedSession<never>, "subscribe">;
+
+export interface SessionRuntime {
+  readonly session: SessionRuntimeSession;
+  dispose(): Promise<void>;
+}
+
 export interface OpenSessionInput {
   sessionId: SessionId;
   cwd: string;
   sessionFile?: string;
+  provider?: string;
+  model?: string;
+  thinkingLevel?: ThinkingLevel;
 }
 
 export interface ManagedRuntimeFactory<Event> {
@@ -30,6 +52,27 @@ export interface SessionRegistrySnapshot {
   sessionFile: string | undefined;
 }
 
+export interface SessionRegistryPort {
+  open(input: OpenSessionInput): Promise<SessionRegistrySnapshot>;
+  list(): SessionRegistrySnapshot[];
+  updateBuiltinTools(toolNames: readonly string[]): void;
+  reloadSkills(): Promise<void>;
+  execute<Result>(
+    sessionId: SessionId,
+    operation: (runtime: SessionRuntime) => Result | Promise<Result>,
+  ): Promise<Result>;
+  inspect<Result>(
+    sessionId: SessionId,
+    operation: (runtime: SessionRuntime) => Result | Promise<Result>,
+  ): Promise<Result>;
+  interrupt<Result>(
+    sessionId: SessionId,
+    operation: (runtime: SessionRuntime) => Result | Promise<Result>,
+  ): Promise<Result>;
+  close(sessionId: SessionId): Promise<void>;
+  dispose(): Promise<void>;
+}
+
 interface RegistryEntry<Event> {
   runtime: ManagedRuntime<Event>;
   boundSession: ManagedSession<Event>;
@@ -37,7 +80,7 @@ interface RegistryEntry<Event> {
   tail: Promise<void>;
 }
 
-export class SessionRegistry<Event> {
+export class SessionRegistry<Event> implements SessionRegistryPort {
   readonly #entries = new Map<SessionId, RegistryEntry<Event>>();
   readonly #opening = new Set<SessionId>();
   readonly #factory: ManagedRuntimeFactory<Event>;
@@ -102,7 +145,7 @@ export class SessionRegistry<Event> {
 
   execute<Result>(
     sessionId: SessionId,
-    operation: (runtime: ManagedRuntime<Event>) => Result | Promise<Result>,
+    operation: (runtime: SessionRuntime) => Result | Promise<Result>,
   ): Promise<Result> {
     this.#assertActive();
     const entry = this.#entries.get(sessionId);
@@ -125,7 +168,7 @@ export class SessionRegistry<Event> {
 
   inspect<Result>(
     sessionId: SessionId,
-    operation: (runtime: ManagedRuntime<Event>) => Result | Promise<Result>,
+    operation: (runtime: SessionRuntime) => Result | Promise<Result>,
   ): Promise<Result> {
     this.#assertActive();
     const entry = this.#entries.get(sessionId);
@@ -136,7 +179,7 @@ export class SessionRegistry<Event> {
 
   interrupt<Result>(
     sessionId: SessionId,
-    operation: (runtime: ManagedRuntime<Event>) => Result | Promise<Result>,
+    operation: (runtime: SessionRuntime) => Result | Promise<Result>,
   ): Promise<Result> {
     this.#assertActive();
     const entry = this.#entries.get(sessionId);

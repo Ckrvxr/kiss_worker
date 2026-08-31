@@ -156,7 +156,7 @@ packages/protocol/src/index.ts
   → 环境检查响应 schema 和类型
 server/src/application/environment-integrity-service.ts
   → 固定命令检查、版本解析、错误归一化
-server/src/app.ts
+server/src/transport/http-server.ts
   → 注册 GET /api/environment/integrity
 web/src/bridge/agent-contract.ts
   → 增加环境检查 client contract

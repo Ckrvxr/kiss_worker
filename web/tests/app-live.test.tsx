@@ -3,13 +3,13 @@ import { render } from "@solidjs/testing-library";
 import { describe, expect, it, vi } from "vitest";
 import type { TurnId } from "@kiss-worker/protocol";
 import type {
-  AgentBridge,
+  AgentClient,
   AgentEvent,
   AgentSessionRecord,
-} from "../src/bridge/agent-contract";
+} from "../src/client/agent-contract";
 import { App } from "../src/ui/app/App";
 
-function createBridge(): AgentBridge {
+function createBridge(): AgentClient {
   const listeners = new Set<(event: AgentEvent) => void>();
   return {
     listSessions: vi.fn(async () => []),
@@ -75,7 +75,7 @@ function createStreamingBridgeWithSessionUpdates() {
     }
   };
 
-  const bridge: AgentBridge = {
+  const bridge: AgentClient = {
     listSessions: vi.fn(async () => []),
     suggestNewSessionFolder: vi.fn(async () => "/Users/me/kiss-worker"),
     saveSession: vi.fn(async () => undefined),
@@ -141,7 +141,7 @@ function createStreamingBridgeWithSessionUpdates() {
   };
 }
 
-describe("App with AgentBridge", () => {
+describe("App with AgentClient", () => {
   it("routes a Home task into a real project session", async () => {
     const bridge = createBridge();
     render(() => (

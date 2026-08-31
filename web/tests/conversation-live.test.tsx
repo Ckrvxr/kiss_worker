@@ -2,10 +2,10 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/dom";
 import { render } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
-  AgentBridge,
+  AgentClient,
   AgentEvent,
   AgentSessionHistory,
-} from "../src/bridge/agent-contract";
+} from "../src/client/agent-contract";
 import { ConversationView } from "../src/ui/features/conversation/ConversationView";
 
 const task = {
@@ -42,7 +42,7 @@ function createLiveBridge(
   },
   thinkingText?: string,
   finalText?: string,
-): AgentBridge {
+): AgentClient {
   const listeners = new Set<(event: AgentEvent) => void>();
   const emit = (event: AgentEvent) => {
     for (const listener of listeners) listener(event);
@@ -133,7 +133,7 @@ function createFrameBridge() {
   const emit = (event: AgentEvent) => {
     for (const listener of listeners) listener(event);
   };
-  const bridge: AgentBridge = {
+  const bridge: AgentClient = {
     listSessions: vi.fn(async () => []),
     suggestNewSessionFolder: vi.fn(async () => task.folderPath),
     saveSession: vi.fn(async () => undefined),
@@ -169,7 +169,7 @@ function createFrameBridge() {
   };
 }
 
-function createSegmentedBridge(): AgentBridge {
+function createSegmentedBridge(): AgentClient {
   const listeners = new Set<(event: AgentEvent) => void>();
   const emit = (event: AgentEvent) => {
     for (const listener of listeners) listener(event);
@@ -265,7 +265,7 @@ function createSegmentedBridge(): AgentBridge {
   };
 }
 
-describe("ConversationView with AgentBridge", () => {
+describe("ConversationView with AgentClient", () => {
   it("opens the project session and renders Pi response events", async () => {
     const bridge = createLiveBridge();
     render(() => <ConversationView session={task} agentBridge={bridge} />);
@@ -517,13 +517,13 @@ describe("ConversationView with AgentBridge", () => {
   it("shows a session startup error instead of waiting forever", async () => {
     const bridge = createLiveBridge();
     bridge.openSession = vi.fn(async () => {
-      throw new Error("QWebChannel unavailable");
+      throw new Error("Runtime client unavailable");
     });
     render(() => <ConversationView session={task} agentBridge={bridge} />);
 
     await waitFor(() => {
       expect(
-        screen.getByText("QWebChannel unavailable", { exact: false }),
+        screen.getByText("Runtime client unavailable", { exact: false }),
       ).toBeTruthy();
     });
     expect(screen.queryByRole("status")).toBeNull();

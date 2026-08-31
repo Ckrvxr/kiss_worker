@@ -31,6 +31,14 @@ import {
   resolveOpenRouterMetadata,
   stripOpenRouterProviderPrefix,
 } from "./openrouter-model-catalog.js";
+import type {
+  CustomProviderConfigInput,
+  ModelConfigInput,
+} from "../application/model-management-port.js";
+export type {
+  CustomProviderConfigInput,
+  ModelConfigInput,
+} from "../application/model-management-port.js";
 
 const STATE_VERSION = 1;
 const MODEL_INPUTS = ["text", "image", "video"] as const;
@@ -53,31 +61,6 @@ const DEFAULT_MAX_TOKENS = 16_384;
 const DEFAULT_CUSTOM_MAX_TOKENS = 65_536;
 const DEFAULT_CUSTOM_THINKING_LEVELS: ThinkingLevel[] = ["max"];
 const MAX_URL_LENGTH = 2048;
-
-export interface CustomProviderConfigInput {
-  providerId?: string;
-  name: string;
-  alias?: string;
-  baseUrl: string;
-  modelsUrl?: string;
-  apiFormat: ApiFormat;
-  authHeaderName?: string;
-}
-
-export interface ModelConfigInput {
-  providerId: string;
-  id: string;
-  name?: string;
-  alias?: string;
-  api?: string;
-  reasoning?: boolean;
-  thinkingLevels?: ThinkingLevel[];
-  defaultThinking?: ThinkingLevel;
-  input?: ("text" | "image" | "video")[];
-  contextWindow?: number;
-  maxTokens?: number;
-  enabled?: boolean;
-}
 
 interface PersistedState {
   version: number;

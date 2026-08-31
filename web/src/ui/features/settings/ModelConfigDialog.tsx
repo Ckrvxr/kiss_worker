@@ -4,7 +4,7 @@ import type {
   AgentModelConfigInput,
   AgentModelInput,
   ThinkingLevel,
-} from "../../../bridge/agent-contract";
+} from "../../../client/agent-contract";
 import { useI18n } from "../../../i18n/i18n";
 
 export type ModelConfigDialogProps = {

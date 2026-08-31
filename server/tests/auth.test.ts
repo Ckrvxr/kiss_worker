@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { createCoreApp } from "../src/app.js";
-import { createBootstrapAuthority } from "../src/auth.js";
+import { createBootstrapAuthority } from "../src/transport/auth.js";
+import { createTestServer } from "./support/create-test-server.js";
 
 const HOST = "127.0.0.1:4173";
 const ORIGIN = `http://${HOST}`;
-const apps: Array<Awaited<ReturnType<typeof createCoreApp>>> = [];
+const apps: Array<Awaited<ReturnType<typeof createTestServer>>> = [];
 
 afterEach(async () => {
   await Promise.all(apps.splice(0).map((app) => app.close()));
@@ -16,7 +16,7 @@ async function setup(maxFailures = 5) {
     maxFailures,
     now: () => 1_000,
   });
-  const app = await createCoreApp({
+  const app = await createTestServer({
     bootstrapAuthority: credential.authority,
     logger: false,
     requestId: () => "request-auth",
@@ -179,7 +179,7 @@ describe("local bootstrap authentication", () => {
   it("does not write bootstrap or session tokens to structured logs", async () => {
     let logs = "";
     const credential = createBootstrapAuthority({ now: () => 1_000 });
-    const app = await createCoreApp({
+    const app = await createTestServer({
       bootstrapAuthority: credential.authority,
       logger: { stream: { write: (chunk: string) => (logs += chunk) } },
       requestId: () => "request-log-check",

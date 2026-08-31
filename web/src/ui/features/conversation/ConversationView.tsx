@@ -27,16 +27,16 @@ import {
 } from "./conversation-time";
 import type { SessionRecord } from "../home/task-state";
 import type {
-  AgentBridge,
+  AgentClient,
   AgentEvent,
   AgentModel,
   ThinkingLevel,
-} from "../../../bridge/agent-contract";
+} from "../../../client/agent-contract";
 import { useI18n } from "../../../i18n/i18n";
 
 export type ConversationViewProps = {
   session: SessionRecord;
-  agentBridge: AgentBridge;
+  agentBridge: AgentClient;
   models?: AgentModel[];
   selectedModel?: AgentModel;
   thinkingLevel?: ThinkingLevel;

@@ -8,6 +8,7 @@ import {
   CommandReceiptSchema,
   EnvironmentIntegrityResponseSchema,
   ErrorEnvelopeSchema,
+  FolderSuggestionSchema,
   HealthResponseSchema,
   OfficialCommandSchema,
   PI_BUILTIN_TOOLS,
@@ -92,6 +93,23 @@ describe("official protocol schemas", () => {
       }),
     ).toBe(true);
     expect(Value.Check(AppSnapshotSchema, snapshot)).toBe(true);
+  });
+
+  it("validates folder suggestions as a strict response", () => {
+    expect(
+      Value.Check(FolderSuggestionSchema, {
+        suggestedFolder: "/tmp/project",
+      }),
+    ).toBe(true);
+    expect(Value.Check(FolderSuggestionSchema, { suggestedFolder: "" })).toBe(
+      false,
+    );
+    expect(
+      Value.Check(FolderSuggestionSchema, {
+        suggestedFolder: "/tmp/project",
+        extra: true,
+      }),
+    ).toBe(false);
   });
 
   it("accepts provider availability counts and an explicit provider order command", () => {

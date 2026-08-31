@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/dom";
 import { render } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/ui/app/App";
-import { createExplicitTestBridge } from "./support/test-agent-bridge";
+import { createExplicitTestBridge } from "./support/test-agent-client";
 
 const persistedSession = {
   id: "persisted-session",

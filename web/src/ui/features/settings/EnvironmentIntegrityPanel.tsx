@@ -1,9 +1,9 @@
 import { For, Show, createSignal, onMount } from "solid-js";
 import type {
-  AgentBridge,
+  AgentClient,
   EnvironmentCheckId,
   EnvironmentCheckResult,
-} from "../../../bridge/agent-contract";
+} from "../../../client/agent-contract";
 import { useI18n } from "../../../i18n/i18n";
 
 type CheckState = "checking" | "ready" | "error";
@@ -23,7 +23,7 @@ const reasonKey = (
 ) => `settings.environmentIntegrity.reason.${result.reasonCode}`;
 
 export function EnvironmentIntegrityPanel(props: {
-  agentBridge?: AgentBridge;
+  agentBridge?: AgentClient;
 }) {
   const { t } = useI18n();
   const [state, setState] = createSignal<CheckState>("checking");

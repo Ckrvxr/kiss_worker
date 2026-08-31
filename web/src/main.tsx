@@ -1,6 +1,6 @@
 import { render } from "solid-js/web";
-import { createRuntimeAgentBridge } from "./bridge/agent-bridge";
-import { createE2EAgentBridge } from "./bridge/e2e-agent-bridge";
+import { createRuntimeAgentClient } from "./client/runtime-agent-client";
+import { createE2EAgentClient } from "./client/e2e-agent-client";
 import { App } from "./ui/app/App";
 import { createI18nStore, I18nProvider } from "./i18n/i18n";
 import {
@@ -11,8 +11,8 @@ import "./ui/styles/global.css";
 
 const bridgePromise =
   import.meta.env.DEV && window.location.pathname === "/e2e.html"
-    ? Promise.resolve(createE2EAgentBridge())
-    : createRuntimeAgentBridge();
+    ? Promise.resolve(createE2EAgentClient())
+    : createRuntimeAgentClient();
 
 void bridgePromise
   .then(async (agentBridge) => {

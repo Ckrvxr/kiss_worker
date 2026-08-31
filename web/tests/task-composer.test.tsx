@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor } from "@testing-library/dom";
 import { render } from "@solidjs/testing-library";
 import { vi } from "vitest";
 import { TaskComposer } from "../src/ui/components/TaskComposer";
-import type { AgentModel } from "../src/bridge/agent-contract";
+import type { AgentModel } from "../src/client/agent-contract";
 
 describe("TaskComposer", () => {
   it("slides down to a 12px reveal and reuses the same toggle control", async () => {

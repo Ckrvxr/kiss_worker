@@ -12,12 +12,21 @@ import type {
   TurnId,
 } from "@kiss-worker/protocol";
 import { getEnabledPiBuiltinTools } from "@kiss-worker/protocol";
-import type { AppDatabase, TaskRecord } from "../storage/database.js";
+import type {
+  TaskRecord,
+  SessionArtifactStore,
+  SessionDeletionStore,
+  SessionTaskStore,
+  SessionRuntimeStore,
+} from "./storage-ports.js";
 import type { EventBroadcaster } from "./event-broadcaster.js";
 import { SessionStateService } from "./session-state-service.js";
-import type { SessionRegistry } from "../pi/session-registry.js";
+import type { SessionRegistryPort } from "../pi/session-registry.js";
 
 const DEFAULT_FALLBACK_FOLDER = path.join(homedir(), "Documents", "KissWorker");
+const NOOP_SESSION_ARTIFACT_STORE: SessionArtifactStore = {
+  async moveToTrash() {},
+};
 
 export interface CreateSessionOptions {
   sessionId?: SessionId | undefined;
@@ -38,21 +47,26 @@ export interface OpenSessionOptions {
 }
 
 export class SessionService {
-  readonly #database: AppDatabase;
-  readonly #registry: SessionRegistry<any>;
+  readonly #tasks: SessionTaskStore;
+  readonly #sessionRecords: SessionDeletionStore;
+  readonly #registry: SessionRegistryPort;
   readonly #broadcaster: EventBroadcaster;
   readonly #stateService: SessionStateService;
+  readonly #artifacts: SessionArtifactStore;
 
   constructor(
-    database: AppDatabase,
-    registry: SessionRegistry<any>,
+    database: SessionTaskStore & SessionRuntimeStore & SessionDeletionStore,
+    registry: SessionRegistryPort,
     broadcaster: EventBroadcaster,
     stateService = new SessionStateService(database, broadcaster),
+    artifacts: SessionArtifactStore = NOOP_SESSION_ARTIFACT_STORE,
   ) {
-    this.#database = database;
+    this.#tasks = database;
+    this.#sessionRecords = database;
     this.#registry = registry;
     this.#broadcaster = broadcaster;
     this.#stateService = stateService;
+    this.#artifacts = artifacts;
   }
 
   get stateService(): SessionStateService {
@@ -75,7 +89,7 @@ export class SessionService {
       createdAt: now,
       updatedAt: now,
     };
-    this.#database.upsertTask(task);
+    this.#tasks.upsertTask(task);
     if (this.#stateService.getState(sessionId).executionState === "idle") {
       this.#stateService.resetSession(sessionId);
     }
@@ -83,14 +97,16 @@ export class SessionService {
     const snapshot = await this.#registry.open({
       sessionId,
       cwd,
-      provider: options.provider,
-      model: options.model,
-      thinkingLevel: options.thinkingLevel,
-    } as any);
+      ...(options.provider ? { provider: options.provider } : {}),
+      ...(options.model ? { model: options.model } : {}),
+      ...(options.thinkingLevel !== undefined
+        ? { thinkingLevel: options.thinkingLevel }
+        : {}),
+    });
 
     if (snapshot.sessionFile) {
       task.piSessionFile = snapshot.sessionFile;
-      this.#database.upsertTask(task);
+      this.#tasks.upsertTask(task);
     }
 
     this.#broadcaster.incrementRevision();
@@ -117,7 +133,7 @@ export class SessionService {
   }
 
   async openSession(options: OpenSessionOptions): Promise<SessionSnapshot> {
-    const existing = this.#database.getTask(options.sessionId);
+    const existing = this.#tasks.getTask(options.sessionId);
     const now = new Date().toISOString();
     const task: TaskRecord = existing ?? {
       id: options.sessionId,
@@ -128,7 +144,7 @@ export class SessionService {
       updatedAt: now,
     };
     if (!existing) {
-      this.#database.upsertTask(task);
+      this.#tasks.upsertTask(task);
     }
 
     const isOpen = this.#registry
@@ -138,15 +154,17 @@ export class SessionService {
       const snapshot = await this.#registry.open({
         sessionId: options.sessionId,
         cwd: task.cwd,
-        sessionFile: task.piSessionFile ?? undefined,
-        provider: options.provider,
-        model: options.model,
-        thinkingLevel: options.thinkingLevel,
-      } as any);
+        ...(task.piSessionFile ? { sessionFile: task.piSessionFile } : {}),
+        ...(options.provider ? { provider: options.provider } : {}),
+        ...(options.model ? { model: options.model } : {}),
+        ...(options.thinkingLevel !== undefined
+          ? { thinkingLevel: options.thinkingLevel }
+          : {}),
+      });
 
       if (snapshot.sessionFile && task.piSessionFile !== snapshot.sessionFile) {
         task.piSessionFile = snapshot.sessionFile;
-        this.#database.upsertTask(task);
+        this.#tasks.upsertTask(task);
       }
     } else if (options.provider && options.model) {
       await this.updateRuntime(
@@ -176,31 +194,29 @@ export class SessionService {
   }
 
   async getSessionSnapshot(sessionId: SessionId): Promise<SessionSnapshot> {
-    const task = this.#database.getTask(sessionId);
+    const task = this.#tasks.getTask(sessionId);
     if (!task) {
       throw new Error(`Session not found: ${sessionId}`);
     }
 
     let history: SessionHistory = { messages: [] };
-    let model = null;
+    let model: import("@kiss-worker/protocol").SessionSelectedModel | null =
+      null;
     let thinkingLevel: ThinkingLevel | "" | null = null;
 
     const isOpen = this.#registry.list().some((s) => s.sessionId === sessionId);
     if (isOpen) {
-      history = await this.#registry.inspect(sessionId, (runtime: any) =>
-        runtime.session.getHistory
-          ? runtime.session.getHistory()
-          : { messages: [] },
+      history = await this.#registry.inspect(
+        sessionId,
+        (runtime) => runtime.session.getHistory?.() ?? { messages: [] },
       );
-      model = await this.#registry.inspect(sessionId, (runtime: any) =>
-        runtime.session.getSelectedModel
-          ? runtime.session.getSelectedModel()
-          : null,
+      model = await this.#registry.inspect(
+        sessionId,
+        (runtime) => runtime.session.getSelectedModel?.() ?? null,
       );
-      thinkingLevel = await this.#registry.inspect(sessionId, (runtime: any) =>
-        runtime.session.getThinkingLevel
-          ? runtime.session.getThinkingLevel()
-          : null,
+      thinkingLevel = await this.#registry.inspect(
+        sessionId,
+        (runtime) => runtime.session.getThinkingLevel?.() ?? null,
       );
     }
 
@@ -231,16 +247,17 @@ export class SessionService {
     turnId: TurnId,
     message: string,
   ): Promise<void> {
-    const task = this.#database.getTask(sessionId);
+    const task = this.#tasks.getTask(sessionId);
     if (task) {
       task.updatedAt = new Date().toISOString();
-      this.#database.upsertTask(task);
+      this.#tasks.upsertTask(task);
     }
-    await this.#registry.execute(sessionId, async (runtime: any) => {
+    await this.#registry.execute(sessionId, async (runtime) => {
       this.#stateService.startTurn(sessionId, turnId, message);
       try {
-        if (!runtime.session.prompt)
+        if (!runtime.session.prompt) {
           throw new Error("Session does not support prompt");
+        }
         await runtime.session.prompt(message, turnId);
       } catch (error) {
         this.#stateService.markError(
@@ -257,10 +274,11 @@ export class SessionService {
     const state = this.#stateService.getState(sessionId);
     if (state.executionState === "idle") return;
     this.#stateService.beginAbort(sessionId);
-    await this.#registry.interrupt(sessionId, async (runtime: any) => {
+    await this.#registry.interrupt(sessionId, async (runtime) => {
       try {
-        if (!runtime.session.abort)
+        if (!runtime.session.abort) {
           throw new Error("Session does not support abort");
+        }
         await runtime.session.abort();
       } catch (error) {
         this.#stateService.markError(
@@ -291,7 +309,7 @@ export class SessionService {
     model?: string,
     thinkingLevel?: ThinkingLevel,
   ): Promise<void> {
-    await this.#registry.execute(sessionId, async (runtime: any) => {
+    await this.#registry.execute(sessionId, async (runtime) => {
       if (provider && model) {
         if (!runtime.session.setModel) {
           throw new Error("Session does not support model switching");
@@ -310,10 +328,11 @@ export class SessionService {
 
   async deleteSession(sessionId: SessionId): Promise<void> {
     await this.#registry.close(sessionId);
-    const task = this.#database.getTask(sessionId);
-    if (task) {
-      this.#database.deleteTask(sessionId);
+    const task = this.#tasks.getTask(sessionId);
+    if (task?.piSessionFile) {
+      await this.#artifacts.moveToTrash(task.piSessionFile);
     }
+    this.#sessionRecords.deleteSession(sessionId);
     this.#stateService.deleteSession(sessionId);
     this.#broadcaster.incrementRevision();
     this.#broadcaster.broadcast({
@@ -325,7 +344,7 @@ export class SessionService {
   }
 
   suggestNewSessionFolder(): string {
-    const tasks = this.#database.listTasks();
+    const tasks = this.#tasks.listTasks();
     for (const task of tasks) {
       if (task.cwd && existsSync(task.cwd)) {
         return task.cwd;

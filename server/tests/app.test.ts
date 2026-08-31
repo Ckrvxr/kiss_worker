@@ -2,16 +2,24 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { EnvironmentIntegrityResponse } from "@kiss-worker/protocol";
 import type { ServerInstanceId } from "@kiss-worker/protocol";
 
-import { createCoreApp } from "../src/app.js";
-import { createBootstrapAuthority } from "../src/auth.js";
+import { createBootstrapAuthority } from "../src/transport/auth.js";
+import { CommandDispatcher } from "../src/application/command-dispatcher.js";
 import { CommandService } from "../src/application/command-service.js";
 import { EventBroadcaster } from "../src/application/event-broadcaster.js";
 import type { EnvironmentIntegrityService } from "../src/application/environment-integrity-service.js";
+import { ModelCommandHandler } from "../src/application/model-command-handler.js";
+import { SessionCommandHandler } from "../src/application/session-command-handler.js";
 import { SessionService } from "../src/application/session-service.js";
+import { SettingsCommandHandler } from "../src/application/settings-command-handler.js";
 import { AppDatabase } from "../src/storage/database.js";
-import { SessionRegistry } from "../src/pi/session-registry.js";
+import {
+  SessionRegistry,
+  type ManagedRuntimeFactory,
+} from "../src/pi/session-registry.js";
+import type { AgentEvent } from "@kiss-worker/protocol";
+import { createTestServer } from "./support/create-test-server.js";
 
-const apps: Array<Awaited<ReturnType<typeof createCoreApp>>> = [];
+const apps: Array<Awaited<ReturnType<typeof createTestServer>>> = [];
 
 afterEach(async () => {
   await Promise.all(apps.splice(0).map((app) => app.close()));
@@ -24,36 +32,35 @@ describe("Node Core app", () => {
       "server-model-transport" as ServerInstanceId,
     );
     let selectedModel: { provider: string; model: string } | undefined;
-    const registry = new SessionRegistry(
-      {
-        create: async (input: any) => ({
-          session: {
-            sessionId: input.sessionId,
-            sessionFile: "/tmp/model-transport.jsonl",
-            bindExtensions: async () => {},
-            subscribe: () => () => {},
-            setModel: async (provider: string, model: string) => {
-              selectedModel = { provider, model };
-            },
-            getHistory: () => ({ messages: [] }),
-            getSelectedModel: () => selectedModel,
-            getThinkingLevel: () => null,
-            prompt: async () => {},
-            abort: async () => {},
+    const factory: ManagedRuntimeFactory<AgentEvent> = {
+      create: async (input) => ({
+        session: {
+          sessionId: input.sessionId,
+          sessionFile: "/tmp/model-transport.jsonl",
+          bindExtensions: async () => {},
+          reloadSkills: async () => {},
+          setBuiltinTools: () => {},
+          subscribe: () => () => {},
+          setModel: async (provider: string, model: string) => {
+            selectedModel = { provider, model };
           },
-          dispose: async () => {},
-        }),
-      } as any,
-      () => {},
-    );
+        },
+        dispose: async () => {},
+      }),
+    };
+    const registry = new SessionRegistry(factory, () => {});
     const sessionService = new SessionService(database, registry, broadcaster);
     const commandService = new CommandService(
       database,
-      sessionService,
+      new CommandDispatcher(
+        new SessionCommandHandler(sessionService),
+        new SettingsCommandHandler(database, sessionService, broadcaster),
+        new ModelCommandHandler(undefined, broadcaster),
+      ),
       broadcaster,
     );
     const credential = createBootstrapAuthority();
-    const app = await createCoreApp({
+    const app = await createTestServer({
       bootstrapAuthority: credential.authority,
       database,
       broadcaster,
@@ -126,7 +133,7 @@ describe("Node Core app", () => {
   });
 
   it("returns a schema-valid health response with a correlation ID", async () => {
-    const app = await createCoreApp({
+    const app = await createTestServer({
       logger: false,
       serverInstanceId: "server-test",
       version: "0.1.0",
@@ -148,7 +155,7 @@ describe("Node Core app", () => {
   });
 
   it("returns a bounded JSON error instead of route or stack details", async () => {
-    const app = await createCoreApp({
+    const app = await createTestServer({
       logger: false,
       serverInstanceId: "server-test",
       version: "0.1.0",
@@ -171,7 +178,7 @@ describe("Node Core app", () => {
   });
 
   it("protects the environment integrity endpoint and returns live check results", async () => {
-    const unauthenticatedApp = await createCoreApp({ logger: false });
+    const unauthenticatedApp = await createTestServer({ logger: false });
     apps.push(unauthenticatedApp);
 
     const unauthorized = await unauthenticatedApp.inject({
@@ -195,7 +202,7 @@ describe("Node Core app", () => {
     const service: Pick<EnvironmentIntegrityService, "check"> = {
       check: vi.fn(async () => checkResult),
     };
-    const app = await createCoreApp({
+    const app = await createTestServer({
       bootstrapAuthority: credential.authority,
       environmentIntegrityService: service,
       logger: false,

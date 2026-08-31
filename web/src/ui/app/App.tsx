@@ -17,17 +17,17 @@ import { DevelopmentView } from "../features/shell/DevelopmentView";
 import { createAppRouter } from "./app-router";
 import { useI18n } from "../../i18n/i18n";
 import type {
-  AgentBridge,
+  AgentClient,
   AgentModel,
   AgentModelCatalog,
   AgentSessionRecord,
   AgentSettings,
   ThinkingLevel,
-} from "../../bridge/agent-contract";
+} from "../../client/agent-contract";
 
 type AppProps = {
   folderPicker?: FolderPicker;
-  agentBridge: AgentBridge;
+  agentBridge: AgentClient;
   initialSettings?: AgentSettings;
 };
 

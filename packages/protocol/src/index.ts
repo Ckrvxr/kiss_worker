@@ -128,6 +128,10 @@ export const PaginatedSessionSummarySchema = strictObject({
   ]),
 });
 
+export const FolderSuggestionSchema = strictObject({
+  suggestedFolder: Type.String({ minLength: 1, maxLength: 4096 }),
+});
+
 export const AgentSettingsSchema = Type.Record(
   Type.String({ minLength: 1, maxLength: 256 }),
   Type.Union([Type.Boolean(), Type.String({ maxLength: 4096 })]),
@@ -813,6 +817,7 @@ export type SkillCatalog = Static<typeof SkillCatalogSchema>;
 export type PaginatedSessionSummary = Static<
   typeof PaginatedSessionSummarySchema
 >;
+export type FolderSuggestion = Static<typeof FolderSuggestionSchema>;
 export type AgentSettings = Static<typeof AgentSettingsSchema>;
 export type EnvironmentCheckId = Static<typeof EnvironmentCheckIdSchema>;
 export type EnvironmentCheckFailureCode = Static<

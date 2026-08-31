@@ -6,9 +6,30 @@ import type {
 } from "@kiss-worker/protocol";
 import { AppDatabase } from "../src/storage/database.js";
 import { EventBroadcaster } from "../src/application/event-broadcaster.js";
+import { CommandDispatcher } from "../src/application/command-dispatcher.js";
+import { ModelCommandHandler } from "../src/application/model-command-handler.js";
 import { SessionService } from "../src/application/session-service.js";
+import { SessionCommandHandler } from "../src/application/session-command-handler.js";
 import { CommandService } from "../src/application/command-service.js";
+import { SettingsCommandHandler } from "../src/application/settings-command-handler.js";
 import { SessionRegistry } from "../src/pi/session-registry.js";
+
+function createCommandService(
+  database: AppDatabase,
+  sessionService: SessionService,
+  broadcaster: EventBroadcaster,
+  modelController?: any,
+): CommandService {
+  return new CommandService(
+    database,
+    new CommandDispatcher(
+      new SessionCommandHandler(sessionService),
+      new SettingsCommandHandler(database, sessionService, broadcaster),
+      new ModelCommandHandler(modelController, broadcaster),
+    ),
+    broadcaster,
+  );
+}
 
 describe("command service idempotency and receipts", () => {
   it("routes provider ordering through the model controller", async () => {
@@ -31,7 +52,7 @@ describe("command service idempotency and receipts", () => {
       () => {},
     );
     const sessionService = new SessionService(db, registry, broadcaster);
-    const commandService = new CommandService(
+    const commandService = createCommandService(
       db,
       sessionService,
       broadcaster,
@@ -84,7 +105,7 @@ describe("command service idempotency and receipts", () => {
       () => {},
     );
     const sessionService = new SessionService(db, registry, broadcaster);
-    const commandService = new CommandService(
+    const commandService = createCommandService(
       db,
       sessionService,
       broadcaster,
@@ -133,7 +154,7 @@ describe("command service idempotency and receipts", () => {
       () => {},
     );
     const sessionService = new SessionService(db, registry, broadcaster);
-    const commandService = new CommandService(
+    const commandService = createCommandService(
       db,
       sessionService,
       broadcaster,
@@ -177,7 +198,7 @@ describe("command service idempotency and receipts", () => {
       () => {},
     );
     const sessionService = new SessionService(db, registry, broadcaster);
-    const commandService = new CommandService(
+    const commandService = createCommandService(
       db,
       sessionService,
       broadcaster,
@@ -213,7 +234,7 @@ describe("command service idempotency and receipts", () => {
       () => {},
     );
     const sessionService = new SessionService(db, registry, broadcaster);
-    const commandService = new CommandService(
+    const commandService = createCommandService(
       db,
       sessionService,
       broadcaster,
@@ -248,7 +269,7 @@ describe("command service idempotency and receipts", () => {
       () => {},
     );
     const sessionService = new SessionService(db, registry, broadcaster);
-    const commandService = new CommandService(
+    const commandService = createCommandService(
       db,
       sessionService,
       broadcaster,
@@ -297,7 +318,11 @@ describe("command service idempotency and receipts", () => {
     };
     const registry = new SessionRegistry(mockFactory as any, () => {});
     const sessionService = new SessionService(db, registry, broadcaster);
-    const commandService = new CommandService(db, sessionService, broadcaster);
+    const commandService = createCommandService(
+      db,
+      sessionService,
+      broadcaster,
+    );
 
     const createReceipt = await commandService.execute({
       clientCommandId: "cmd-model-session",
@@ -349,7 +374,11 @@ describe("command service idempotency and receipts", () => {
     };
     const registry = new SessionRegistry(mockFactory as any, () => {});
     const sessionService = new SessionService(db, registry, broadcaster);
-    const commandService = new CommandService(db, sessionService, broadcaster);
+    const commandService = createCommandService(
+      db,
+      sessionService,
+      broadcaster,
+    );
 
     // First call
     const receipt1 = await commandService.execute({
@@ -414,7 +443,11 @@ describe("command service idempotency and receipts", () => {
     };
     const registry = new SessionRegistry(mockFactory as any, () => {});
     const sessionService = new SessionService(db, registry, broadcaster);
-    const commandService = new CommandService(db, sessionService, broadcaster);
+    const commandService = createCommandService(
+      db,
+      sessionService,
+      broadcaster,
+    );
 
     const createReceipt = await commandService.execute({
       clientCommandId: "cmd-create-custom-id",
@@ -468,7 +501,11 @@ describe("command service idempotency and receipts", () => {
     };
     const registry = new SessionRegistry(mockFactory as any, () => {});
     const sessionService = new SessionService(db, registry, broadcaster);
-    const commandService = new CommandService(db, sessionService, broadcaster);
+    const commandService = createCommandService(
+      db,
+      sessionService,
+      broadcaster,
+    );
 
     const createReceipt = await commandService.execute({
       clientCommandId: "cmd-tool-session",

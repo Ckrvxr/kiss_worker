@@ -2,14 +2,14 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/dom";
 import { render } from "@solidjs/testing-library";
 import { describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "../src/i18n/i18n";
-import type { AgentBridge, AgentSettings } from "../src/bridge/agent-contract";
+import type { AgentClient, AgentSettings } from "../src/client/agent-contract";
 import { SettingsView } from "../src/ui/features/settings/SettingsView";
-import { createExplicitTestBridge } from "./support/test-agent-bridge";
+import { createExplicitTestBridge } from "./support/test-agent-client";
 
 function renderSettings(
   entryId: string,
   onEntrySelect = vi.fn(),
-  agentBridge?: AgentBridge,
+  agentBridge?: AgentClient,
 ) {
   return render(() => (
     <I18nProvider initialPreference="system">
@@ -386,7 +386,7 @@ describe("SettingsView", () => {
     const bridge = new StatefulSettingsBridge();
     const loadSettings = vi.spyOn(bridge, "loadSettings");
     const saveSettings = vi.spyOn(bridge, "saveSettings");
-    const agentBridge = bridge as unknown as AgentBridge;
+    const agentBridge = bridge as unknown as AgentClient;
 
     const firstView = renderSettings("appearance", vi.fn(), agentBridge);
     const tips = screen.getByRole("checkbox", { name: "显示操作提示" });

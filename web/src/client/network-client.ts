@@ -1,5 +1,5 @@
 import type {
-  AgentBridge,
+  AgentClient,
   AgentEvent,
   AgentHistoryMessage,
   AgentModelCatalog,
@@ -11,67 +11,36 @@ import type {
   AgentSettings,
   EnvironmentIntegrityResponse,
   SkillCatalog,
-  StartupWindowMode,
   ThinkingLevel,
-} from "../bridge/agent-contract";
+} from "./agent-contract";
+import { resolveNativeShell } from "../native/native-shell";
+import {
+  AgentModelCatalogSchema,
+  ApiFormatSchema,
+  AppSnapshotSchema,
+  CommandReceiptSchema,
+  EnvironmentIntegrityResponseSchema,
+  FolderSuggestionSchema,
+  RecentEventsResponseSchema,
+  ServerEventSchema,
+  SessionIdSchema,
+  SkillCatalogSchema,
+  TurnIdSchema,
+} from "@kiss-worker/protocol";
+import { Value } from "typebox/value";
+import type {
+  AgentEvent as ProtocolAgentEvent,
+  AppSnapshot,
+  CommandEnvelope,
+  OfficialCommand,
+  ServerEvent,
+  SessionSnapshot as ProtocolSessionSnapshot,
+  SessionSummary,
+  SessionId as ProtocolSessionId,
+  TurnId as ProtocolTurnId,
+} from "@kiss-worker/protocol";
 
-export interface NativeShell {
-  bootstrapToken?: string;
-  getBootstrapToken?: (
-    callback?: (token: string) => void,
-  ) => string | Promise<string>;
-  pickProjectDirectory?: () => string | null | Promise<string | null>;
-  beginWindowMove?: () => void | Promise<void>;
-  minimizeWindow?: () => void;
-  hideWindow?: () => void;
-  quitApp?: () => void;
-  applyStartupWindowMode?: (mode: StartupWindowMode) => void | Promise<void>;
-  openUserSkillsDirectory?: () => boolean | void | Promise<boolean | void>;
-  openApplicationSkillsDirectory?: () =>
-    boolean | void | Promise<boolean | void>;
-}
-
-declare global {
-  interface Window {
-    nativeShell?: NativeShell;
-    QWebChannel?: any;
-    qt?: { webChannelTransport?: any };
-  }
-}
-
-async function resolveNativeShell(): Promise<NativeShell | undefined> {
-  if (typeof window === "undefined") return undefined;
-  if (window.nativeShell) return window.nativeShell;
-
-  const hostWindow = window as any;
-  for (let attempt = 0; attempt < 20; attempt += 1) {
-    if (hostWindow.nativeShell) return hostWindow.nativeShell;
-    if (hostWindow.qt?.webChannelTransport && hostWindow.QWebChannel) {
-      const shell = await new Promise<NativeShell | undefined>((resolve) => {
-        try {
-          new hostWindow.QWebChannel(
-            hostWindow.qt.webChannelTransport,
-            (channel: any) => {
-              if (channel?.objects?.nativeShell) {
-                hostWindow.nativeShell = channel.objects.nativeShell;
-                resolve(hostWindow.nativeShell);
-              } else {
-                resolve(undefined);
-              }
-            },
-          );
-        } catch {
-          resolve(undefined);
-        }
-      });
-      if (shell) return shell;
-    }
-    await new Promise((resolve) => setTimeout(resolve, 30));
-  }
-  return undefined;
-}
-
-export class NetworkAgentClient implements AgentBridge {
+export class NetworkAgentClient implements AgentClient {
   private readonly listeners = new Set<(event: AgentEvent) => void>();
   private readonly sessionListeners = new Set<
     (session: AgentSessionRecord) => void
@@ -81,10 +50,10 @@ export class NetworkAgentClient implements AgentBridge {
   private serverInstanceId: string = "";
   private sessionToken: string = "";
   private lastSequence: number = 0;
-  private pendingEventBuffer: any[] = [];
+  private pendingEventBuffer: ServerEvent[] = [];
   private isSnapshotLoaded = false;
-  private snapshotRequest: Promise<any> | null = null;
-  private reconnectTimer: any = null;
+  private snapshotRequest: Promise<AppSnapshot | null> | null = null;
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(baseUrl?: string) {
     if (baseUrl) {
@@ -125,8 +94,8 @@ export class NetworkAgentClient implements AgentBridge {
             if (typeof res === "string" && res) {
               handled = true;
               resolve(res);
-            } else if (res && typeof (res as any).then === "function") {
-              (res as Promise<string>)
+            } else {
+              Promise.resolve(res)
                 .then((v) => {
                   if (!handled) {
                     handled = true;
@@ -144,7 +113,10 @@ export class NetworkAgentClient implements AgentBridge {
 
     if (token) {
       try {
-        const res = await this.post("/api/auth/bootstrap", { token });
+        const res = await this.post<{ sessionToken?: string }>(
+          "/api/auth/bootstrap",
+          { token },
+        );
         if (res?.sessionToken) {
           this.sessionToken = res.sessionToken;
         }
@@ -200,39 +172,41 @@ export class NetworkAgentClient implements AgentBridge {
     }
   }
 
-  private handleServerEvent(event: any): void {
+  private handleServerEvent(event: unknown): void {
+    if (!Value.Check(ServerEventSchema, event)) return;
+    const serverEvent = event as ServerEvent;
     if (!this.isSnapshotLoaded) {
-      this.pendingEventBuffer.push(event);
+      this.pendingEventBuffer.push(serverEvent);
       return;
     }
 
     if (
-      event.serverInstanceId &&
+      serverEvent.serverInstanceId &&
       this.serverInstanceId &&
-      event.serverInstanceId !== this.serverInstanceId
+      serverEvent.serverInstanceId !== this.serverInstanceId
     ) {
       // Server restarted, re-fetch snapshot
-      this.serverInstanceId = event.serverInstanceId;
+      this.serverInstanceId = serverEvent.serverInstanceId;
       void this.fetchSnapshot();
       return;
     }
 
-    if (event.sequence && event.sequence <= this.lastSequence) {
+    if (serverEvent.sequence && serverEvent.sequence <= this.lastSequence) {
       return; // Deduplicate
     }
 
-    if (event.sequence && event.sequence > this.lastSequence + 1) {
+    if (serverEvent.sequence && serverEvent.sequence > this.lastSequence + 1) {
       // Sequence gap detected, resync snapshot
-      this.pendingEventBuffer.push(event);
+      this.pendingEventBuffer.push(serverEvent);
       void this.fetchSnapshot(this.lastSequence);
       return;
     }
 
-    if (event.sequence) {
-      this.lastSequence = event.sequence;
+    if (serverEvent.sequence) {
+      this.lastSequence = serverEvent.sequence;
     }
 
-    this.dispatchServerEvent(event);
+    this.dispatchServerEvent(serverEvent);
   }
 
   private readonly catalogListeners = new Set<
@@ -242,11 +216,11 @@ export class NetworkAgentClient implements AgentBridge {
     (catalog: SkillCatalog) => void
   >();
 
-  private dispatchServerEvent(serverEvent: any): void {
-    if (serverEvent.type === "session.updated" && serverEvent.payload) {
+  private dispatchServerEvent(serverEvent: ServerEvent): void {
+    if (serverEvent.type === "session.updated") {
       const session = this.mapSessionRecord(serverEvent.payload);
       for (const listener of this.sessionListeners) listener(session);
-    } else if (serverEvent.type === "agent.event" && serverEvent.payload) {
+    } else if (serverEvent.type === "agent.event") {
       const payload = serverEvent.payload;
       const mapped = this.mapAgentEvent(payload);
       if (mapped) {
@@ -254,21 +228,18 @@ export class NetworkAgentClient implements AgentBridge {
           listener(mapped);
         }
       }
-    } else if (
-      serverEvent.type === "model.catalog.updated" &&
-      serverEvent.payload
-    ) {
+    } else if (serverEvent.type === "model.catalog.updated") {
       for (const listener of this.catalogListeners) {
-        listener(serverEvent.payload as AgentModelCatalog);
+        listener(serverEvent.payload as unknown as AgentModelCatalog);
       }
-    } else if (serverEvent.type === "skills.updated" && serverEvent.payload) {
+    } else if (serverEvent.type === "skills.updated") {
       for (const listener of this.skillCatalogListeners) {
-        listener(serverEvent.payload as SkillCatalog);
+        listener(serverEvent.payload as unknown as SkillCatalog);
       }
     }
   }
 
-  private mapSessionRecord(payload: any): AgentSessionRecord {
+  private mapSessionRecord(payload: SessionSummary): AgentSessionRecord {
     return {
       id: String(payload.id),
       title: String(payload.title ?? "Session"),
@@ -285,8 +256,9 @@ export class NetworkAgentClient implements AgentBridge {
     };
   }
 
-  private mapAgentEvent(payload: any): AgentEvent | null {
-    const { type, sessionId, turnId, messageId, eventId } = payload;
+  private mapAgentEvent(payload: ProtocolAgentEvent): AgentEvent | null {
+    const { type, sessionId, turnId, eventId } = payload;
+    const messageId = "messageId" in payload ? payload.messageId : undefined;
     switch (type) {
       case "message_update": {
         const inner = payload.assistantMessageEvent;
@@ -397,7 +369,9 @@ export class NetworkAgentClient implements AgentBridge {
     }
   }
 
-  private async fetchSnapshot(resumeFromSequence?: number): Promise<any> {
+  private async fetchSnapshot(
+    resumeFromSequence?: number,
+  ): Promise<AppSnapshot | null> {
     if (this.snapshotRequest) return this.snapshotRequest;
     const request = this.loadSnapshot(resumeFromSequence);
     this.snapshotRequest = request.finally(() => {
@@ -406,10 +380,15 @@ export class NetworkAgentClient implements AgentBridge {
     return this.snapshotRequest;
   }
 
-  private async loadSnapshot(resumeFromSequence?: number): Promise<any> {
+  private async loadSnapshot(
+    resumeFromSequence?: number,
+  ): Promise<AppSnapshot | null> {
     try {
       const previousServerInstanceId = this.serverInstanceId;
-      const snapshot = await this.get("/api/snapshot");
+      const snapshot = Value.Parse(
+        AppSnapshotSchema,
+        await this.get<unknown>("/api/snapshot"),
+      );
       this.serverInstanceId = snapshot.serverInstanceId;
       this.isSnapshotLoaded = true;
 
@@ -420,25 +399,22 @@ export class NetworkAgentClient implements AgentBridge {
 
       if (canResume) {
         try {
-          const replay = await this.get(
+          const replay = await this.get<unknown>(
             `/api/events/recent/${resumeFromSequence}`,
           );
           if (
-            replay?.serverInstanceId === snapshot.serverInstanceId &&
-            replay?.replayable === true &&
-            Array.isArray(replay.events)
+            Value.Check(RecentEventsResponseSchema, replay) &&
+            replay.serverInstanceId === snapshot.serverInstanceId &&
+            replay.replayable === true
           ) {
             this.lastSequence = resumeFromSequence;
-            const eventsBySequence = new Map<number, any>();
+            const eventsBySequence = new Map<number, ServerEvent>();
             for (const event of replay.events) {
-              if (typeof event?.sequence === "number") {
-                eventsBySequence.set(event.sequence, event);
-              }
+              eventsBySequence.set(event.sequence, event);
             }
             for (const event of this.pendingEventBuffer) {
               if (
-                event?.serverInstanceId === snapshot.serverInstanceId &&
-                typeof event.sequence === "number" &&
+                event.serverInstanceId === snapshot.serverInstanceId &&
                 event.sequence > resumeFromSequence
               ) {
                 eventsBySequence.set(event.sequence, event);
@@ -477,15 +453,16 @@ export class NetworkAgentClient implements AgentBridge {
   }
 
   async listSessions(): Promise<AgentSessionRecord[]> {
-    const data = await this.get("/api/sessions");
-    const items = Array.isArray(data?.items) ? data.items : [];
-    return items.map((task: any) => this.mapSessionRecord(task));
+    const data = await this.get<{ items?: SessionSummary[] }>("/api/sessions");
+    const items = Array.isArray(data.items) ? data.items : [];
+    return items.map((task) => this.mapSessionRecord(task));
   }
 
   async suggestNewSessionFolder(): Promise<string> {
     try {
-      const res = await this.get("/api/folder/suggest");
-      return res.suggestedFolder || "";
+      const res = await this.get<unknown>("/api/folder/suggest");
+      const suggestion = Value.Parse(FolderSuggestionSchema, res);
+      return suggestion.suggestedFolder;
     } catch {
       return "";
     }
@@ -494,14 +471,15 @@ export class NetworkAgentClient implements AgentBridge {
   async saveSession(session: AgentSessionRecord): Promise<void> {
     await this.command({
       type: "session.create",
-      sessionId: session.id,
+      sessionId: this.toSessionId(session.id),
       title: session.title || "New session",
       cwd: session.folderPath || "/Users/ckrvxr/Documents/KissWorker",
     });
   }
 
   async loadSettings(): Promise<AgentSettings> {
-    const snapshot = await this.get("/api/snapshot");
+    const snapshot =
+      await this.get<Pick<AppSnapshot, "settings">>("/api/snapshot");
     return snapshot.settings || {};
   }
 
@@ -513,13 +491,17 @@ export class NetworkAgentClient implements AgentBridge {
   }
 
   async getEnvironmentIntegrity(): Promise<EnvironmentIntegrityResponse> {
-    return (await this.get(
-      "/api/environment/integrity",
-    )) as EnvironmentIntegrityResponse;
+    return Value.Parse(
+      EnvironmentIntegrityResponseSchema,
+      await this.get<unknown>("/api/environment/integrity"),
+    );
   }
 
   async getSkillCatalog(): Promise<SkillCatalog> {
-    return (await this.get("/api/skills")) as SkillCatalog;
+    return Value.Parse(
+      SkillCatalogSchema,
+      await this.get<unknown>("/api/skills"),
+    );
   }
 
   async setSkillEnabled(input: {
@@ -531,13 +513,13 @@ export class NetworkAgentClient implements AgentBridge {
       skillId: input.skillId,
       enabled: input.enabled,
     });
-    return result as SkillCatalog;
+    return Value.Parse(SkillCatalogSchema, result);
   }
 
   async deleteSession(sessionId: string): Promise<void> {
     await this.command({
       type: "session.delete",
-      sessionId,
+      sessionId: this.toSessionId(sessionId),
     });
   }
 
@@ -550,7 +532,7 @@ export class NetworkAgentClient implements AgentBridge {
   }): Promise<AgentSession> {
     const res = await this.command({
       type: "session.open",
-      sessionId: input.sessionId,
+      sessionId: this.toSessionId(input.sessionId),
       cwd: input.projectPath || "/Users/ckrvxr/Documents/KissWorker",
       provider: input.provider,
       model: input.model,
@@ -558,10 +540,13 @@ export class NetworkAgentClient implements AgentBridge {
     });
 
     const snapshot =
-      res || (await this.get(`/api/sessions/${input.sessionId}`));
+      (res as ProtocolSessionSnapshot | undefined) ||
+      (await this.get<ProtocolSessionSnapshot>(
+        `/api/sessions/${input.sessionId}`,
+      ));
     const historyMessages: AgentHistoryMessage[] = (
       snapshot.history?.messages || []
-    ).map((m: any, idx: number) => ({
+    ).map((m, idx: number) => ({
       id: `msg-${idx}`,
       role: m.role,
       content: m.content,
@@ -604,8 +589,8 @@ export class NetworkAgentClient implements AgentBridge {
     const turnId = input.turnId || `turn-${crypto.randomUUID()}`;
     await this.command({
       type: "session.prompt.enqueue",
-      sessionId: input.sessionId,
-      turnId,
+      sessionId: this.toSessionId(input.sessionId),
+      turnId: this.toTurnId(turnId),
       message: input.message,
     });
   }
@@ -617,7 +602,7 @@ export class NetworkAgentClient implements AgentBridge {
   }): Promise<void> {
     await this.command({
       type: "session.runtime.update",
-      sessionId: input.sessionId,
+      sessionId: this.toSessionId(input.sessionId),
       provider: input.provider,
       model: input.model,
     });
@@ -629,7 +614,7 @@ export class NetworkAgentClient implements AgentBridge {
   }): Promise<void> {
     await this.command({
       type: "session.runtime.update",
-      sessionId: input.sessionId,
+      sessionId: this.toSessionId(input.sessionId),
       thinkingLevel: input.level,
     });
   }
@@ -637,7 +622,7 @@ export class NetworkAgentClient implements AgentBridge {
   async abort(input: { sessionId: string }): Promise<void> {
     await this.command({
       type: "session.abort",
-      sessionId: input.sessionId,
+      sessionId: this.toSessionId(input.sessionId),
     });
   }
 
@@ -651,8 +636,8 @@ export class NetworkAgentClient implements AgentBridge {
   }): Promise<void> {
     await this.command({
       type: "session.mark-read",
-      sessionId: input.sessionId,
-      ...(input.turnId ? { turnId: input.turnId } : {}),
+      sessionId: this.toSessionId(input.sessionId),
+      ...(input.turnId ? { turnId: this.toTurnId(input.turnId) } : {}),
     });
   }
 
@@ -685,7 +670,7 @@ export class NetworkAgentClient implements AgentBridge {
       type: "model.catalog.refresh",
       providerId,
     });
-    return res as AgentModelCatalog;
+    return this.parseCatalog(res);
   }
 
   async addBuiltinProvider(providerId: string): Promise<AgentModelCatalog> {
@@ -693,7 +678,7 @@ export class NetworkAgentClient implements AgentBridge {
       type: "model.provider.add_builtin",
       providerId,
     });
-    return res as AgentModelCatalog;
+    return this.parseCatalog(res);
   }
 
   async deleteBuiltinProvider(providerId: string): Promise<AgentModelCatalog> {
@@ -701,7 +686,7 @@ export class NetworkAgentClient implements AgentBridge {
       type: "model.provider.delete_builtin",
       providerId,
     });
-    return res as AgentModelCatalog;
+    return this.parseCatalog(res);
   }
 
   async setProviderApiKey(input: {
@@ -713,7 +698,7 @@ export class NetworkAgentClient implements AgentBridge {
       providerId: input.providerId,
       apiKey: input.apiKey,
     });
-    return res as AgentModelCatalog;
+    return this.parseCatalog(res);
   }
 
   async getProviderApiKey(providerId: string): Promise<string | undefined> {
@@ -741,7 +726,7 @@ export class NetworkAgentClient implements AgentBridge {
       type: "model.provider.login",
       providerId,
     });
-    return res as AgentModelCatalog;
+    return this.parseCatalog(res);
   }
 
   async logoutProvider(providerId: string): Promise<AgentModelCatalog> {
@@ -749,7 +734,7 @@ export class NetworkAgentClient implements AgentBridge {
       type: "model.provider.logout",
       providerId,
     });
-    return res as AgentModelCatalog;
+    return this.parseCatalog(res);
   }
 
   async saveCustomProvider(
@@ -757,9 +742,12 @@ export class NetworkAgentClient implements AgentBridge {
   ): Promise<AgentModelCatalog> {
     const res = await this.command({
       type: "model.provider.save_custom",
-      config: input as any,
+      config: {
+        ...input,
+        apiFormat: Value.Parse(ApiFormatSchema, input.apiFormat),
+      },
     });
-    return res as AgentModelCatalog;
+    return this.parseCatalog(res);
   }
 
   async deleteCustomProvider(providerId: string): Promise<AgentModelCatalog> {
@@ -767,7 +755,7 @@ export class NetworkAgentClient implements AgentBridge {
       type: "model.provider.delete_custom",
       providerId,
     });
-    return res as AgentModelCatalog;
+    return this.parseCatalog(res);
   }
 
   async setProviderEnabled(input: {
@@ -779,7 +767,7 @@ export class NetworkAgentClient implements AgentBridge {
       providerId: input.providerId,
       enabled: input.enabled,
     });
-    return res as AgentModelCatalog;
+    return this.parseCatalog(res);
   }
 
   async setProviderOrder(providerIds: string[]): Promise<AgentModelCatalog> {
@@ -787,7 +775,7 @@ export class NetworkAgentClient implements AgentBridge {
       type: "model.provider.set_order",
       providerIds,
     });
-    return res as AgentModelCatalog;
+    return this.parseCatalog(res);
   }
 
   async setModelOrder(input: {
@@ -803,15 +791,30 @@ export class NetworkAgentClient implements AgentBridge {
       manual: input.manual,
       automatic: input.automatic,
     });
-    return res as AgentModelCatalog;
+    return this.parseCatalog(res);
   }
 
   async saveModel(input: AgentModelConfigInput): Promise<AgentModelCatalog> {
     const res = await this.command({
       type: "model.save_model",
-      config: input as any,
+      config: {
+        providerId: input.providerId,
+        id: input.modelId,
+        alias: input.alias,
+        contextWindow: input.contextWindow,
+        maxTokens: input.maxTokens,
+        input: input.input,
+        reasoning: input.reasoning,
+        ...(input.thinkingLevels
+          ? { thinkingLevels: input.thinkingLevels }
+          : {}),
+        ...(input.defaultThinking
+          ? { defaultThinking: input.defaultThinking }
+          : {}),
+        ...(input.enabled === undefined ? {} : { enabled: input.enabled }),
+      },
     });
-    return res as AgentModelCatalog;
+    return this.parseCatalog(res);
   }
 
   async deleteModel(input: {
@@ -823,7 +826,7 @@ export class NetworkAgentClient implements AgentBridge {
       providerId: input.providerId,
       modelId: input.modelId,
     });
-    return res as AgentModelCatalog;
+    return this.parseCatalog(res);
   }
 
   async setModelEnabled(input: {
@@ -837,7 +840,7 @@ export class NetworkAgentClient implements AgentBridge {
       modelId: input.modelId,
       enabled: input.enabled,
     });
-    return res as AgentModelCatalog;
+    return this.parseCatalog(res);
   }
 
   async pickProjectDirectory(): Promise<string | null> {
@@ -871,19 +874,36 @@ export class NetworkAgentClient implements AgentBridge {
       throw new Error("Native skill directory opener failed");
   }
 
-  private async command(command: any): Promise<any> {
+  private toSessionId(value: string): ProtocolSessionId {
+    return Value.Parse(SessionIdSchema, value);
+  }
+
+  private toTurnId(value: string): ProtocolTurnId {
+    return Value.Parse(TurnIdSchema, value);
+  }
+
+  private async command(command: OfficialCommand): Promise<unknown> {
     const clientCommandId = `cmd-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-    const receipt = await this.post("/api/commands", {
+    const envelope = {
       clientCommandId,
       command,
-    });
+    } satisfies CommandEnvelope;
+    const receipt = Value.Parse(
+      CommandReceiptSchema,
+      await this.post<unknown>("/api/commands", envelope),
+    );
     if (receipt.state === "failed") {
       throw new Error(receipt.error?.message || "Command failed");
     }
-    return receipt.result;
+    return "result" in receipt ? receipt.result : undefined;
   }
 
-  private async get(path: string): Promise<any> {
+  private parseCatalog(value: unknown): AgentModelCatalog {
+    const catalog = Value.Parse(AgentModelCatalogSchema, value);
+    return catalog as unknown as AgentModelCatalog;
+  }
+
+  private async get<T>(path: string): Promise<T> {
     const headers: Record<string, string> = { Accept: "application/json" };
     if (this.sessionToken) {
       headers.Authorization = `Bearer ${this.sessionToken}`;
@@ -896,10 +916,10 @@ export class NetworkAgentClient implements AgentBridge {
     if (!response.ok) {
       throw new Error(`HTTP ${response.status}: ${response.statusText}`);
     }
-    return response.json();
+    return (await response.json()) as T;
   }
 
-  private async post(path: string, body: any): Promise<any> {
+  private async post<T>(path: string, body: unknown): Promise<T> {
     const headers: Record<string, string> = {
       "Content-Type": "application/json",
       Accept: "application/json",
@@ -917,6 +937,6 @@ export class NetworkAgentClient implements AgentBridge {
       const err = await response.json().catch(() => ({}));
       throw new Error(err.error?.message || `HTTP ${response.status}`);
     }
-    return response.json();
+    return (await response.json()) as T;
   }
 }

@@ -3,7 +3,7 @@ import type {
   AgentSessionHistory,
   SessionLiveTurn,
   SessionTimelineItem,
-} from "../../../bridge/agent-contract";
+} from "../../../client/agent-contract";
 
 export type ConversationRole = "user" | "assistant";
 export type ExecutionStepKind = "thinking" | "execution" | "tool";
