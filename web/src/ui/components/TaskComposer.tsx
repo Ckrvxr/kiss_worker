@@ -129,6 +129,7 @@ export function TaskComposer(props: TaskComposerProps) {
                 onToggleTools={composer.toggleTools}
                 disabled={props.disabled}
                 models={props.models}
+                providers={props.providers}
                 onModelChange={props.onModelChange}
                 onThinkingChange={props.onThinkingChange}
                 selectedModel={props.selectedModel}

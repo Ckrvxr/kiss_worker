@@ -510,6 +510,7 @@ export function App(props: AppProps) {
                 session={session}
                 agentBridge={props.agentBridge}
                 models={modelCatalog().availableModels}
+                providers={modelCatalog().providers}
                 selectedModel={selectedModel()}
                 thinkingLevel={thinkingLevel()}
                 onModelChange={chooseModel}

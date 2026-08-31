@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor } from "@testing-library/dom";
 import { render } from "@solidjs/testing-library";
 import { vi } from "vitest";
 import { TaskComposer } from "../src/ui/components/TaskComposer";
-import type { AgentModel } from "../src/client/agent-contract";
+import type { AgentModel, AgentProvider } from "../src/client/agent-contract";
 
 describe("TaskComposer", () => {
   it("slides down to a 12px reveal and reuses the same toggle control", async () => {
@@ -161,6 +161,19 @@ describe("TaskComposer", () => {
   });
 
   it("shows separate model and thinking buttons beside the folder picker", async () => {
+    const provider: AgentProvider = {
+      id: "openrouter",
+      name: "OpenRouter",
+      alias: "",
+      isBuiltin: true,
+      enabled: true,
+      auth: { apiKey: true, oauth: true },
+      status: "ready",
+      credentialType: "api_key",
+      modelCount: 1,
+      availableModelCount: 1,
+      enabledModelCount: 1,
+    };
     const model: AgentModel = {
       provider: "openrouter",
       id: "openai/o3-mini",
@@ -185,6 +198,7 @@ describe("TaskComposer", () => {
         onModelChange={onModelChange}
         onThinkingChange={onThinkingChange}
         models={[model]}
+        providers={[provider]}
         onSubmit={vi.fn()}
         selectedModel={model}
         thinkingLevel="low"
@@ -234,13 +248,14 @@ describe("TaskComposer", () => {
     expect(screen.getByRole("dialog", { name: "模型列表" })).toBeTruthy();
     expect(screen.queryByRole("dialog", { name: "选择思考强度" })).toBeNull();
     expect(
-      screen.getByRole("button", { name: /openrouter\/o3-mini/ }),
+      screen.getByRole("button", { name: /OpenRouter\/o3-mini/ }),
     ).toBeTruthy();
+    expect(screen.queryByText("思考", { exact: true })).toBeNull();
     expect(
       screen.queryByText("o3-mini · openrouter · openai/o3-mini"),
     ).toBeNull();
     await fireEvent.click(
-      screen.getByRole("button", { name: /openrouter\/o3-mini/ }),
+      screen.getByRole("button", { name: /OpenRouter\/o3-mini/ }),
     );
     expect(onModelChange).toHaveBeenCalledWith(model);
     await waitFor(() =>

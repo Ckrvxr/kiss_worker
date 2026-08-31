@@ -1,6 +1,10 @@
 import { createEffect, createSignal, onCleanup, onMount } from "solid-js";
 import type { Capability } from "./ComposerTools";
-import type { AgentModel, ThinkingLevel } from "../../client/agent-contract";
+import type {
+  AgentModel,
+  AgentProvider,
+  ThinkingLevel,
+} from "../../client/agent-contract";
 import { useI18n } from "../../i18n/i18n";
 
 export type FolderPicker = {
@@ -26,6 +30,7 @@ export type TaskComposerProps = {
   isRunning?: boolean;
   onAbort?: () => void;
   models?: AgentModel[];
+  providers?: AgentProvider[];
   selectedModel?: AgentModel;
   thinkingLevel?: ThinkingLevel;
   onModelChange?: (model: AgentModel) => void;

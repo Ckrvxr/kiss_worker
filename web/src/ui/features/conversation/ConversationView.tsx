@@ -31,6 +31,7 @@ import type {
   AgentClient,
   AgentEvent,
   AgentModel,
+  AgentProvider,
   ThinkingLevel,
 } from "../../../client/agent-contract";
 import { useI18n } from "../../../i18n/i18n";
@@ -39,6 +40,7 @@ export type ConversationViewProps = {
   session: SessionRecord;
   agentBridge: AgentClient;
   models?: AgentModel[];
+  providers?: AgentProvider[];
   selectedModel?: AgentModel;
   thinkingLevel?: ThinkingLevel;
   onModelChange?: (model: AgentModel) => void;
@@ -409,6 +411,7 @@ export function ConversationView(props: ConversationViewProps) {
             initialFolderSelected
             isRunning={conversationStatus() === "running"}
             models={props.models}
+            providers={props.providers}
             onModelChange={handleModelChange}
             onAbort={abortLiveSession}
             onThinkingChange={handleThinkingChange}

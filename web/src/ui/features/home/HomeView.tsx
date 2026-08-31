@@ -67,6 +67,7 @@ export function HomeView(props: HomeViewProps) {
           initialFolder={props.initialFolder}
           picker={props.picker}
           models={props.modelCatalog?.availableModels}
+          providers={props.modelCatalog?.providers}
           onModelChange={props.onModelChange}
           onThinkingChange={props.onThinkingChange}
           selectedModel={props.selectedModel}

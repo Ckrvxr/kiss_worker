@@ -1,10 +1,15 @@
 import { For, Show, createMemo, createSignal } from "solid-js";
-import type { AgentModel, ThinkingLevel } from "../../client/agent-contract";
+import type {
+  AgentModel,
+  AgentProvider,
+  ThinkingLevel,
+} from "../../client/agent-contract";
 import { useI18n } from "../../i18n/i18n";
 import { Icon } from "./Icon";
 
 export type ModelPickerProps = {
   models?: AgentModel[];
+  providers?: AgentProvider[];
   selectedModel?: AgentModel;
   thinkingLevel?: ThinkingLevel;
   onModelChange?: (model: AgentModel) => void;
@@ -18,6 +23,7 @@ export function ModelPicker(props: ModelPickerProps) {
   const [thinkingMenuOpen, setThinkingMenuOpen] = createSignal(false);
   const [query, setQuery] = createSignal("");
   const models = () => props.models ?? [];
+  const providers = () => props.providers ?? [];
   const selectedModel = () => props.selectedModel;
   const filteredModels = () => {
     const normalized = query().trim().toLowerCase();
@@ -31,7 +37,11 @@ export function ModelPicker(props: ModelPickerProps) {
   const modelName = (model: AgentModel) =>
     model.alias || model.name || model.id;
   const modelProvider = (model: AgentModel) =>
-    model.providerId ?? model.provider;
+    providers().find(
+      (provider) => provider.id === (model.providerId ?? model.provider),
+    )?.name ??
+    model.providerId ??
+    model.provider;
   const modelOptionLabel = (model: AgentModel) =>
     `${modelProvider(model)}/${modelName(model)}`;
   const modelLabel = () => {
@@ -117,9 +127,6 @@ export function ModelPicker(props: ModelPickerProps) {
                       <span>
                         <strong>{modelOptionLabel(model)}</strong>
                       </span>
-                      <Show when={model.reasoning}>
-                        <em>{t("model.thinking")}</em>
-                      </Show>
                     </button>
                   )}
                 </For>

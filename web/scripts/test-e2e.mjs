@@ -161,6 +161,22 @@ try {
   runBrowser(["wait", ".new-chat"]);
   runBrowser(["wait", "300"]);
   runBrowser(["click", ".model-picker__trigger"]);
+  const modelOptionsState = readBrowserJson(
+    `JSON.stringify({
+      optionTexts: [...document.querySelectorAll('.model-picker__option')].map((option) => option.textContent?.trim()),
+      thinkingBadges: document.querySelectorAll('.model-picker__option em').length,
+    })`,
+  );
+  if (
+    !modelOptionsState.optionTexts.some((text) =>
+      text.startsWith("OpenRouter/"),
+    ) ||
+    modelOptionsState.thinkingBadges !== 0
+  ) {
+    throw new Error(
+      `Model picker should show provider names without thinking badges: ${JSON.stringify(modelOptionsState)}`,
+    );
+  }
   runBrowser(["click", ".model-picker__option:nth-child(2)"]);
   runBrowser(["wait", "100"]);
   runBrowser(["click", ".model-picker__trigger--thinking"]);
