@@ -120,6 +120,12 @@ describe("official protocol schemas", () => {
       }),
     ).toBe(true);
     expect(
+      Value.Check(OfficialCommandSchema, {
+        type: "mcp.server.replace-json",
+        json: '{"paper-search":{"command":"uvx"}}',
+      }),
+    ).toBe(true);
+    expect(
       Value.Check(McpServerConfigSchema, {
         name: "local-tools",
         transport: "stdio",
@@ -233,6 +239,12 @@ describe("official protocol schemas", () => {
           enabled: true,
           command: "npx",
         },
+      }),
+    ).toBe(false);
+    expect(
+      Value.Check(OfficialCommandSchema, {
+        type: "mcp.server.replace-json",
+        json: "",
       }),
     ).toBe(false);
   });

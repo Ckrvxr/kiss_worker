@@ -538,6 +538,18 @@ export class NetworkAgentClient implements AgentClient {
     return Value.Parse(McpSnapshotSchema, await this.get<unknown>("/api/mcp"));
   }
 
+  async replaceMcpServerJson(input: {
+    json: string;
+    serverName?: string;
+  }): Promise<McpSnapshot> {
+    return this.parseMcpResult(
+      await this.command({
+        type: "mcp.server.replace-json",
+        ...input,
+      }),
+    );
+  }
+
   async upsertMcpServer(config: McpServerConfig): Promise<McpSnapshot> {
     return this.parseMcpResult(
       await this.command({ type: "mcp.server.upsert", config }),

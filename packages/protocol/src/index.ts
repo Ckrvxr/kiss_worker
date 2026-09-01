@@ -504,6 +504,9 @@ export const McpPendingApprovalSchema = strictObject({
 
 export const McpServerSnapshotSchema = strictObject({
   name: McpServerNameSchema,
+  configJson: Type.Optional(
+    Type.String({ minLength: 2, maxLength: 1_000_000 }),
+  ),
   transport: McpTransportSchema,
   enabled: Type.Boolean(),
   lifecycle: McpLifecycleSchema,
@@ -1030,6 +1033,11 @@ export const OfficialCommandSchema = Type.Union([
   strictObject({
     type: Type.Literal("mcp.server.upsert"),
     config: McpServerConfigSchema,
+  }),
+  strictObject({
+    type: Type.Literal("mcp.server.replace-json"),
+    serverName: Type.Optional(McpServerNameSchema),
+    json: Type.String({ minLength: 2, maxLength: 1_000_000 }),
   }),
   strictObject({
     type: Type.Literal("mcp.server.remove"),

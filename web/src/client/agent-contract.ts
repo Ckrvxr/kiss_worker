@@ -324,6 +324,10 @@ export interface AgentClient {
   getEnvironmentIntegrity?(): Promise<EnvironmentIntegrityResponse>;
   getSkillCatalog?(): Promise<SkillCatalog>;
   getMcpSnapshot?(): Promise<McpSnapshot>;
+  replaceMcpServerJson?(input: {
+    json: string;
+    serverName?: string;
+  }): Promise<McpSnapshot>;
   upsertMcpServer?(config: McpServerConfig): Promise<McpSnapshot>;
   removeMcpServer?(serverName: string): Promise<McpSnapshot>;
   setMcpServerEnabled?(input: {

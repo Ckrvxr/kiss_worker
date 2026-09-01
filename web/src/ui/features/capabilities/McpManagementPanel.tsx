@@ -8,7 +8,6 @@ import {
 } from "solid-js";
 import type {
   AgentClient,
-  McpServerConfig,
   McpServerSnapshot,
   McpSnapshot,
   McpToolExposure,
@@ -31,18 +30,84 @@ function emptySnapshot(): McpSnapshot {
   };
 }
 
-function parseStringRecord(value: string): Record<string, string> | undefined {
-  if (!value.trim()) return undefined;
-  const parsed: unknown = JSON.parse(value);
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-    throw new Error("必须是 JSON 对象");
-  }
-  const result: Record<string, string> = {};
-  for (const [key, item] of Object.entries(parsed)) {
-    if (typeof item !== "string") throw new Error(`字段 ${key} 必须是字符串`);
-    result[key] = item;
-  }
-  return result;
+const EMPTY_MCP_SERVER_JSON =
+  '{\n  "my-server": {\n    "command": "npx",\n    "args": ["-y", "example-mcp"]\n  }\n}';
+
+function environmentKey(
+  kind: "header" | "env",
+  serverName: string,
+  name: string,
+): string {
+  const server = serverName.replace(/[^A-Za-z0-9]/g, "_").toUpperCase();
+  const suffix = name.replace(/[^A-Za-z0-9]/g, "_").toUpperCase();
+  return `\${KISS_WORKER_MCP_${kind === "header" ? "HEADER" : "ENV"}_${server}_${suffix}}`;
+}
+
+function serverJsonFromSnapshot(server: McpServerSnapshot): string {
+  if (server.configJson) return server.configJson;
+  const entry = {
+    ...(server.transport === "stdio"
+      ? {
+          command: server.command ?? "",
+          ...(server.args ? { args: server.args } : {}),
+          ...(server.cwd ? { cwd: server.cwd } : {}),
+        }
+      : { url: server.url ?? "" }),
+    ...(server.enabled ? {} : { disabled: true }),
+    ...(server.lifecycle !== "lazy" ? { lifecycle: server.lifecycle } : {}),
+    ...(server.auth === "none" ? { auth: false } : {}),
+    ...(server.auth === "bearer" || server.auth === "oauth"
+      ? { auth: server.auth }
+      : {}),
+    ...(server.headerNames.length > 0
+      ? {
+          headers: Object.fromEntries(
+            server.headerNames.map((name) => [
+              name,
+              environmentKey("header", server.name, name),
+            ]),
+          ),
+        }
+      : {}),
+    ...(server.envKeys.length > 0
+      ? {
+          env: Object.fromEntries(
+            server.envKeys.map((name) => [
+              name,
+              environmentKey("env", server.name, name),
+            ]),
+          ),
+        }
+      : {}),
+    ...(server.directTools !== false
+      ? { directTools: server.directTools }
+      : {}),
+    ...(server.includeTools.length > 0
+      ? { includeTools: server.includeTools }
+      : {}),
+    ...(server.excludeTools.length > 0
+      ? { excludeTools: server.excludeTools }
+      : {}),
+  };
+  return JSON.stringify({ [server.name]: entry }, null, 2);
+}
+
+function isSingleMcpServerJson(value: unknown): boolean {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const record = value as Record<string, unknown>;
+  const container =
+    record.mcpServers &&
+    typeof record.mcpServers === "object" &&
+    !Array.isArray(record.mcpServers)
+      ? (record.mcpServers as Record<string, unknown>)
+      : record;
+  const entries = Object.entries(container);
+  return (
+    entries.length === 1 &&
+    Boolean(entries[0]?.[1]) &&
+    typeof entries[0]?.[1] === "object" &&
+    !Array.isArray(entries[0]?.[1])
+  );
 }
 
 function statusLabel(
@@ -58,29 +123,9 @@ export function McpManagementPanel(props: McpManagementPanelProps) {
   const [loading, setLoading] = createSignal(true);
   const [saving, setSaving] = createSignal(false);
   const [feedback, setFeedback] = createSignal("");
-  const [showForm, setShowForm] = createSignal(false);
-  const [name, setName] = createSignal("");
-  const [transport, setTransport] =
-    createSignal<McpServerConfig["transport"]>("stdio");
-  const [command, setCommand] = createSignal("npx");
-  const [args, setArgs] = createSignal("-y example-mcp");
-  const [cwd, setCwd] = createSignal("");
-  const [url, setUrl] = createSignal("");
-  const [auth, setAuth] =
-    createSignal<NonNullable<McpServerConfig["auth"]>>("auto");
-  const [lifecycle, setLifecycle] =
-    createSignal<NonNullable<McpServerConfig["lifecycle"]>>("lazy");
-  const [headers, setHeaders] = createSignal("");
-  const [env, setEnv] = createSignal("");
-  const [token, setToken] = createSignal("");
-  const [oauthClientId, setOauthClientId] = createSignal("");
-  const [oauthClientSecret, setOauthClientSecret] = createSignal("");
-  const [oauthScope, setOauthScope] = createSignal("");
-  const [oauthRedirectUri, setOauthRedirectUri] = createSignal("");
-  const [oauthMetadataUrl, setOauthMetadataUrl] = createSignal("");
-  const [oauthAuthorizationParams, setOauthAuthorizationParams] =
-    createSignal("");
+  const [showEditor, setShowEditor] = createSignal(false);
   const [editingServerName, setEditingServerName] = createSignal<string>();
+  const [configJson, setConfigJson] = createSignal(EMPTY_MCP_SERVER_JSON);
   const [authCompletionServer, setAuthCompletionServer] =
     createSignal<string>();
   const [authCompletionInput, setAuthCompletionInput] = createSignal("");
@@ -92,7 +137,8 @@ export function McpManagementPanel(props: McpManagementPanelProps) {
       return;
     }
     try {
-      setSnapshot(await bridge()!.getMcpSnapshot!());
+      const next = await bridge()!.getMcpSnapshot!();
+      setSnapshot(next);
     } catch {
       setFeedback(t("capabilities.mcp.loadFailed"));
     } finally {
@@ -102,136 +148,49 @@ export function McpManagementPanel(props: McpManagementPanelProps) {
 
   onMount(() => {
     void load();
-    const unsubscribe = bridge()?.subscribeMcpSnapshot?.((next) =>
-      setSnapshot(next),
-    );
+    const unsubscribe = bridge()?.subscribeMcpSnapshot?.((next) => {
+      setSnapshot(next);
+    });
     onCleanup(() => unsubscribe?.());
   });
 
   const connectedCount = createMemo(() => snapshot().connectedServers);
 
-  const resetForm = () => {
-    setName("");
-    setTransport("stdio");
-    setCommand("npx");
-    setArgs("-y example-mcp");
-    setCwd("");
-    setUrl("");
-    setAuth("auto");
-    setLifecycle("lazy");
-    setHeaders("");
-    setEnv("");
-    setToken("");
-    setOauthClientId("");
-    setOauthClientSecret("");
-    setOauthScope("");
-    setOauthRedirectUri("");
-    setOauthMetadataUrl("");
-    setOauthAuthorizationParams("");
-  };
-
-  const closeForm = () => {
-    setShowForm(false);
+  const closeEditor = () => {
+    setShowEditor(false);
     setEditingServerName(undefined);
-    resetForm();
   };
 
-  const openCreate = () => {
-    setEditingServerName(undefined);
-    resetForm();
-    setShowForm(true);
-  };
-
-  const editServer = (server: McpServerSnapshot) => {
-    setEditingServerName(server.name);
-    setName(server.name);
-    setTransport(server.transport);
-    setCommand(server.command ?? "npx");
-    setArgs(server.args?.join(" ") ?? "");
-    setCwd(server.cwd ?? "");
-    setUrl(server.url ?? "");
-    setAuth(server.auth);
-    setLifecycle(server.lifecycle);
-    setHeaders("");
-    setEnv("");
-    setToken("");
-    setOauthClientId(server.oauth?.clientId ?? "");
-    setOauthClientSecret("");
-    setOauthScope(server.oauth?.scope ?? "");
-    setOauthRedirectUri(server.oauth?.redirectUri ?? "");
-    setOauthMetadataUrl(server.oauth?.authServerMetadataUrl ?? "");
-    setOauthAuthorizationParams(
-      server.oauth?.authorizationParams
-        ? JSON.stringify(server.oauth.authorizationParams, null, 2)
-        : "",
+  const openEditor = (server?: McpServerSnapshot) => {
+    setEditingServerName(server?.name);
+    setConfigJson(
+      server ? serverJsonFromSnapshot(server) : EMPTY_MCP_SERVER_JSON,
     );
-    setShowForm(true);
+    setShowEditor(true);
   };
 
   const submit = async (event: SubmitEvent) => {
     event.preventDefault();
     const api = bridge();
-    if (!api?.upsertMcpServer) return;
+    if (!api?.replaceMcpServerJson) return;
     setSaving(true);
     setFeedback("");
     try {
-      const config: McpServerConfig = {
-        name: name().trim(),
-        transport: transport(),
-        enabled: true,
-        lifecycle: lifecycle(),
-        auth: auth(),
-        ...(transport() === "stdio"
-          ? {
-              command: command().trim(),
-              ...(args().trim() ? { args: args().trim().split(/\s+/) } : {}),
-            }
-          : { url: url().trim() }),
-        ...(cwd().trim() ? { cwd: cwd().trim() } : {}),
-        ...(parseStringRecord(headers())
-          ? { headers: parseStringRecord(headers()) }
-          : {}),
-        ...(parseStringRecord(env()) ? { env: parseStringRecord(env()) } : {}),
-        ...(auth() === "oauth"
-          ? {
-              oauth: {
-                ...(oauthClientId().trim()
-                  ? { clientId: oauthClientId().trim() }
-                  : {}),
-                ...(oauthClientSecret().trim()
-                  ? { clientSecret: oauthClientSecret().trim() }
-                  : {}),
-                ...(oauthScope().trim() ? { scope: oauthScope().trim() } : {}),
-                ...(oauthRedirectUri().trim()
-                  ? { redirectUri: oauthRedirectUri().trim() }
-                  : {}),
-                ...(oauthMetadataUrl().trim()
-                  ? { authServerMetadataUrl: oauthMetadataUrl().trim() }
-                  : {}),
-                ...(parseStringRecord(oauthAuthorizationParams())
-                  ? {
-                      authorizationParams: parseStringRecord(
-                        oauthAuthorizationParams(),
-                      ),
-                    }
-                  : {}),
-              },
-            }
-          : {}),
-      };
-      const next = await api.upsertMcpServer(config);
-      if (token().trim() && api.setMcpBearerToken) {
-        setSnapshot(
-          await api.setMcpBearerToken({
-            serverName: config.name,
-            token: token().trim(),
-          }),
-        );
-      } else {
-        setSnapshot(next);
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(configJson());
+      } catch {
+        throw new Error(t("capabilities.mcp.invalidServerJson"));
       }
+      if (!isSingleMcpServerJson(parsed))
+        throw new Error(t("capabilities.mcp.invalidServerJson"));
+      const next = await api.replaceMcpServerJson({
+        json: configJson(),
+        serverName: editingServerName(),
+      });
+      setSnapshot(next);
       setFeedback(t("capabilities.mcp.saved"));
-      closeForm();
+      closeEditor();
     } catch (error) {
       setFeedback(
         error instanceof Error
@@ -421,218 +380,35 @@ export function McpManagementPanel(props: McpManagementPanelProps) {
         <button
           class="capability-primary-button"
           type="button"
-          onClick={() => (showForm() ? closeForm() : openCreate())}
+          onClick={() => (showEditor() ? closeEditor() : openEditor())}
         >
           <Icon name="plus" size={15} />
-          {showForm()
+          {showEditor()
             ? t("capabilities.mcp.cancel")
             : t("capabilities.mcp.addServer")}
         </button>
       </div>
 
-      <Show when={showForm()}>
+      <Show when={showEditor()}>
         <form class="capability-mcp-form" onSubmit={submit}>
-          <div class="capability-mcp-form__grid">
-            <label>
-              <span>{t("capabilities.mcp.name")}</span>
-              <input
-                required
-                disabled={Boolean(editingServerName())}
-                value={name()}
-                onInput={(event) => setName(event.currentTarget.value)}
-                placeholder="filesystem"
-              />
-            </label>
-            <label>
-              <span>{t("capabilities.mcp.transport")}</span>
-              <select
-                value={transport()}
-                onChange={(event) => {
-                  const nextTransport = event.currentTarget
-                    .value as McpServerConfig["transport"];
-                  setTransport(nextTransport);
-                  if (nextTransport === "stdio" && auth() === "oauth") {
-                    setAuth("auto");
-                  }
-                }}
-              >
-                <option value="stdio">stdio</option>
-                <option value="streamable-http">Streamable HTTP</option>
-              </select>
-            </label>
-            <label>
-              <span>{t("capabilities.mcp.lifecycle")}</span>
-              <select
-                value={lifecycle()}
-                onChange={(event) =>
-                  setLifecycle(
-                    event.currentTarget.value as NonNullable<
-                      McpServerConfig["lifecycle"]
-                    >,
-                  )
-                }
-              >
-                <option value="lazy">lazy</option>
-                <option value="eager">eager</option>
-                <option value="keep-alive">keep-alive</option>
-                <option value="lazy-keep-alive">lazy-keep-alive</option>
-              </select>
-            </label>
-            <label>
-              <span>{t("capabilities.mcp.auth")}</span>
-              <select
-                value={auth()}
-                onChange={(event) =>
-                  setAuth(
-                    event.currentTarget.value as NonNullable<
-                      McpServerConfig["auth"]
-                    >,
-                  )
-                }
-              >
-                <option value="auto">auto</option>
-                <option value="none">none</option>
-                <option value="bearer">bearer</option>
-                <option value="oauth" disabled={transport() === "stdio"}>
-                  OAuth
-                </option>
-              </select>
-            </label>
-            <Show when={transport() === "stdio"}>
-              <label>
-                <span>{t("capabilities.mcp.command")}</span>
-                <input
-                  required
-                  value={command()}
-                  onInput={(event) => setCommand(event.currentTarget.value)}
-                  placeholder="npx"
-                />
-              </label>
-              <label>
-                <span>{t("capabilities.mcp.args")}</span>
-                <input
-                  value={args()}
-                  onInput={(event) => setArgs(event.currentTarget.value)}
-                  placeholder="-y @modelcontextprotocol/server-filesystem /tmp"
-                />
-              </label>
-              <label>
-                <span>{t("capabilities.mcp.cwd")}</span>
-                <input
-                  value={cwd()}
-                  onInput={(event) => setCwd(event.currentTarget.value)}
-                  placeholder="/Users/you/project"
-                />
-              </label>
-            </Show>
-            <Show when={transport() === "streamable-http"}>
-              <label class="capability-mcp-form__wide">
-                <span>{t("capabilities.mcp.url")}</span>
-                <input
-                  required
-                  type="url"
-                  value={url()}
-                  onInput={(event) => setUrl(event.currentTarget.value)}
-                  placeholder="https://mcp.example.com/mcp"
-                />
-              </label>
-            </Show>
-            <Show when={auth() === "bearer"}>
-              <label class="capability-mcp-form__wide">
-                <span>{t("capabilities.mcp.token")}</span>
-                <input
-                  type="password"
-                  value={token()}
-                  onInput={(event) => setToken(event.currentTarget.value)}
-                  autocomplete="new-password"
-                  placeholder={t("capabilities.mcp.tokenPlaceholder")}
-                />
-              </label>
-            </Show>
-            <Show
-              when={auth() === "oauth" && transport() === "streamable-http"}
-            >
-              <label>
-                <span>{t("capabilities.mcp.oauthClientId")}</span>
-                <input
-                  value={oauthClientId()}
-                  onInput={(event) =>
-                    setOauthClientId(event.currentTarget.value)
-                  }
-                />
-              </label>
-              <label>
-                <span>{t("capabilities.mcp.oauthClientSecret")}</span>
-                <input
-                  type="password"
-                  autocomplete="new-password"
-                  value={oauthClientSecret()}
-                  onInput={(event) =>
-                    setOauthClientSecret(event.currentTarget.value)
-                  }
-                  placeholder={t(
-                    "capabilities.mcp.oauthClientSecretPlaceholder",
-                  )}
-                />
-              </label>
-              <label>
-                <span>{t("capabilities.mcp.oauthScope")}</span>
-                <input
-                  value={oauthScope()}
-                  onInput={(event) => setOauthScope(event.currentTarget.value)}
-                  placeholder="tools"
-                />
-              </label>
-              <label>
-                <span>{t("capabilities.mcp.oauthRedirectUri")}</span>
-                <input
-                  type="url"
-                  value={oauthRedirectUri()}
-                  onInput={(event) =>
-                    setOauthRedirectUri(event.currentTarget.value)
-                  }
-                  placeholder="http://127.0.0.1:43123/callback"
-                />
-              </label>
-              <label>
-                <span>{t("capabilities.mcp.oauthMetadataUrl")}</span>
-                <input
-                  type="url"
-                  value={oauthMetadataUrl()}
-                  onInput={(event) =>
-                    setOauthMetadataUrl(event.currentTarget.value)
-                  }
-                  placeholder="https://login.example.com/.well-known/oauth-authorization-server"
-                />
-              </label>
-              <label class="capability-mcp-form__wide">
-                <span>{t("capabilities.mcp.oauthAuthorizationParams")}</span>
-                <textarea
-                  value={oauthAuthorizationParams()}
-                  onInput={(event) =>
-                    setOauthAuthorizationParams(event.currentTarget.value)
-                  }
-                  placeholder='{"audience":"mcp"}'
-                />
-              </label>
-            </Show>
-            <label class="capability-mcp-form__wide">
-              <span>{t("capabilities.mcp.headers")}</span>
-              <textarea
-                value={headers()}
-                onInput={(event) => setHeaders(event.currentTarget.value)}
-                placeholder='{"X-Workspace":"demo"}'
-              />
-            </label>
-            <label class="capability-mcp-form__wide">
-              <span>{t("capabilities.mcp.environment")}</span>
-              <textarea
-                value={env()}
-                onInput={(event) => setEnv(event.currentTarget.value)}
-                placeholder='{"API_REGION":"test"}'
-              />
-            </label>
+          <div>
+            <h3>{t("capabilities.mcp.serverJsonEditorTitle")}</h3>
+            <p class="capability-resource-panel__description">
+              {t("capabilities.mcp.serverJsonHint")}
+            </p>
           </div>
+          <label class="capability-mcp-form__wide">
+            <span>{t("capabilities.mcp.serverConfigJson")}</span>
+            <textarea
+              required
+              aria-label={t("capabilities.mcp.serverConfigJson")}
+              class="capability-mcp-json-editor"
+              rows={20}
+              spellcheck={false}
+              value={configJson()}
+              onInput={(event) => setConfigJson(event.currentTarget.value)}
+            />
+          </label>
           <button
             class="capability-primary-button"
             disabled={saving()}
@@ -745,7 +521,7 @@ export function McpManagementPanel(props: McpManagementPanelProps) {
             <McpServerCard
               server={server}
               saving={saving()}
-              onEdit={() => editServer(server)}
+              onEdit={() => openEditor(server)}
               onToggle={() => toggleServer(server)}
               onRemove={() => removeServer(server)}
               onReconnect={() => reconnect(server)}
@@ -824,7 +600,7 @@ function McpServerCard(props: {
       </Show>
       <div class="capability-mcp-server__actions">
         <button type="button" disabled={props.saving} onClick={props.onEdit}>
-          {t("capabilities.mcp.edit")}
+          {t("capabilities.mcp.editServerJson")}
         </button>
         <button type="button" disabled={props.saving} onClick={props.onToggle}>
           {server.enabled

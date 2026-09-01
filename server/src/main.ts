@@ -113,7 +113,12 @@ async function start(): Promise<void> {
   process.env.PI_CODING_AGENT_DIR = agentDir;
   process.env.PI_MCP_CONFIG_MODE = "exclusive";
   const broadcaster = new EventBroadcaster(serverInstanceId);
-  const mcpRuntime = new McpRuntimeState();
+  const mcpRuntime = new McpRuntimeState({
+    approvalMode:
+      process.env.KISS_WORKER_MCP_APPROVAL_MODE === "prompt"
+        ? "prompt"
+        : "auto",
+  });
   const mcpConfigStore = new JsonMcpConfigStore(join(agentDir, "mcp.json"));
   const mcpService = new McpService({
     configStore: mcpConfigStore,

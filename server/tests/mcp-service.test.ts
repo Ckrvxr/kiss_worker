@@ -155,6 +155,221 @@ describe("MCP service", () => {
     expect(process.env.KISS_WORKER_MCP_ENV_LOCAL_TOOLS_API_KEY).toBeUndefined();
   });
 
+  it("replaces the full config while redacting credentials and removing deleted servers", async () => {
+    const configStore = new InMemoryMcpConfigStore("/app/pi/mcp.json");
+    const secretStore = new InMemoryMcpSecretStore();
+    const runtime = {
+      getStatuses: vi.fn(() => new Map()),
+      getPendingApprovals: vi.fn(() => []),
+      reload: vi.fn(async () => undefined),
+      respondApproval: vi.fn(async () => true),
+      authenticate: vi.fn(async () => ({ ok: true })),
+      authenticateComplete: vi.fn(async () => ({ ok: true })),
+      logout: vi.fn(async () => undefined),
+    };
+    const service = new McpService({ configStore, secretStore, runtime });
+
+    await service.upsert({ ...localConfig, name: "deleted-server" });
+    const snapshot = await service.replaceConfig(
+      JSON.stringify({
+        mcpServers: {
+          "local-tools": {
+            command: "npx",
+            args: ["-y", "example-mcp"],
+            auth: false,
+            lifecycle: "keep-alive",
+            headers: { Authorization: "Bearer top-secret" },
+            env: { API_KEY: "env-secret" },
+            customOption: { enabled: true },
+          },
+          "remote-tools": {
+            url: "https://mcp.example.com/mcp",
+            auth: "oauth",
+            oauth: {
+              clientId: "public-client",
+              clientSecret: "oauth-secret",
+            },
+          },
+        },
+        settings: { keep: true },
+      }),
+    );
+
+    expect(configStore.read()).toMatchObject({
+      mcpServers: {
+        "local-tools": {
+          customOption: { enabled: true },
+          headers: {
+            Authorization:
+              "${KISS_WORKER_MCP_HEADER_LOCAL_TOOLS_AUTHORIZATION}",
+          },
+          env: { API_KEY: "${KISS_WORKER_MCP_ENV_LOCAL_TOOLS_API_KEY}" },
+        },
+        "remote-tools": {
+          oauth: {
+            clientId: "public-client",
+            clientSecret: "${KISS_WORKER_MCP_OAUTH_CLIENT_SECRET_REMOTE_TOOLS}",
+          },
+        },
+      },
+      settings: { keep: true },
+    });
+    expect(await secretStore.get("local-tools")).toEqual({
+      headers: { Authorization: "Bearer top-secret" },
+      env: { API_KEY: "env-secret" },
+    });
+    expect(await secretStore.get("remote-tools")).toEqual({
+      oauthClientSecret: "oauth-secret",
+    });
+    expect(await secretStore.get("deleted-server")).toBeUndefined();
+    expect(JSON.stringify(snapshot)).not.toContain("top-secret");
+    expect(JSON.stringify(snapshot)).not.toContain("env-secret");
+    expect(JSON.stringify(snapshot)).not.toContain("oauth-secret");
+    const paperSearchJson = snapshot.servers.find(
+      (server) => server.name === "local-tools",
+    )?.configJson;
+    expect(paperSearchJson).toContain('"local-tools"');
+    expect(paperSearchJson).toContain(
+      "${KISS_WORKER_MCP_HEADER_LOCAL_TOOLS_AUTHORIZATION}",
+    );
+    expect(paperSearchJson).toBeDefined();
+    await service.replaceConfig(
+      JSON.stringify({
+        mcpServers: Object.fromEntries(
+          snapshot.servers.map((server) => {
+            const parsed = JSON.parse(server.configJson!);
+            return [server.name, parsed[server.name]];
+          }),
+        ),
+        settings: { keep: true },
+      }),
+    );
+    expect(await secretStore.get("local-tools")).toEqual({
+      headers: { Authorization: "Bearer top-secret" },
+      env: { API_KEY: "env-secret" },
+    });
+    expect(await secretStore.get("remote-tools")).toEqual({
+      oauthClientSecret: "oauth-secret",
+    });
+    expect(runtime.reload).toHaveBeenCalled();
+  });
+
+  it("rejects malformed or structurally invalid JSON before changing the config", async () => {
+    const configStore = new InMemoryMcpConfigStore("/app/pi/mcp.json");
+    const secretStore = new InMemoryMcpSecretStore();
+    const runtime = {
+      getStatuses: vi.fn(() => new Map()),
+      getPendingApprovals: vi.fn(() => []),
+      reload: vi.fn(async () => undefined),
+      respondApproval: vi.fn(async () => true),
+      authenticate: vi.fn(async () => ({ ok: true })),
+      authenticateComplete: vi.fn(async () => ({ ok: true })),
+      logout: vi.fn(async () => undefined),
+    };
+    const service = new McpService({ configStore, secretStore, runtime });
+
+    await expect(service.replaceConfig("{")).rejects.toThrow(/有效 JSON/);
+    await expect(
+      service.replaceConfig(
+        JSON.stringify({
+          mcpServers: {
+            "remote-tools": { url: "http://example.com/mcp" },
+          },
+        }),
+      ),
+    ).rejects.toThrow(/HTTPS or loopback HTTP/);
+    expect(configStore.read()).toEqual({ mcpServers: {} });
+    expect(runtime.reload).not.toHaveBeenCalled();
+  });
+
+  it("replaces one server JSON and keeps the other MCP servers intact", async () => {
+    const configStore = new InMemoryMcpConfigStore("/app/pi/mcp.json");
+    const secretStore = new InMemoryMcpSecretStore();
+    const runtime = {
+      getStatuses: vi.fn(() => new Map()),
+      getPendingApprovals: vi.fn(() => []),
+      reload: vi.fn(async () => undefined),
+      respondApproval: vi.fn(async () => true),
+      authenticate: vi.fn(async () => ({ ok: true })),
+      authenticateComplete: vi.fn(async () => ({ ok: true })),
+      logout: vi.fn(async () => undefined),
+    };
+    const service = new McpService({ configStore, secretStore, runtime });
+
+    await service.upsert({ ...localConfig, name: "existing-server" });
+    await service.upsert({ ...localConfig, name: "paper-search" });
+    const snapshot = await service.replaceMcpServerJson({
+      json: JSON.stringify({
+        "paper-search": {
+          command: "uvx",
+          args: ["--with", "mcp<2", "paper-search-mcp"],
+          lifecycle: "keep-alive",
+          headers: {
+            "X-Workspace": "${KISS_WORKER_MCP_HEADER_PAPER_SEARCH_X_WORKSPACE}",
+          },
+        },
+      }),
+    });
+
+    expect(Object.keys(configStore.read().mcpServers)).toEqual([
+      "existing-server",
+      "paper-search",
+    ]);
+    expect(snapshot.servers.map((server) => server.name)).toEqual([
+      "existing-server",
+      "paper-search",
+    ]);
+    expect(
+      snapshot.servers.find((server) => server.name === "paper-search")
+        ?.configJson,
+    ).toContain('"paper-search"');
+    expect(runtime.reload).toHaveBeenCalled();
+  });
+
+  it("renames a server without losing its keyring credentials", async () => {
+    const configStore = new InMemoryMcpConfigStore("/app/pi/mcp.json");
+    const secretStore = new InMemoryMcpSecretStore();
+    const runtime = {
+      getStatuses: vi.fn(() => new Map()),
+      getPendingApprovals: vi.fn(() => []),
+      reload: vi.fn(async () => undefined),
+      respondApproval: vi.fn(async () => true),
+      authenticate: vi.fn(async () => ({ ok: true })),
+      authenticateComplete: vi.fn(async () => ({ ok: true })),
+      logout: vi.fn(async () => undefined),
+    };
+    const service = new McpService({ configStore, secretStore, runtime });
+
+    await service.upsert({
+      ...localConfig,
+      name: "old-tools",
+      headers: { Authorization: "Bearer old-secret" },
+    });
+    const snapshot = await service.replaceMcpServerJson({
+      serverName: "old-tools",
+      json: JSON.stringify({
+        "new-tools": {
+          command: "npx",
+          args: ["-y", "example-mcp"],
+          auth: false,
+          headers: {
+            Authorization: "${KISS_WORKER_MCP_HEADER_OLD_TOOLS_AUTHORIZATION}",
+          },
+        },
+      }),
+    });
+
+    expect(Object.keys(configStore.read().mcpServers)).toEqual(["new-tools"]);
+    expect(configStore.read().mcpServers["new-tools"]?.headers).toEqual({
+      Authorization: "${KISS_WORKER_MCP_HEADER_NEW_TOOLS_AUTHORIZATION}",
+    });
+    expect(await secretStore.get("old-tools")).toBeUndefined();
+    expect(await secretStore.get("new-tools")).toEqual({
+      headers: { Authorization: "Bearer old-secret" },
+    });
+    expect(JSON.stringify(snapshot)).not.toContain("old-secret");
+  });
+
   it("reloads the runtime after exposure changes and publishes a safe snapshot", async () => {
     const configStore = new InMemoryMcpConfigStore("/app/pi/mcp.json");
     const secretStore = new InMemoryMcpSecretStore();

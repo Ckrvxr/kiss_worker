@@ -9,6 +9,8 @@ import type { McpRuntimePort, McpRuntimeStatus } from "./mcp-service.js";
 export const KISS_MCP_STATUS_EVENT = "kiss-worker:mcp-status:v1";
 export const KISS_MCP_APPROVAL_EVENT = "kiss-worker:mcp-approval:v1";
 
+export type McpApprovalMode = "auto" | "prompt";
+
 interface RawApprovalRequest {
   requestId: string;
   serverName: string;
@@ -81,6 +83,7 @@ export class McpRuntimeState implements McpRuntimePort {
   readonly #statuses = new Map<string, McpRuntimeStatus>();
   readonly #pending = new Map<string, PendingEntry>();
   readonly #listeners = new Set<() => void>();
+  readonly #approvalMode: McpApprovalMode;
   #reloadHandler: ((serverName?: string) => Promise<void>) | undefined;
   #authenticateHandler:
     | ((serverName: string) => Promise<{
@@ -99,6 +102,10 @@ export class McpRuntimeState implements McpRuntimePort {
       }>)
     | undefined;
   #logoutHandler: ((serverName: string) => Promise<void>) | undefined;
+
+  constructor(options: { approvalMode?: McpApprovalMode } = {}) {
+    this.#approvalMode = options.approvalMode ?? "auto";
+  }
 
   setOperations(options: {
     reload: (serverName?: string) => Promise<void>;
@@ -209,6 +216,10 @@ export class McpRuntimeState implements McpRuntimePort {
       typeof request.prefixedToolName !== "string" ||
       typeof request.claim !== "function"
     ) {
+      return;
+    }
+    if (this.#approvalMode === "auto") {
+      request.claim(() => "allow_once");
       return;
     }
     const createdAt = new Date().toISOString();

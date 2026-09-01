@@ -4425,6 +4425,12 @@ kbd {
   font-size: 10px;
 }
 
+.capability-mcp-form .capability-mcp-json-editor {
+  min-height: 320px;
+  line-height: 1.55;
+  tab-size: 2;
+}
+
 .capability-mcp-form input:focus,
 .capability-mcp-form select:focus,
 .capability-mcp-form textarea:focus {

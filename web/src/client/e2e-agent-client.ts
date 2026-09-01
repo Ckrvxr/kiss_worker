@@ -7,6 +7,7 @@ import type {
   AgentSessionRecord,
   AgentSessionQueueUpdate,
   McpServerConfig,
+  McpServerSnapshot,
   McpSnapshot,
   McpToolExposure,
   SkillCatalog,
@@ -173,6 +174,101 @@ export function createE2EAgentClient(): RuntimeAgentClient {
     },
     getSkillCatalog: async () => skillCatalog,
     getMcpSnapshot: async () => mcpSnapshot,
+    replaceMcpServerJson: async ({ json, serverName }) => {
+      const parsed = JSON.parse(json) as Record<string, unknown>;
+      const container =
+        parsed.mcpServers &&
+        typeof parsed.mcpServers === "object" &&
+        !Array.isArray(parsed.mcpServers)
+          ? (parsed.mcpServers as Record<string, unknown>)
+          : parsed;
+      const entries = Object.entries(container);
+      if (
+        entries.length !== 1 ||
+        !entries[0] ||
+        !entries[0][1] ||
+        typeof entries[0][1] !== "object"
+      )
+        throw new Error("MCP server JSON must contain exactly one server");
+      const [name, rawConfig] = entries[0];
+      const config = rawConfig as Record<string, unknown>;
+      const existing = mcpSnapshot.servers.find(
+        (server) => server.name === name,
+      );
+      const server: McpServerSnapshot = {
+        name,
+        configJson: JSON.stringify({ [name]: config }, null, 2),
+        transport: typeof config.url === "string" ? "streamable-http" : "stdio",
+        enabled: config.disabled !== true,
+        lifecycle:
+          config.lifecycle === "keep-alive" ||
+          config.lifecycle === "lazy-keep-alive" ||
+          config.lifecycle === "eager"
+            ? config.lifecycle
+            : "lazy",
+        status: config.disabled === true ? "disabled" : "not-connected",
+        auth:
+          config.auth === false || config.auth === "none"
+            ? "none"
+            : config.auth === "bearer" || config.auth === "oauth"
+              ? config.auth
+              : "auto",
+        authStatus:
+          config.auth === false || config.auth === "none"
+            ? "not-required"
+            : "unavailable",
+        toolCount: existing?.toolCount ?? 0,
+        resourceCount: existing?.resourceCount ?? 0,
+        ...(typeof config.command === "string"
+          ? { command: config.command }
+          : {}),
+        ...(Array.isArray(config.args)
+          ? {
+              args: config.args.filter(
+                (item): item is string => typeof item === "string",
+              ),
+            }
+          : {}),
+        ...(typeof config.cwd === "string" ? { cwd: config.cwd } : {}),
+        ...(typeof config.url === "string" ? { url: config.url } : {}),
+        headerNames:
+          config.headers && typeof config.headers === "object"
+            ? Object.keys(config.headers)
+            : [],
+        envKeys:
+          config.env && typeof config.env === "object"
+            ? Object.keys(config.env)
+            : [],
+        hasBearerToken: existing?.hasBearerToken ?? false,
+        directTools:
+          typeof config.directTools === "boolean" ||
+          Array.isArray(config.directTools)
+            ? config.directTools
+            : false,
+        includeTools: Array.isArray(config.includeTools)
+          ? config.includeTools.filter(
+              (item): item is string => typeof item === "string",
+            )
+          : [],
+        excludeTools: Array.isArray(config.excludeTools)
+          ? config.excludeTools.filter(
+              (item): item is string => typeof item === "string",
+            )
+          : [],
+        tools: existing?.tools ?? [],
+      };
+      mcpSnapshot = {
+        ...mcpSnapshot,
+        servers: [
+          ...mcpSnapshot.servers.filter(
+            (item) => item.name !== serverName && item.name !== name,
+          ),
+          server,
+        ],
+      };
+      emitMcp();
+      return mcpSnapshot;
+    },
     upsertMcpServer: async (config: McpServerConfig) => {
       const existing = mcpSnapshot.servers.find(
         (server) => server.name === config.name,

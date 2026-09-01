@@ -109,12 +109,12 @@ describe("CapabilitiesView", () => {
     };
     const bridge = Object.assign(createExplicitTestBridge(), {
       getMcpSnapshot: vi.fn(async () => emptyMcp),
-      upsertMcpServer: vi.fn(async (config) => ({
+      replaceMcpServerJson: vi.fn(async ({ json }: { json: string }) => ({
         ...emptyMcp,
         servers: [
           {
-            name: config.name,
-            transport: config.transport,
+            name: "filesystem",
+            transport: "stdio" as const,
             enabled: true,
             lifecycle: "lazy" as const,
             status: "not-connected" as const,
@@ -144,17 +144,72 @@ describe("CapabilitiesView", () => {
     await fireEvent.click(
       screen.getByRole("button", { name: "添加 MCP 服务" }),
     );
-    await fireEvent.input(screen.getByLabelText("服务名称"), {
-      target: { value: "filesystem" },
+    await fireEvent.input(screen.getByLabelText("MCP 服务 JSON"), {
+      target: {
+        value:
+          '{\n  "filesystem": {\n    "command": "npx",\n    "args": ["-y", "example-mcp"]\n  }\n}',
+      },
     });
     await fireEvent.click(screen.getByRole("button", { name: "保存并加载" }));
 
     await waitFor(() =>
-      expect(bridge.upsertMcpServer).toHaveBeenCalledWith(
-        expect.objectContaining({ name: "filesystem", transport: "stdio" }),
+      expect(bridge.replaceMcpServerJson).toHaveBeenCalledWith(
+        expect.objectContaining({
+          json: expect.stringContaining('"filesystem"'),
+        }),
       ),
     );
     expect(screen.getByRole("heading", { name: "filesystem" })).toBeTruthy();
+  });
+
+  it("opens the selected server's JSON instead of a combined configuration", async () => {
+    const server: McpServerSnapshot = {
+      name: "paper-search",
+      configJson: '{\n  "paper-search": {\n    "command": "uvx"\n  }\n}',
+      transport: "stdio",
+      enabled: true,
+      lifecycle: "lazy",
+      status: "not-connected",
+      auth: "auto",
+      authStatus: "unavailable",
+      toolCount: 0,
+      resourceCount: 0,
+      headerNames: [],
+      envKeys: [],
+      hasBearerToken: false,
+      directTools: false,
+      includeTools: [],
+      excludeTools: [],
+      tools: [],
+    };
+    const snapshot: McpSnapshot = {
+      version: 1,
+      configPath: "/tmp/mcp.json",
+      servers: [server],
+      pendingApprovals: [],
+      totalTools: 0,
+      totalResources: 0,
+      connectedServers: 0,
+      updatedAt: "2026-09-01T00:00:00.000Z",
+    };
+    const bridge = Object.assign(createExplicitTestBridge(), {
+      getMcpSnapshot: vi.fn(async () => snapshot),
+      subscribeMcpSnapshot: vi.fn(() => () => undefined),
+    }) as unknown as AgentClient;
+    renderCapabilities(bridge);
+
+    await fireEvent.click(screen.getByRole("tab", { name: "工具" }));
+    await fireEvent.click(screen.getByRole("tab", { name: "MCP" }));
+    await waitFor(() =>
+      expect(
+        screen.getByRole("heading", { name: "paper-search" }),
+      ).toBeTruthy(),
+    );
+    await fireEvent.click(screen.getByRole("button", { name: "编辑 JSON" }));
+
+    expect(
+      (screen.getByLabelText("MCP 服务 JSON") as HTMLTextAreaElement).value,
+    ).toContain('"paper-search"');
   });
 
   it("supports completing OAuth with a pasted callback", async () => {

@@ -98,6 +98,27 @@ export interface McpBroadcaster {
 const EMPTY_CONFIG: PersistedMcpConfig = { mcpServers: {} };
 const ENV_PREFIX = "KISS_WORKER_MCP_";
 const KEYRING_SERVICE = "kiss-worker.mcp.v1";
+const MAX_MCP_CONFIG_JSON_LENGTH = 1_000_000;
+const SENSITIVE_KEY_PATTERN =
+  /(?:token|secret|password|api[-_]?key|authorization|credential)/i;
+const MCP_ENTRY_KEYS = new Set([
+  "command",
+  "args",
+  "cwd",
+  "url",
+  "headers",
+  "env",
+  "auth",
+  "oauth",
+  "disabled",
+  "lifecycle",
+  "exposeResources",
+  "directTools",
+  "includeTools",
+  "excludeTools",
+  "bearerToken",
+  "bearerTokenEnv",
+]);
 
 export function readMcpMetadataCache(
   filePath: string,
@@ -328,7 +349,7 @@ function asOAuthConfig(value: unknown): McpOAuthSnapshot | undefined {
 function configuredAuth(
   entry: PersistedMcpServer,
 ): NonNullable<McpServerConfig["auth"]> {
-  if (entry.auth === false) return "none";
+  if (entry.auth === false || entry.auth === "none") return "none";
   if (entry.auth === "bearer") return "bearer";
   if (entry.auth === "oauth") return "oauth";
   return "auto";
@@ -487,7 +508,10 @@ function persistedEntry(
 }
 
 function isSafeServerName(name: string): boolean {
-  return /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(name);
+  return (
+    !["__proto__", "constructor", "prototype"].includes(name) &&
+    /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(name)
+  );
 }
 
 function validateUrl(url: string): void {
@@ -511,6 +535,355 @@ function validateUrl(url: string): void {
   ) {
     throw new Error("MCP server URL must use HTTPS or loopback HTTP");
   }
+}
+
+function isEnvironmentPlaceholder(value: string): boolean {
+  return /^\$\{[A-Za-z_][A-Za-z0-9_]*\}$/.test(value);
+}
+
+function validateStringRecord(
+  value: unknown,
+  fieldName: string,
+  maxValueLength: number,
+): asserts value is Record<string, string> {
+  if (!isRecord(value)) throw new Error(`MCP ${fieldName} must be an object`);
+  for (const [key, item] of Object.entries(value)) {
+    if (
+      !isSafeObjectKey(key) ||
+      key.length > 256 ||
+      typeof item !== "string" ||
+      item.length > maxValueLength
+    ) {
+      throw new Error(`MCP ${fieldName} contains an invalid entry: ${key}`);
+    }
+  }
+}
+
+function isSafeObjectKey(key: string): boolean {
+  return (
+    !["__proto__", "constructor", "prototype"].includes(key) &&
+    /^[A-Za-z_][A-Za-z0-9_.-]*$/.test(key)
+  );
+}
+
+function validateStringArray(
+  value: unknown,
+  fieldName: string,
+  maxItems: number,
+  maxItemLength: number,
+): asserts value is string[] {
+  if (
+    !Array.isArray(value) ||
+    value.length > maxItems ||
+    value.some(
+      (item) => typeof item !== "string" || item.length > maxItemLength,
+    )
+  ) {
+    throw new Error(`MCP ${fieldName} must be an array of strings`);
+  }
+}
+
+function validateRawMcpEntry(name: string, entry: PersistedMcpServer): void {
+  if (entry.command !== undefined && typeof entry.command !== "string")
+    throw new Error(`MCP server ${name} command must be a string`);
+  if (entry.args !== undefined)
+    validateStringArray(entry.args, "args", 128, 4096);
+  if (entry.cwd !== undefined && typeof entry.cwd !== "string")
+    throw new Error(`MCP server ${name} cwd must be a string`);
+  if (entry.url !== undefined && typeof entry.url !== "string")
+    throw new Error(`MCP server ${name} url must be a string`);
+  if (entry.headers !== undefined)
+    validateStringRecord(entry.headers, "headers", 8192);
+  if (entry.env !== undefined) validateStringRecord(entry.env, "env", 8192);
+  if (
+    entry.auth !== undefined &&
+    entry.auth !== false &&
+    entry.auth !== "none" &&
+    entry.auth !== "bearer" &&
+    entry.auth !== "oauth"
+  ) {
+    throw new Error(`MCP server ${name} auth is invalid`);
+  }
+  if (entry.disabled !== undefined && typeof entry.disabled !== "boolean")
+    throw new Error(`MCP server ${name} disabled must be a boolean`);
+  if (
+    entry.lifecycle !== undefined &&
+    entry.lifecycle !== "keep-alive" &&
+    entry.lifecycle !== "lazy" &&
+    entry.lifecycle !== "lazy-keep-alive" &&
+    entry.lifecycle !== "eager"
+  ) {
+    throw new Error(`MCP server ${name} lifecycle is invalid`);
+  }
+  if (
+    entry.exposeResources !== undefined &&
+    typeof entry.exposeResources !== "boolean"
+  )
+    throw new Error(`MCP server ${name} exposeResources must be a boolean`);
+  if (entry.directTools !== undefined) {
+    if (typeof entry.directTools !== "boolean")
+      validateStringArray(entry.directTools, "directTools", 1000, 256);
+  }
+  if (entry.includeTools !== undefined)
+    validateStringArray(entry.includeTools, "includeTools", 1000, 256);
+  if (entry.excludeTools !== undefined)
+    validateStringArray(entry.excludeTools, "excludeTools", 1000, 256);
+  if (entry.bearerToken !== undefined) {
+    if (
+      typeof entry.bearerToken !== "string" ||
+      !entry.bearerToken.trim() ||
+      entry.bearerToken.length > 8192
+    )
+      throw new Error(`MCP server ${name} bearerToken is invalid`);
+    if (entry.auth === false || entry.auth === "none")
+      throw new Error(
+        `MCP server ${name} cannot use bearerToken with auth none`,
+      );
+  }
+  if (entry.bearerTokenEnv !== undefined) {
+    if (
+      typeof entry.bearerTokenEnv !== "string" ||
+      !/^[A-Za-z_][A-Za-z0-9_]*$/.test(entry.bearerTokenEnv)
+    ) {
+      throw new Error(`MCP server ${name} bearerTokenEnv is invalid`);
+    }
+  }
+  if (entry.oauth !== undefined) {
+    if (!isRecord(entry.oauth))
+      throw new Error(`MCP server ${name} oauth must be an object`);
+    for (const field of [
+      "clientId",
+      "clientSecret",
+      "scope",
+      "redirectUri",
+      "clientName",
+      "clientUri",
+      "logoUri",
+      "authServerMetadataUrl",
+    ]) {
+      if (
+        entry.oauth[field] !== undefined &&
+        typeof entry.oauth[field] !== "string"
+      )
+        throw new Error(`MCP server ${name} oauth.${field} must be a string`);
+    }
+    if (
+      entry.oauth.grantType !== undefined &&
+      entry.oauth.grantType !== "authorization_code" &&
+      entry.oauth.grantType !== "client_credentials"
+    ) {
+      throw new Error(`MCP server ${name} oauth.grantType is invalid`);
+    }
+    if (entry.oauth.authorizationParams !== undefined)
+      validateStringRecord(
+        entry.oauth.authorizationParams,
+        "oauth.authorizationParams",
+        2048,
+      );
+    if (
+      entry.oauth.skipIssuerMetadataValidation !== undefined &&
+      typeof entry.oauth.skipIssuerMetadataValidation !== "boolean"
+    ) {
+      throw new Error(
+        `MCP server ${name} oauth.skipIssuerMetadataValidation must be a boolean`,
+      );
+    }
+  }
+}
+
+function copyWithoutSensitiveFields(value: unknown, depth = 0): unknown {
+  if (depth > 8) return "[truncated]";
+  if (value === null || typeof value === "string" || typeof value === "boolean")
+    return value;
+  if (typeof value === "number") return Number.isFinite(value) ? value : null;
+  if (Array.isArray(value)) {
+    return value
+      .slice(0, 100)
+      .map((item) => copyWithoutSensitiveFields(item, depth + 1));
+  }
+  if (!isRecord(value)) return undefined;
+  return Object.fromEntries(
+    Object.entries(value)
+      .slice(0, 100)
+      .filter(([key]) => !SENSITIVE_KEY_PATTERN.test(key))
+      .map(([key, item]) => [
+        truncate(key, 256),
+        copyWithoutSensitiveFields(item, depth + 1),
+      ])
+      .filter(([, item]) => item !== undefined),
+  );
+}
+
+function editorEntry(
+  name: string,
+  entry: PersistedMcpServer,
+  credentials: McpCredentials | undefined,
+): PersistedMcpServer {
+  const result =
+    (copyWithoutSensitiveFields(entry) as PersistedMcpServer | undefined) ?? {};
+  delete result.bearerToken;
+  if (isRecord(entry.headers)) {
+    result.headers = Object.fromEntries(
+      Object.entries(entry.headers).map(([key, value]) => [
+        key,
+        credentials?.headers?.[key] !== undefined ||
+        typeof value !== "string" ||
+        !isEnvironmentPlaceholder(value)
+          ? `\${${environmentKey("header", name, key)}}`
+          : value,
+      ]),
+    );
+  }
+  if (isRecord(entry.env)) {
+    result.env = Object.fromEntries(
+      Object.entries(entry.env).map(([key, value]) => [
+        key,
+        credentials?.env?.[key] !== undefined ||
+        typeof value !== "string" ||
+        !isEnvironmentPlaceholder(value)
+          ? `\${${environmentKey("env", name, key)}}`
+          : value,
+      ]),
+    );
+  }
+  if (isRecord(entry.oauth)) {
+    result.oauth =
+      (copyWithoutSensitiveFields(entry.oauth) as Record<string, unknown>) ??
+      {};
+    delete (result.oauth as Record<string, unknown>).clientSecret;
+    if (credentials?.oauthClientSecret) {
+      (result.oauth as Record<string, unknown>).clientSecret =
+        `\${${environmentKey("oauth-client-secret", name)}}`;
+    } else if (typeof entry.oauth.clientSecret === "string") {
+      (result.oauth as Record<string, unknown>).clientSecret =
+        isEnvironmentPlaceholder(entry.oauth.clientSecret)
+          ? entry.oauth.clientSecret
+          : `\${${environmentKey("oauth-client-secret", name)}}`;
+    }
+  }
+  if (credentials?.bearerToken || typeof entry.bearerToken === "string") {
+    result.bearerTokenEnv = environmentKey("bearer", name);
+  } else if (typeof entry.bearerTokenEnv === "string") {
+    result.bearerTokenEnv = entry.bearerTokenEnv;
+  }
+  return result;
+}
+
+type ReconciledSecretRecord = {
+  credentials: Record<string, string>;
+  persisted: Record<string, string>;
+};
+
+function reconcileSecretRecord(
+  raw: unknown,
+  existing: Record<string, string> | undefined,
+  kind: "header" | "env",
+  serverName: string,
+): ReconciledSecretRecord {
+  const credentials: Record<string, string> = {};
+  const persisted: Record<string, string> = {};
+  if (!isRecord(raw)) return { credentials, persisted };
+  for (const [key, value] of Object.entries(raw)) {
+    if (typeof value !== "string")
+      throw new Error(`MCP ${kind} contains an invalid entry: ${key}`);
+    const expected = `\${${environmentKey(kind, serverName, key)}}`;
+    if (value === expected && existing?.[key] !== undefined) {
+      credentials[key] = existing[key];
+      persisted[key] = expected;
+    } else if (isEnvironmentPlaceholder(value)) {
+      persisted[key] = value;
+    } else {
+      credentials[key] = value;
+      persisted[key] = expected;
+    }
+  }
+  return { credentials, persisted };
+}
+
+function reconcileBearerToken(
+  entry: PersistedMcpServer,
+  existing: McpCredentials | undefined,
+  serverName: string,
+): { token?: string; environmentKey?: string } {
+  const expected = environmentKey("bearer", serverName);
+  if (typeof entry.bearerToken === "string") {
+    if (entry.bearerToken === `\${${expected}}` && existing?.bearerToken) {
+      return { token: existing.bearerToken, environmentKey: expected };
+    }
+    if (isEnvironmentPlaceholder(entry.bearerToken)) {
+      return { environmentKey: entry.bearerToken.slice(2, -1) };
+    }
+    return { token: entry.bearerToken, environmentKey: expected };
+  }
+  if (typeof entry.bearerTokenEnv === "string") {
+    if (entry.bearerTokenEnv === expected && existing?.bearerToken) {
+      return { token: existing.bearerToken, environmentKey: expected };
+    }
+    return { environmentKey: entry.bearerTokenEnv };
+  }
+  return {};
+}
+
+function parseMcpServerJson(json: string): {
+  name: string;
+  entry: PersistedMcpServer;
+} {
+  if (json.length > MAX_MCP_CONFIG_JSON_LENGTH) {
+    throw new Error("MCP 服务 JSON 过大");
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(json);
+  } catch {
+    throw new Error("MCP 服务必须是有效 JSON");
+  }
+  if (!isRecord(parsed)) throw new Error("MCP 服务 JSON 必须是对象");
+  const container = isRecord(parsed.mcpServers) ? parsed.mcpServers : parsed;
+  const entries = Object.entries(container);
+  if (entries.length !== 1) {
+    throw new Error("MCP 服务 JSON 必须只包含一个服务");
+  }
+  const [name, rawEntry] = entries[0]!;
+  if (!isRecord(rawEntry))
+    throw new Error(`MCP server ${name} must be an object`);
+  return { name, entry: rawEntry as PersistedMcpServer };
+}
+
+function remapServerSecretPlaceholders(
+  entry: PersistedMcpServer,
+  previousName: string,
+  nextName: string,
+): PersistedMcpServer {
+  const result = JSON.parse(JSON.stringify(entry)) as PersistedMcpServer;
+  for (const kind of ["header", "env"] as const) {
+    const values = result[kind === "header" ? "headers" : "env"];
+    if (!isRecord(values)) continue;
+    for (const [key, value] of Object.entries(values)) {
+      if (value === `\${${environmentKey(kind, previousName, key)}}`) {
+        values[key] = `\${${environmentKey(kind, nextName, key)}}`;
+      }
+    }
+  }
+  if (isRecord(result.oauth)) {
+    const oldPlaceholder = `\${${environmentKey(
+      "oauth-client-secret",
+      previousName,
+    )}}`;
+    if (result.oauth.clientSecret === oldPlaceholder) {
+      result.oauth.clientSecret = `\${${environmentKey(
+        "oauth-client-secret",
+        nextName,
+      )}}`;
+    }
+  }
+  const oldBearerPlaceholder = `\${${environmentKey("bearer", previousName)}}`;
+  if (result.bearerToken === oldBearerPlaceholder) {
+    result.bearerToken = `\${${environmentKey("bearer", nextName)}}`;
+  }
+  if (result.bearerTokenEnv === environmentKey("bearer", previousName)) {
+    result.bearerTokenEnv = environmentKey("bearer", nextName);
+  }
+  return result;
 }
 
 export function validateMcpServerConfig(config: McpServerConfig): void {
@@ -703,6 +1076,11 @@ export class McpService {
       const runtimeStatus = statuses.get(name);
       servers.push({
         name,
+        configJson: JSON.stringify(
+          { [name]: editorEntry(name, entry, credentials) },
+          null,
+          2,
+        ),
         transport: config.transport,
         enabled: config.enabled,
         lifecycle: config.lifecycle ?? "lazy",
@@ -760,6 +1138,8 @@ export class McpService {
     switch (command.type) {
       case "mcp.server.upsert":
         return this.upsert(command.config);
+      case "mcp.server.replace-json":
+        return this.replaceMcpServerJson(command);
       case "mcp.server.remove":
         return this.remove(command.serverName);
       case "mcp.server.set-enabled":
@@ -820,6 +1200,203 @@ export class McpService {
       default:
         throw new Error("Unknown MCP command");
     }
+  }
+
+  async replaceMcpServerJson(input: {
+    json: string;
+    serverName?: string;
+  }): Promise<McpSnapshot> {
+    const parsed = parseMcpServerJson(input.json);
+    if (input.serverName && !isSafeServerName(input.serverName)) {
+      throw new Error("Invalid MCP server name");
+    }
+    const stored = this.#configStore.read();
+    const previousName = input.serverName;
+    const entry =
+      previousName && previousName !== parsed.name
+        ? remapServerSecretPlaceholders(parsed.entry, previousName, parsed.name)
+        : parsed.entry;
+    const mcpServers: Record<string, PersistedMcpServer> = {
+      ...stored.mcpServers,
+      [parsed.name]: entry,
+    };
+    if (previousName && previousName !== parsed.name)
+      delete mcpServers[previousName];
+    const credentialAliases = new Map<string, McpCredentials>();
+    if (previousName && previousName !== parsed.name) {
+      const credentials = await this.#secretStore.get(previousName);
+      if (credentials) credentialAliases.set(parsed.name, credentials);
+    }
+    return this.replaceConfig(
+      JSON.stringify({
+        mcpServers,
+        ...(stored.settings ? { settings: stored.settings } : {}),
+      }),
+      credentialAliases,
+    );
+  }
+
+  async replaceConfig(
+    json: string,
+    credentialAliases = new Map<string, McpCredentials>(),
+  ): Promise<McpSnapshot> {
+    if (json.length > MAX_MCP_CONFIG_JSON_LENGTH) {
+      throw new Error("MCP 配置 JSON 过大");
+    }
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(json);
+    } catch {
+      throw new Error("MCP 配置必须是有效 JSON");
+    }
+    if (!isRecord(parsed) || !isRecord(parsed.mcpServers)) {
+      throw new Error("MCP 配置必须包含 mcpServers 对象");
+    }
+    if (parsed.settings !== undefined && !isRecord(parsed.settings)) {
+      throw new Error("MCP 配置 settings 必须是对象");
+    }
+    const serverEntries = Object.entries(parsed.mcpServers);
+    if (serverEntries.length > 1000) {
+      throw new Error("MCP 服务数量不能超过 1000");
+    }
+
+    const stored = this.#configStore.read();
+    const nextEntries: Record<string, PersistedMcpServer> = {};
+    const nextCredentials = new Map<string, McpCredentials>();
+
+    for (const [name, rawValue] of serverEntries) {
+      if (!isSafeServerName(name))
+        throw new Error(`Invalid MCP server name: ${name}`);
+      if (!isRecord(rawValue))
+        throw new Error(`MCP server ${name} must be an object`);
+      const rawEntry = rawValue as PersistedMcpServer;
+      validateRawMcpEntry(name, rawEntry);
+      const config = serverConfigFromEntry(name, rawEntry);
+      validateMcpServerConfig(config);
+
+      const existing = stored.mcpServers[name];
+      const existingCredentials =
+        (await this.#secretStore.get(name)) ?? credentialAliases.get(name);
+      const headerValues = reconcileSecretRecord(
+        rawEntry.headers,
+        existingCredentials?.headers,
+        "header",
+        name,
+      );
+      const envValues = reconcileSecretRecord(
+        rawEntry.env,
+        existingCredentials?.env,
+        "env",
+        name,
+      );
+      const bearer = reconcileBearerToken(rawEntry, existingCredentials, name);
+      if (bearer.token && (config.auth === "none" || config.auth === "oauth")) {
+        throw new Error(
+          `MCP server ${name} cannot combine this auth mode with bearerToken`,
+        );
+      }
+
+      const rawOauth = isRecord(rawEntry.oauth) ? rawEntry.oauth : undefined;
+      let oauthClientSecret: string | undefined;
+      let persistedOauthClientSecret: string | undefined;
+      if (rawOauth && rawOauth.clientSecret !== undefined) {
+        const expected = `\${${environmentKey("oauth-client-secret", name)}}`;
+        if (
+          rawOauth.clientSecret === expected &&
+          existingCredentials?.oauthClientSecret
+        ) {
+          oauthClientSecret = existingCredentials.oauthClientSecret;
+          persistedOauthClientSecret = expected;
+        } else if (isEnvironmentPlaceholder(rawOauth.clientSecret as string)) {
+          persistedOauthClientSecret = rawOauth.clientSecret as string;
+        } else {
+          oauthClientSecret = rawOauth.clientSecret as string;
+          persistedOauthClientSecret = expected;
+        }
+      }
+
+      const credentials: McpCredentials = {
+        ...(bearer.token ? { bearerToken: bearer.token } : {}),
+        ...(oauthClientSecret ? { oauthClientSecret } : {}),
+        ...(Object.keys(headerValues.credentials).length > 0
+          ? { headers: headerValues.credentials }
+          : {}),
+        ...(Object.keys(envValues.credentials).length > 0
+          ? { env: envValues.credentials }
+          : {}),
+      };
+      if (Object.keys(credentials).length > 0) {
+        nextCredentials.set(name, credentials);
+      }
+
+      const safeExtras =
+        (copyWithoutSensitiveFields(rawEntry) as
+          PersistedMcpServer | undefined) ?? {};
+      for (const key of MCP_ENTRY_KEYS) delete safeExtras[key];
+      const nextEntry: PersistedMcpServer = {
+        ...safeExtras,
+        ...persistedEntry(config, credentials, existing),
+      };
+      if (rawEntry.headers !== undefined) {
+        if (Object.keys(headerValues.persisted).length > 0)
+          nextEntry.headers = headerValues.persisted;
+        else delete nextEntry.headers;
+      } else {
+        delete nextEntry.headers;
+      }
+      if (rawEntry.env !== undefined) {
+        if (Object.keys(envValues.persisted).length > 0)
+          nextEntry.env = envValues.persisted;
+        else delete nextEntry.env;
+      } else {
+        delete nextEntry.env;
+      }
+      delete nextEntry.bearerToken;
+      delete nextEntry.bearerTokenEnv;
+      if (bearer.environmentKey) {
+        nextEntry.bearerTokenEnv = bearer.environmentKey;
+      }
+      if (rawOauth) {
+        const nextOauth = isRecord(nextEntry.oauth)
+          ? { ...nextEntry.oauth }
+          : { ...rawOauth };
+        delete nextOauth.clientSecret;
+        if (persistedOauthClientSecret) {
+          nextOauth.clientSecret = persistedOauthClientSecret;
+        }
+        nextEntry.oauth = nextOauth;
+      }
+      nextEntries[name] = nextEntry;
+    }
+
+    const previousNames = new Set(Object.keys(stored.mcpServers));
+    for (const name of Object.keys(nextEntries)) previousNames.delete(name);
+    for (const name of previousNames) await this.#secretStore.delete(name);
+    for (const name of Object.keys(nextEntries)) {
+      const credentials = nextCredentials.get(name);
+      if (credentials) await this.#secretStore.set(name, credentials);
+      else await this.#secretStore.delete(name);
+    }
+
+    const nextSettings =
+      parsed.settings !== undefined
+        ? (copyWithoutSensitiveFields(parsed.settings) as Record<
+            string,
+            unknown
+          >)
+        : undefined;
+    this.#configStore.write({
+      mcpServers: nextEntries,
+      ...(nextSettings ? { settings: nextSettings } : {}),
+    });
+    for (const name of new Set([
+      ...Object.keys(stored.mcpServers),
+      ...Object.keys(nextEntries),
+    ])) {
+      await this.#hydrateServerSecrets(name);
+    }
+    await this.#runtime.reload();
+    return this.#publishAndSnapshot();
   }
 
   async upsert(config: McpServerConfig): Promise<McpSnapshot> {
