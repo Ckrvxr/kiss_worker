@@ -140,8 +140,9 @@ describe("ConversationView", () => {
       ).toContain("o3-mini"),
     );
     expect(
-      screen.getByRole("button", { name: "选择思考强度" }).textContent,
-    ).toContain("高");
+      screen.getByRole("button", { name: "选择模型" }).textContent,
+    ).toContain("o3-mini · high");
+    expect(screen.queryByRole("button", { name: "选择思考强度" })).toBeNull();
   });
 
   it("keeps the latest thinking choice visible while older updates finish", async () => {
@@ -179,19 +180,26 @@ describe("ConversationView", () => {
     ));
     await waitFor(() => expect(bridge.openSession).toHaveBeenCalledOnce());
 
-    await fireEvent.click(screen.getByRole("button", { name: "选择思考强度" }));
-    const slider = screen.getByRole("slider", {
-      name: "选择思考强度",
-    }) as HTMLInputElement;
-    await fireEvent.input(slider, { target: { value: "1" } });
-    await fireEvent.input(slider, { target: { value: "2" } });
-    expect(slider.getAttribute("aria-valuetext")).toBe("高");
+    const modelButton = screen.getByRole("button", { name: "选择模型" });
+    await fireEvent.click(modelButton);
+    const modelOptionButton = screen.getByRole("button", {
+      name: /openrouter\/o3-mini/i,
+    });
+    await fireEvent.click(modelOptionButton);
+    await fireEvent.click(screen.getByRole("button", { name: "low" }));
+
+    await fireEvent.click(modelButton);
+    const reopenedModelButton = screen.getByRole("button", {
+      name: /openrouter\/o3-mini/i,
+    });
+    await fireEvent.click(reopenedModelButton);
+    await fireEvent.click(screen.getByRole("button", { name: "high" }));
+    expect(modelButton.textContent).toContain("o3-mini · high");
 
     releases[0]?.();
     await Promise.resolve();
     await Promise.resolve();
-    expect(slider.value).toBe("2");
-    expect(slider.getAttribute("aria-valuetext")).toBe("高");
+    expect(modelButton.textContent).toContain("o3-mini · high");
 
     releases[1]?.();
   });

@@ -240,10 +240,11 @@ function piThinkingMap(
 ): Record<string, string | null> | undefined {
   if (!reasoning) return undefined;
   return Object.fromEntries(
-    normalizeThinkingLevels(levels, true).map((level) => [
-      level,
-      level === "off" ? null : level,
-    ]),
+    normalizeThinkingLevels(levels, true)
+      // In Pi, null means that the model cannot disable thinking. Omitting
+      // off lets each provider use its native disabled-thinking behavior.
+      .filter((level) => level !== "off")
+      .map((level) => [level, level]),
   );
 }
 
@@ -272,6 +273,7 @@ export class ModelController {
     await mkdir(this.#agentDir, { recursive: true });
     this.#state = await readJson(this.#statePath, defaultState());
     this.#modelsConfig = await readJson(this.#modelsPath, { providers: {} });
+    await this.#cleanupOrphanedProviderData();
 
     for (const [providerId, provider] of Object.entries(
       this.#state.providers,
@@ -280,6 +282,62 @@ export class ModelController {
         await this.#registerCustomProvider(provider);
       }
     }
+  }
+
+  async #cleanupOrphanedProviderData(): Promise<void> {
+    const stateProviderIds = new Set(Object.keys(this.#state.providers));
+    const orphanedProviderIds = new Set<string>();
+    const configuredProviders = isRecord(this.#modelsConfig.providers)
+      ? this.#modelsConfig.providers
+      : {};
+
+    for (const providerId of Object.keys(configuredProviders)) {
+      if (!stateProviderIds.has(providerId)) {
+        orphanedProviderIds.add(providerId);
+      }
+    }
+    for (const record of Object.values(this.#state.models)) {
+      if (
+        record?.providerId &&
+        typeof record.providerId === "string" &&
+        !stateProviderIds.has(record.providerId)
+      ) {
+        orphanedProviderIds.add(record.providerId);
+      }
+    }
+    for (const providerId of Object.keys(
+      this.#state.modelOrderByProvider ?? {},
+    )) {
+      if (!stateProviderIds.has(providerId)) {
+        orphanedProviderIds.add(providerId);
+      }
+    }
+    if (orphanedProviderIds.size === 0) return;
+
+    for (const [key, record] of Object.entries(this.#state.models)) {
+      if (orphanedProviderIds.has(record?.providerId)) {
+        delete this.#state.models[key];
+      }
+    }
+    this.#state.providerOrder = (this.#state.providerOrder ?? []).filter(
+      (providerId) => !orphanedProviderIds.has(providerId),
+    );
+    for (const providerId of orphanedProviderIds) {
+      delete this.#state.modelOrderByProvider?.[providerId];
+      delete configuredProviders[providerId];
+      await this.#runtime.logout(providerId).catch(() => undefined);
+      this.#customProviders.delete(providerId);
+    }
+
+    await writeJson(this.#statePath, {
+      ...this.#state,
+      version: STATE_VERSION,
+    });
+    await writeJson(this.#modelsPath, this.#modelsConfig);
+    for (const providerId of orphanedProviderIds) {
+      this.#runtime.unregisterProvider(providerId);
+    }
+    await this.#runtime.refresh({ allowNetwork: false });
   }
 
   async catalog(): Promise<AgentModelCatalog> {
@@ -686,8 +744,13 @@ export class ModelController {
         delete this.#state.models[key];
       }
     }
+    if (isRecord(this.#modelsConfig.providers)) {
+      delete this.#modelsConfig.providers[providerId];
+    }
     this.#customProviders.delete(providerId);
     await this.#persistConfiguration();
+    this.#runtime.unregisterProvider(providerId);
+    await this.#runtime.refresh({ allowNetwork: false });
     return this.catalog();
   }
 

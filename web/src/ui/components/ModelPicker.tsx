@@ -1,7 +1,6 @@
 import {
   For,
   Show,
-  createMemo,
   createEffect,
   createSignal,
   onCleanup,
@@ -14,6 +13,16 @@ import type {
 } from "../../client/agent-contract";
 import { useI18n } from "../../i18n/i18n";
 import { Icon } from "./Icon";
+
+const THINKING_LEVEL_ORDER: ThinkingLevel[] = [
+  "max",
+  "xhigh",
+  "high",
+  "medium",
+  "low",
+  "minimal",
+  "off",
+];
 
 export type ModelPickerProps = {
   models?: AgentModel[];
@@ -28,7 +37,7 @@ export type ModelPickerProps = {
 export function ModelPicker(props: ModelPickerProps) {
   const { t } = useI18n();
   const [modelMenuOpen, setModelMenuOpen] = createSignal(false);
-  const [thinkingMenuOpen, setThinkingMenuOpen] = createSignal(false);
+  const [expandedModelKeys, setExpandedModelKeys] = createSignal<string[]>([]);
   const [previewThinkingLevel, setPreviewThinkingLevel] =
     createSignal<ThinkingLevel>();
   const [query, setQuery] = createSignal("");
@@ -36,7 +45,8 @@ export function ModelPicker(props: ModelPickerProps) {
   const providers = () => props.providers ?? [];
   const selectedModel = () => props.selectedModel;
   let modelPicker: HTMLDivElement | undefined;
-  let thinkingPicker: HTMLDivElement | undefined;
+  const modelKey = (model: AgentModel) =>
+    `${model.providerId ?? model.provider}:${model.id}`;
   const filteredModels = () => {
     const normalized = query().trim().toLowerCase();
     if (!normalized) return models();
@@ -56,9 +66,22 @@ export function ModelPicker(props: ModelPickerProps) {
     model.provider;
   const modelOptionLabel = (model: AgentModel) =>
     `${modelProvider(model)}/${modelName(model)}`;
+  const isSelectedModel = (model: AgentModel) =>
+    selectedModel() ? modelKey(selectedModel()!) === modelKey(model) : false;
+  const isModelExpanded = (model: AgentModel) =>
+    expandedModelKeys().includes(modelKey(model));
+  const thinkingLevelsFor = (model: AgentModel) =>
+    [...model.thinkingLevels].sort(
+      (left, right) =>
+        THINKING_LEVEL_ORDER.indexOf(left) -
+        THINKING_LEVEL_ORDER.indexOf(right),
+    );
   const modelLabel = () => {
     const model = selectedModel();
-    return model ? modelName(model) : t("model.noAvailable");
+    if (!model) return t("model.noAvailable");
+    return model.reasoning && model.thinkingLevels.length > 0
+      ? `${modelName(model)} · ${thinkingLevelLabel()}`
+      : modelName(model);
   };
   const thinkingLevel = () => {
     const model = selectedModel();
@@ -66,24 +89,38 @@ export function ModelPicker(props: ModelPickerProps) {
     const preview = previewThinkingLevel();
     return preview && model.thinkingLevels.includes(preview)
       ? preview
-      : (props.thinkingLevel ?? model.defaultThinking ?? "medium");
+      : props.thinkingLevel &&
+          model.thinkingLevels.includes(props.thinkingLevel)
+        ? props.thinkingLevel
+        : (model.defaultThinking ?? model.thinkingLevels[0] ?? "medium");
   };
   const thinkingLevelLabel = () =>
     t(`model.thinking.${thinkingLevel()}`, {}, thinkingLevel());
-  const thinkingLevels = () => selectedModel()?.thinkingLevels ?? [];
-  const thinkingIndex = createMemo(() => {
-    const index = thinkingLevels().indexOf(thinkingLevel());
-    return Math.max(index, 0);
-  });
-  const thinkingProgress = () => {
-    const lastIndex = thinkingLevels().length - 1;
-    return lastIndex > 0 ? (thinkingIndex() / lastIndex) * 100 : 0;
+  const closeModelMenu = () => {
+    setModelMenuOpen(false);
+    setExpandedModelKeys([]);
+    setQuery("");
   };
   const chooseModel = (model: AgentModel) => {
+    if (model.reasoning && model.thinkingLevels.length > 0) {
+      const key = modelKey(model);
+      setExpandedModelKeys((keys) =>
+        keys.includes(key)
+          ? keys.filter((item) => item !== key)
+          : [...keys, key],
+      );
+      return;
+    }
     props.onModelChange?.(model);
-    setModelMenuOpen(false);
-    setThinkingMenuOpen(false);
-    setQuery("");
+    closeModelMenu();
+  };
+  const chooseThinkingLevel = (model: AgentModel, level: ThinkingLevel) => {
+    if (!isSelectedModel(model)) {
+      props.onModelChange?.(model);
+    }
+    setPreviewThinkingLevel(level);
+    props.onThinkingChange?.(level);
+    closeModelMenu();
   };
   const handleDocumentClick = (event: MouseEvent) => {
     const target = event.target;
@@ -94,19 +131,13 @@ export function ModelPicker(props: ModelPickerProps) {
         element && (eventPath.includes(element) || element.contains(target)),
       );
     if (modelMenuOpen() && !isInside(modelPicker)) {
-      setModelMenuOpen(false);
-      setQuery("");
-    }
-    if (thinkingMenuOpen() && !isInside(thinkingPicker)) {
-      setThinkingMenuOpen(false);
+      closeModelMenu();
     }
   };
 
   const handleDocumentKeyDown = (event: KeyboardEvent) => {
     if (event.key !== "Escape") return;
-    setModelMenuOpen(false);
-    setThinkingMenuOpen(false);
-    setQuery("");
+    closeModelMenu();
   };
 
   createEffect(() => {
@@ -147,8 +178,12 @@ export function ModelPicker(props: ModelPickerProps) {
           title={modelLabel()}
           type="button"
           onClick={() => {
-            setThinkingMenuOpen(false);
-            setModelMenuOpen((open) => !open);
+            if (modelMenuOpen()) {
+              closeModelMenu();
+              return;
+            }
+            setExpandedModelKeys([]);
+            setModelMenuOpen(true);
           }}
         >
           <Icon name="at" size={15} />
@@ -178,101 +213,91 @@ export function ModelPicker(props: ModelPickerProps) {
             >
               <div class="model-picker__options">
                 <For each={filteredModels()}>
-                  {(model) => (
-                    <button
-                      aria-pressed={
-                        selectedModel()?.id === model.id &&
-                        (selectedModel()?.providerId ??
-                          selectedModel()?.provider) ===
-                          (model.providerId ?? model.provider)
-                      }
-                      class="model-picker__option"
-                      type="button"
-                      onClick={() => chooseModel(model)}
-                    >
-                      <span>
-                        <strong>{modelOptionLabel(model)}</strong>
-                      </span>
-                    </button>
-                  )}
+                  {(model) => {
+                    const modelIsExpanded = () => isModelExpanded(model);
+                    return (
+                      <div
+                        class="model-picker__model-group"
+                        data-expanded={modelIsExpanded()}
+                        data-selected={isSelectedModel(model)}
+                      >
+                        <button
+                          aria-expanded={
+                            model.reasoning && model.thinkingLevels.length > 0
+                              ? modelIsExpanded()
+                              : undefined
+                          }
+                          aria-haspopup={
+                            model.reasoning && model.thinkingLevels.length > 0
+                              ? "menu"
+                              : undefined
+                          }
+                          aria-pressed={isSelectedModel(model)}
+                          class="model-picker__option"
+                          type="button"
+                          onClick={() => chooseModel(model)}
+                        >
+                          <span class="model-picker__option-label">
+                            <strong>{modelOptionLabel(model)}</strong>
+                          </span>
+                          <Show
+                            when={
+                              model.reasoning && model.thinkingLevels.length > 0
+                            }
+                          >
+                            <Icon
+                              name={
+                                modelIsExpanded()
+                                  ? "chevron-down"
+                                  : "chevron-right"
+                              }
+                              size={14}
+                            />
+                          </Show>
+                        </button>
+                        <Show
+                          when={
+                            model.reasoning && model.thinkingLevels.length > 0
+                          }
+                        >
+                          <div
+                            aria-label={`${t("model.thinkingLevel")}：${modelName(model)}`}
+                            aria-hidden={!modelIsExpanded()}
+                            class="model-picker__thinking-options"
+                            data-expanded={modelIsExpanded()}
+                            inert={!modelIsExpanded()}
+                            role="group"
+                          >
+                            <div class="model-picker__thinking-options-content">
+                              <For each={thinkingLevelsFor(model)}>
+                                {(level) => (
+                                  <button
+                                    aria-pressed={
+                                      isSelectedModel(model) &&
+                                      thinkingLevel() === level
+                                    }
+                                    class="model-picker__thinking-option"
+                                    type="button"
+                                    onClick={() =>
+                                      chooseThinkingLevel(model, level)
+                                    }
+                                  >
+                                    <span>{t(`model.thinking.${level}`)}</span>
+                                  </button>
+                                )}
+                              </For>
+                            </div>
+                          </div>
+                        </Show>
+                      </div>
+                    );
+                  }}
                 </For>
               </div>
             </Show>
           </div>
         </Show>
       </div>
-
-      <Show when={selectedModel()?.reasoning}>
-        <div
-          class="model-picker model-picker--thinking"
-          data-expanded={thinkingMenuOpen()}
-          ref={(element) => {
-            thinkingPicker = element;
-          }}
-        >
-          <button
-            aria-expanded={thinkingMenuOpen()}
-            aria-label={t("model.thinkingLevel")}
-            class="model-picker__trigger model-picker__trigger--thinking"
-            disabled={props.disabled}
-            title={thinkingLevelLabel()}
-            type="button"
-            onClick={() => {
-              setModelMenuOpen(false);
-              setThinkingMenuOpen((open) => !open);
-            }}
-          >
-            <Icon name="spark" size={15} />
-            <Show when={!thinkingMenuOpen()}>
-              <span>{thinkingLevelLabel()}</span>
-            </Show>
-          </button>
-          <Show when={thinkingMenuOpen()}>
-            <div
-              aria-label={t("model.thinkingLevel")}
-              class="model-picker__thinking-control"
-              role="group"
-            >
-              <output class="model-picker__thinking-label">
-                {thinkingLevelLabel()}
-              </output>
-              <div
-                class="model-picker__thinking-slider"
-                style={`--thinking-progress: ${thinkingProgress()}%`}
-              >
-                <div aria-hidden="true" class="model-picker__thinking-steps">
-                  <For each={thinkingLevels()}>
-                    {(_, index) => (
-                      <span
-                        class="model-picker__thinking-step"
-                        data-active={index() <= thinkingIndex()}
-                      />
-                    )}
-                  </For>
-                </div>
-                <input
-                  aria-label={t("model.thinkingLevel")}
-                  aria-valuetext={t(`model.thinking.${thinkingLevel()}`)}
-                  disabled={props.disabled || thinkingLevels().length < 2}
-                  max={Math.max(thinkingLevels().length - 1, 0)}
-                  min="0"
-                  step="1"
-                  type="range"
-                  value={thinkingIndex()}
-                  onInput={(event) => {
-                    const level =
-                      thinkingLevels()[Number(event.currentTarget.value)];
-                    if (level) {
-                      setPreviewThinkingLevel(level);
-                      props.onThinkingChange?.(level);
-                    }
-                  }}
-                />
-              </div>
-            </div>
-          </Show>
-        </div>
-      </Show>
     </>
   );
 }

@@ -163,88 +163,71 @@ try {
   runBrowser(["click", ".model-picker__trigger"]);
   const modelOptionsState = readBrowserJson(
     `JSON.stringify({
+      modelText: document.querySelector('.model-picker__trigger')?.textContent?.trim(),
       optionTexts: [...document.querySelectorAll('.model-picker__option')].map((option) => option.textContent?.trim()),
-      thinkingBadges: document.querySelectorAll('.model-picker__option em').length,
+      reasoningOptions: [...document.querySelectorAll('.model-picker__option')].filter((option) => option.hasAttribute('aria-expanded')).length,
+      expandedThinkingOptions: document.querySelectorAll('.model-picker__thinking-options[data-expanded="true"]').length,
+      collapsedReasoningOptions: document.querySelectorAll('.model-picker__option[aria-expanded="false"]').length,
     })`,
   );
   if (
     !modelOptionsState.optionTexts.some((text) =>
       text.startsWith("OpenRouter/"),
     ) ||
-    modelOptionsState.thinkingBadges !== 0
+    modelOptionsState.reasoningOptions !== 1 ||
+    modelOptionsState.expandedThinkingOptions !== 0 ||
+    modelOptionsState.collapsedReasoningOptions !== 1
   ) {
     throw new Error(
-      `Model picker should show provider names without thinking badges: ${JSON.stringify(modelOptionsState)}`,
+      `Model picker should start with collapsed reasoning options: ${JSON.stringify(modelOptionsState)}`,
     );
   }
-  runBrowser(["click", ".model-picker__option:nth-child(2)"]);
+  runBrowser([
+    "click",
+    ".model-picker__model-group:nth-child(2) > .model-picker__option",
+  ]);
   runBrowser(["wait", "100"]);
-  runBrowser(["click", ".model-picker__trigger--thinking"]);
+  const expandedModelState = readBrowserJson(
+    `JSON.stringify({
+      modelText: document.querySelector('.model-picker__trigger')?.textContent?.trim(),
+      modelOptions: document.querySelectorAll('.model-picker__options .model-picker__option').length,
+      expandedModel: document.querySelector('.model-picker__model-group[data-expanded="true"] .model-picker__option strong')?.textContent?.trim(),
+      thinkingOptions: [...document.querySelectorAll('.model-picker__thinking-option')].map((option) => option.textContent?.trim()),
+      expandedThinkingOptions: document.querySelectorAll('.model-picker__thinking-options[data-expanded="true"]').length,
+    })`,
+  );
+  if (
+    expandedModelState.modelText !== modelOptionsState.modelText ||
+    expandedModelState.modelOptions !== 2 ||
+    expandedModelState.expandedModel !== "OpenRouter/o3-mini" ||
+    expandedModelState.expandedThinkingOptions !== 1 ||
+    JSON.stringify(expandedModelState.thinkingOptions) !==
+      JSON.stringify(["high", "medium", "low", "off"])
+  ) {
+    throw new Error(
+      `Selecting a reasoning model should expand its nested thinking levels: ${JSON.stringify(expandedModelState)}`,
+    );
+  }
+  runBrowser(["find", "role", "button", "click", "--name", "low"]);
   runBrowser(["wait", "100"]);
   const modelChooserState = readBrowserJson(
     `JSON.stringify({
-      modelButtons: [...document.querySelectorAll('.model-picker__trigger')].map((button) => button.getAttribute('aria-label')),
-      modelText: document.querySelector('.model-picker__trigger:not(.model-picker__trigger--thinking)')?.textContent?.trim(),
-      thinkingText: document.querySelector('.model-picker__thinking-label')?.textContent?.trim(),
-      thinkingExpanded: document.querySelector('.model-picker--thinking')?.getAttribute('data-expanded'),
-      thinkingDialog: document.querySelectorAll('[role="dialog"][aria-label="选择思考强度"]').length,
-      sliderInThinkingPicker: Boolean(document.querySelector('.model-picker--thinking[data-expanded="true"] .model-picker__thinking-slider')),
-      thinkingSteps: document.querySelectorAll('.model-picker__thinking-step').length,
-      thinkingSlider: document.querySelector('.model-picker__thinking-slider input')?.getAttribute('type'),
-      sliderGeometry: (() => {
-        const slider = document.querySelector('.model-picker__thinking-slider input');
-        if (!slider) return [];
-        const positions = [];
-        for (let value = Number(slider.min); value <= Number(slider.max); value += 1) {
-          slider.value = String(value);
-          slider.dispatchEvent(new Event('input', { bubbles: true }));
-          const rect = slider.getBoundingClientRect();
-          positions.push({ left: rect.left, width: rect.width });
-        }
-        return positions;
-      })(),
+      modelButtons: document.querySelectorAll('.model-picker__trigger').length,
+      modelText: document.querySelector('.model-picker__trigger')?.textContent?.trim(),
+      menuOpen: Boolean(document.querySelector('.model-picker__popover')),
+      thinkingMenuOpen: Boolean(document.querySelector('.model-picker__thinking-options')),
     })`,
   );
-  if (modelChooserState.modelButtons.length < 1) {
+  if (modelChooserState.modelButtons < 1) {
     throw new Error("Composer should expose the Pi model selector");
   }
-  if (modelChooserState.modelButtons.length !== 2) {
-    throw new Error(
-      "Composer should expose separate model and thinking selectors",
-    );
-  }
   if (
-    !modelChooserState.modelText ||
-    modelChooserState.modelText.includes("/")
-  ) {
-    throw new Error("Model selector should show the selected model");
-  }
-  if (!modelChooserState.thinkingText) {
-    throw new Error(
-      `Thinking selector should show one localized level label: ${JSON.stringify(modelChooserState)}`,
-    );
-  }
-  if (
-    modelChooserState.thinkingSteps < 1 ||
-    modelChooserState.thinkingSlider !== "range" ||
-    modelChooserState.thinkingExpanded !== "true" ||
-    modelChooserState.thinkingDialog !== 0 ||
-    !modelChooserState.sliderInThinkingPicker
+    modelChooserState.modelText !== "o3-mini · low" ||
+    modelChooserState.menuOpen ||
+    modelChooserState.thinkingMenuOpen
   ) {
     throw new Error(
-      "Thinking selector should expand inline as a stepped slider without a dialog",
-    );
-  }
-  if (
-    modelChooserState.sliderGeometry.length < 2 ||
-    modelChooserState.sliderGeometry.some(
-      ({ left, width }) =>
-        Math.abs(left - modelChooserState.sliderGeometry[0].left) > 0.5 ||
-        Math.abs(width - modelChooserState.sliderGeometry[0].width) > 0.5,
-    )
-  ) {
-    throw new Error(
-      `Thinking slider track must not move when its label changes: ${JSON.stringify(modelChooserState.sliderGeometry)}`,
+      `Thinking option should close the model menu: ${JSON.stringify(modelChooserState)}`,
     );
   }
 

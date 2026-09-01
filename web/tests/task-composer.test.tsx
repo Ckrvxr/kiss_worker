@@ -222,7 +222,7 @@ describe("TaskComposer", () => {
     }
   });
 
-  it("shows separate model and thinking buttons beside the folder picker", async () => {
+  it("shows thinking levels as a nested list inside the model picker", async () => {
     const provider: AgentProvider = {
       id: "openrouter",
       name: "OpenRouter",
@@ -236,7 +236,7 @@ describe("TaskComposer", () => {
       availableModelCount: 1,
       enabledModelCount: 1,
     };
-    const model: AgentModel = {
+    const selectedModel: AgentModel = {
       provider: "openrouter",
       id: "openai/o3-mini",
       name: "o3-mini",
@@ -253,16 +253,31 @@ describe("TaskComposer", () => {
       availability: "available",
       source: "builtin",
     };
+    const otherReasoningModel: AgentModel = {
+      ...selectedModel,
+      id: "openai/o4-mini",
+      name: "o4-mini",
+      thinkingLevels: ["off", "medium", "max"],
+      defaultThinking: "medium",
+    };
+    const regularModel: AgentModel = {
+      ...selectedModel,
+      id: "openai/gpt-4.1-mini",
+      name: "gpt-4.1-mini",
+      reasoning: false,
+      thinkingLevels: [],
+      defaultThinking: "off",
+    };
     const onModelChange = vi.fn();
     const onThinkingChange = vi.fn();
     const { container } = render(() => (
       <TaskComposer
         onModelChange={onModelChange}
         onThinkingChange={onThinkingChange}
-        models={[model]}
+        models={[selectedModel, otherReasoningModel, regularModel]}
         providers={[provider]}
         onSubmit={vi.fn()}
-        selectedModel={model}
+        selectedModel={selectedModel}
         thinkingLevel="low"
       />
     ));
@@ -271,31 +286,18 @@ describe("TaskComposer", () => {
     expect(toolbar?.firstElementChild?.classList.contains("model-picker")).toBe(
       true,
     );
-    expect(toolbar?.children[1]?.classList.contains("model-picker")).toBe(true);
-    expect(toolbar?.children[2]?.classList.contains("folder-picker")).toBe(
+    expect(toolbar?.children[1]?.classList.contains("folder-picker")).toBe(
       true,
     );
     const modelButton = screen.getByRole("button", { name: "选择模型" });
-    const thinkingButton = screen.getByRole("button", {
-      name: "选择思考强度",
-    });
-    const thinkingPicker = thinkingButton.closest(".model-picker--thinking");
     const folderButton =
       container.querySelector<HTMLButtonElement>(".folder-picker");
-    expect(modelButton.textContent).toContain("o3-mini");
-    expect(thinkingButton.textContent).toContain("低");
-    expect(thinkingPicker?.getAttribute("data-expanded")).toBe("false");
+    expect(modelButton.textContent).toContain("o3-mini · low");
+    expect(screen.queryByRole("button", { name: "选择思考强度" })).toBeNull();
     expect(modelButton.querySelectorAll("svg")).toHaveLength(1);
-    expect(thinkingButton.querySelectorAll("svg")).toHaveLength(1);
     expect(modelButton.querySelector('[data-icon="at"]')).toBeTruthy();
     expect(
       modelButton.querySelector('[data-icon="at"]')?.getAttribute("width"),
-    ).toBe("15");
-    expect(thinkingButton.querySelector('[data-icon="spark"]')).toBeTruthy();
-    expect(
-      thinkingButton
-        .querySelector('[data-icon="spark"]')
-        ?.getAttribute("width"),
     ).toBe("15");
     expect(folderButton).toBeTruthy();
     expect(folderButton?.querySelectorAll("svg")).toHaveLength(1);
@@ -308,56 +310,82 @@ describe("TaskComposer", () => {
 
     await fireEvent.click(modelButton);
     expect(screen.getByRole("dialog", { name: "模型列表" })).toBeTruthy();
-    expect(screen.queryByRole("dialog", { name: "选择思考强度" })).toBeNull();
-    expect(
-      screen.getByRole("button", { name: /OpenRouter\/o3-mini/ }),
-    ).toBeTruthy();
-    expect(screen.queryByText("思考", { exact: true })).toBeNull();
-    expect(
-      screen.queryByText("o3-mini · openrouter · openai/o3-mini"),
-    ).toBeNull();
-    await fireEvent.click(
-      screen.getByRole("button", { name: /OpenRouter\/o3-mini/ }),
+    const selectedModelButton = screen.getByRole("button", {
+      name: /OpenRouter\/o3-mini/,
+    });
+    const selectedModelGroup = selectedModelButton.closest(
+      ".model-picker__model-group",
     );
-    expect(onModelChange).toHaveBeenCalledWith(model);
+    expect(selectedModelButton.getAttribute("aria-expanded")).toBe("false");
+    expect(
+      selectedModelButton.querySelector('[data-icon="chevron-right"]'),
+    ).toBeTruthy();
+    expect(
+      screen
+        .getByRole("button", { name: /OpenRouter\/o4-mini/ })
+        .querySelector('[data-icon="chevron-right"]'),
+    ).toBeTruthy();
+
+    await fireEvent.mouseEnter(selectedModelButton);
+    expect(
+      screen.queryByRole("group", { name: "选择思考强度：o3-mini" }),
+    ).toBeNull();
+
+    await fireEvent.click(selectedModelButton);
+    expect(screen.getByRole("dialog", { name: "模型列表" })).toBeTruthy();
+    expect(selectedModelGroup?.getAttribute("data-expanded")).toBe("true");
+    expect(selectedModelButton.getAttribute("aria-expanded")).toBe("true");
+    expect(
+      selectedModelButton.querySelector('[data-icon="chevron-down"]'),
+    ).toBeTruthy();
+    const thinkingGroup = screen.getByRole("group", {
+      name: "选择思考强度：o3-mini",
+    });
+    expect(
+      Array.from(
+        thinkingGroup.querySelectorAll<HTMLButtonElement>(
+          ".model-picker__thinking-option",
+        ),
+      ).map((option) => option.textContent?.trim()),
+    ).toEqual(["high", "low"]);
+    expect(
+      screen.getByRole("button", { name: "low" }).getAttribute("aria-pressed"),
+    ).toBe("true");
+
+    await fireEvent.click(selectedModelButton);
+    expect(selectedModelGroup?.getAttribute("data-expanded")).toBe("false");
+    expect(
+      screen.queryByRole("group", { name: "选择思考强度：o3-mini" }),
+    ).toBeNull();
+    await fireEvent.click(selectedModelButton);
+
+    const otherModelButton = screen.getByRole("button", {
+      name: /OpenRouter\/o4-mini/,
+    });
+
+    await fireEvent.click(otherModelButton);
+    expect(onModelChange).not.toHaveBeenCalledWith(otherReasoningModel);
+    expect(screen.getByRole("dialog", { name: "模型列表" })).toBeTruthy();
+    expect(selectedModelGroup?.getAttribute("data-expanded")).toBe("true");
+    expect(
+      screen.getByRole("group", { name: "选择思考强度：o4-mini" }),
+    ).toBeTruthy();
+
+    await fireEvent.click(screen.getByRole("button", { name: "max" }));
+    expect(onModelChange).toHaveBeenCalledWith(otherReasoningModel);
+    expect(onThinkingChange).toHaveBeenCalledWith("max");
     await waitFor(() =>
       expect(screen.queryByRole("dialog", { name: "模型列表" })).toBeNull(),
     );
-    expect(screen.queryByRole("dialog", { name: "选择思考强度" })).toBeNull();
-
-    await fireEvent.click(
-      thinkingButton.querySelector("span") ?? thinkingButton,
-    );
-    expect(screen.queryByRole("dialog", { name: "选择思考强度" })).toBeNull();
-    expect(thinkingPicker?.getAttribute("data-expanded")).toBe("true");
-    const thinkingSlider = screen.getByRole("slider", {
-      name: "选择思考强度",
-    }) as HTMLInputElement;
-    expect(thinkingPicker?.contains(thinkingSlider)).toBe(true);
-    expect(thinkingPicker?.textContent).toContain("低");
-    expect(thinkingPicker?.textContent).not.toContain("low");
-    expect(thinkingPicker?.textContent).not.toContain("选择思考强度");
-    expect(screen.queryByRole("menuitemradio")).toBeNull();
-    expect(thinkingSlider.min).toBe("0");
-    expect(thinkingSlider.max).toBe("1");
-    expect(thinkingSlider.value).toBe("0");
-    expect(thinkingSlider.getAttribute("aria-valuetext")).toBe("低");
-    expect(
-      thinkingPicker?.querySelectorAll(".model-picker__thinking-step"),
-    ).toHaveLength(2);
-
-    await fireEvent.input(thinkingSlider, { target: { value: "1" } });
-    expect(onThinkingChange).toHaveBeenCalledWith("high");
-    expect(thinkingSlider.value).toBe("1");
-    expect(thinkingSlider.getAttribute("aria-valuetext")).toBe("高");
-    expect(thinkingPicker?.textContent).toContain("高");
-
-    await fireEvent.click(document.body);
-    expect(thinkingPicker?.getAttribute("data-expanded")).toBe("false");
-    expect(screen.queryByRole("slider", { name: "选择思考强度" })).toBeNull();
 
     await fireEvent.click(modelButton);
-    expect(screen.getByRole("dialog", { name: "模型列表" })).toBeTruthy();
+    await fireEvent.click(
+      screen.getByRole("button", { name: /OpenRouter\/gpt-4\.1-mini/ }),
+    );
+    expect(onModelChange).toHaveBeenCalledWith(regularModel);
+    expect(screen.queryByRole("dialog", { name: "模型列表" })).toBeNull();
+
+    await fireEvent.click(modelButton);
     await fireEvent.click(document.body);
     expect(screen.queryByRole("dialog", { name: "模型列表" })).toBeNull();
   });

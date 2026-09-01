@@ -1,4 +1,4 @@
-import { mkdtemp } from "node:fs/promises";
+import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -77,6 +77,13 @@ function createCustomRuntime() {
     checkAuth: vi.fn(async () => true),
     refresh: vi.fn(async () => ({ errors: new Map() })),
     registerNativeProvider: vi.fn(),
+    unregisterProvider: vi.fn((providerId: string) => {
+      const index = providers.findIndex(
+        (provider) => provider.id === providerId,
+      );
+      if (index >= 0) providers.splice(index, 1);
+      models.delete(providerId);
+    }),
     getModel: vi.fn(),
     logout: vi.fn(async () => undefined),
     getAuth: vi.fn(async (providerId: string) =>
@@ -180,6 +187,19 @@ describe("ModelController provider ordering", () => {
       thinkingLevels: ["off", "max"],
       defaultThinking: "max",
     });
+    const persistedModels = JSON.parse(
+      await readFile(path.join(agentDir, "models.json"), "utf8"),
+    );
+    expect(
+      persistedModels.providers.custom.models.find(
+        (model: { id: string }) => model.id === "gpt-5.6-luna",
+      ).thinkingLevelMap,
+    ).toEqual({ medium: "medium" });
+    expect(
+      persistedModels.providers.custom.models.find(
+        (model: { id: string }) => model.id === "local-only",
+      ).thinkingLevelMap,
+    ).toEqual({ max: "max" });
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(fetchMock.mock.calls[0]?.[0]).toBe(
       "https://custom.example.com/v1/models",
@@ -390,5 +410,113 @@ describe("ModelController provider ordering", () => {
     expect(restored.providers.map((provider) => provider.id)).toEqual([
       "openrouter",
     ]);
+  });
+
+  it("fully removes a custom provider instead of exposing it as a preset", async () => {
+    const runtime = createCustomRuntime();
+    const agentDir = await mkdtemp(
+      path.join(os.tmpdir(), "kiss-worker-custom-delete-"),
+    );
+    const controller = new ModelController(runtime, agentDir);
+    await controller.initialize();
+
+    await controller.saveCustomProvider({
+      providerId: "custom",
+      name: "Codex",
+      baseUrl: "https://custom.example.com/v1",
+      modelsUrl: "https://custom.example.com/v1/models",
+      apiFormat: "openai-completions",
+    });
+
+    const removed = await controller.deleteCustomProvider("custom");
+
+    expect(removed.providers.some((provider) => provider.id === "custom")).toBe(
+      false,
+    );
+    expect(
+      removed.providerPresets.some((preset) => preset.id === "custom"),
+    ).toBe(false);
+    expect(runtime.logout).toHaveBeenCalledWith("custom");
+    expect(runtime.unregisterProvider).toHaveBeenCalledWith("custom");
+
+    const state = JSON.parse(
+      await readFile(path.join(agentDir, "kiss-model-access.json"), "utf8"),
+    );
+    const modelsConfig = JSON.parse(
+      await readFile(path.join(agentDir, "models.json"), "utf8"),
+    );
+    expect(state.providers.custom).toBeUndefined();
+    expect(
+      Object.values(
+        state.models as Record<string, { providerId?: string }>,
+      ).some((model) => model.providerId === "custom"),
+    ).toBe(false);
+    expect(state.modelOrderByProvider).not.toHaveProperty("custom");
+    expect(modelsConfig.providers.custom).toBeUndefined();
+  });
+
+  it("cleans orphaned custom provider data left by a previous deletion", async () => {
+    const runtime = createCustomRuntime();
+    const agentDir = await mkdtemp(
+      path.join(os.tmpdir(), "kiss-worker-custom-orphan-"),
+    );
+    await writeFile(
+      path.join(agentDir, "kiss-model-access.json"),
+      JSON.stringify({
+        version: 1,
+        providers: {},
+        models: {
+          "custom\u0000local-only": {
+            providerId: "custom",
+            id: "local-only",
+          },
+        },
+        providerOrder: ["custom"],
+        modelOrderByProvider: {
+          custom: {
+            mode: "manual",
+            manual: ["local-only"],
+            automatic: ["local-only"],
+          },
+        },
+      }),
+    );
+    await writeFile(
+      path.join(agentDir, "models.json"),
+      JSON.stringify({
+        providers: {
+          custom: {
+            name: "Codex",
+            baseUrl: "https://custom.example.com/v1",
+            api: "openai-completions",
+            models: [],
+          },
+        },
+      }),
+    );
+
+    const controller = new ModelController(runtime, agentDir);
+    await controller.initialize();
+    const catalog = await controller.catalog();
+
+    expect(catalog.providers.some((provider) => provider.id === "custom")).toBe(
+      false,
+    );
+    expect(
+      catalog.providerPresets.some((preset) => preset.id === "custom"),
+    ).toBe(false);
+    expect(runtime.logout).toHaveBeenCalledWith("custom");
+    expect(runtime.unregisterProvider).toHaveBeenCalledWith("custom");
+
+    const state = JSON.parse(
+      await readFile(path.join(agentDir, "kiss-model-access.json"), "utf8"),
+    );
+    const modelsConfig = JSON.parse(
+      await readFile(path.join(agentDir, "models.json"), "utf8"),
+    );
+    expect(state.models).toEqual({});
+    expect(state.providerOrder).toEqual([]);
+    expect(state.modelOrderByProvider).toEqual({});
+    expect(modelsConfig.providers).toEqual({});
   });
 });
