@@ -10,7 +10,6 @@ import {
   type SettingsControl,
   type SettingsEntry,
   type SettingsGroup,
-  type SettingsPreset,
   type SettingsSection,
 } from "./settings-data";
 import {
@@ -24,7 +23,6 @@ import { SettingsSelect } from "./SettingsSelect";
 import { ModelAccessPanel } from "./ModelAccessPanel";
 import { AppUpdatePanel } from "./AppUpdatePanel";
 import { EnvironmentIntegrityPanel } from "./EnvironmentIntegrityPanel";
-import { SkillManagementPanel } from "./SkillManagementPanel";
 import type {
   AgentClient,
   AgentModelCatalog,
@@ -159,38 +157,6 @@ function SettingsControlRow(props: {
   );
 }
 
-function SettingsPresetRow(props: {
-  preset: SettingsPreset;
-  enabled: boolean;
-  onChange: (enabled: boolean) => void;
-}) {
-  const { t } = useI18n();
-  return (
-    <div class="settings-control-row settings-preset-row">
-      <div class="settings-control-row__copy">
-        <strong>{props.preset.label}</strong>
-        <span>{props.preset.description}</span>
-      </div>
-      <div class="settings-control-row__control">
-        <label class="settings-toggle">
-          <span class="sr-only">
-            {t("settings.enablePreset", { label: props.preset.label })}
-          </span>
-          <input
-            aria-label={t("settings.enablePreset", {
-              label: props.preset.label,
-            })}
-            checked={props.enabled}
-            type="checkbox"
-            onChange={(event) => props.onChange(event.currentTarget.checked)}
-          />
-          <span aria-hidden="true" class="settings-toggle__track" />
-        </label>
-      </div>
-    </div>
-  );
-}
-
 function SettingsDetailSection(props: {
   section: SettingsSection;
   values: SettingsValues;
@@ -203,7 +169,9 @@ function SettingsDetailSection(props: {
       class="settings-detail-section"
     >
       <h3 id={`settings-section-${props.section.id}`}>{props.section.label}</h3>
-      <p>{props.section.description}</p>
+      <Show when={props.section.description}>
+        <p>{props.section.description}</p>
+      </Show>
       <div class="settings-control-list">
         <For each={props.section.controls}>
           {(control) => (
@@ -353,18 +321,6 @@ export function SettingsView(props: SettingsViewProps) {
     setFeedback(t("settings.feedbackTriggered", { label: control.label }));
   };
 
-  const updatePreset = (preset: SettingsPreset, enabled: boolean) => {
-    const nextValues = { ...values(), [preset.id]: enabled };
-    setValues(nextValues);
-    saveValues(nextValues);
-    setFeedback(
-      t("settings.feedbackChanged", {
-        label: preset.label,
-        value: enabled ? t("settings.enabled") : t("settings.disabled"),
-      }),
-    );
-  };
-
   const handleSearchKeyDown = (event: KeyboardEvent) => {
     if (event.key === "Escape") setQuery("");
   };
@@ -468,17 +424,10 @@ export function SettingsView(props: SettingsViewProps) {
                             agentBridge={props.agentBridge}
                           />
                         </Show>
-                        <Show when={activeEntry().id === "skills"}>
-                          <SkillManagementPanel
-                            agentBridge={props.agentBridge}
-                            onFeedback={setFeedback}
-                          />
-                        </Show>
                         <Show
                           when={
                             activeEntry().id !== "oauth-api" &&
-                            activeEntry().id !== "integrity" &&
-                            activeEntry().id !== "skills"
+                            activeEntry().id !== "integrity"
                           }
                         >
                           <SettingsDefaultPanel
@@ -487,32 +436,6 @@ export function SettingsView(props: SettingsViewProps) {
                             onChange={updateControl}
                             values={values()}
                           />
-                        </Show>
-                        <Show when={activeEntry().presets?.length}>
-                          <section
-                            aria-labelledby="settings-presets-title"
-                            class="settings-preset-section"
-                          >
-                            <div class="settings-preset-section__header">
-                              <h3 id="settings-presets-title">
-                                {t("settings.presetsTitle")}
-                              </h3>
-                              <p>{t("settings.presetsDescription")}</p>
-                            </div>
-                            <div class="settings-control-list">
-                              <For each={activeEntry().presets ?? []}>
-                                {(preset) => (
-                                  <SettingsPresetRow
-                                    enabled={values()[preset.id] === true}
-                                    onChange={(enabled) =>
-                                      updatePreset(preset, enabled)
-                                    }
-                                    preset={preset}
-                                  />
-                                )}
-                              </For>
-                            </div>
-                          </section>
                         </Show>
                         <Show when={activeEntry().sections?.length}>
                           <div class="settings-detail-section-list">

@@ -4,10 +4,8 @@ export type AppRoute =
   | { name: "home" }
   | { name: "conversation"; sessionId: string }
   | { name: "settings"; entryId: string }
-  | {
-      name: "development";
-      page: "scheduled" | "capabilities" | "statistics";
-    };
+  | { name: "capabilities" }
+  | { name: "development"; page: "scheduled" | "statistics" };
 
 type NavigationMode = "push" | "replace";
 
@@ -22,6 +20,7 @@ export function settingsRoute(entryId: string): string {
 export function routePath(route: AppRoute): string {
   if (route.name === "home") return "/";
   if (route.name === "conversation") return conversationRoute(route.sessionId);
+  if (route.name === "capabilities") return "/capabilities";
   if (route.name === "development") return `/${route.page}`;
   return settingsRoute(route.entryId);
 }
@@ -44,7 +43,7 @@ export function parseAppRoute(pathname: string): AppRoute {
     return { name: "development", page: "scheduled" };
   }
   if (pathname === "/capabilities" || pathname === "/capabilities/") {
-    return { name: "development", page: "capabilities" };
+    return { name: "capabilities" };
   }
   if (pathname === "/statistics" || pathname === "/statistics/") {
     return { name: "development", page: "statistics" };

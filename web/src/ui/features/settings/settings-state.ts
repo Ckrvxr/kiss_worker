@@ -75,9 +75,6 @@ export function createDefaultSettingsValues(
       ...entry.controls
         .filter((control) => control.kind !== "action")
         .map((control) => [control.id, defaultControlValue(control)] as const),
-      ...(entry.presets ?? []).map(
-        (preset) => [preset.id, preset.defaultEnabled === true] as const,
-      ),
       ...(entry.sections ?? []).flatMap((section) =>
         section.controls
           .filter((control) => control.kind !== "action")

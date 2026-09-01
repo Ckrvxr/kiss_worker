@@ -4,9 +4,9 @@ import {
   filterSettingsGroups,
   flattenSettingsEntries,
   findSettingsEntry,
-  getVisiblePiBuiltinTools,
   settingsGroups,
 } from "../src/ui/features/settings/settings-data";
+import { getVisiblePiBuiltinTools } from "../src/ui/features/capabilities/capabilities-data";
 import {
   createDefaultSettingsValues,
   createSettingsValues,
@@ -27,12 +27,6 @@ describe("settings data", () => {
         "appearance",
         "oauth-api",
         "reverse-proxy",
-        "prompts",
-        "combos",
-        "mcp",
-        "skills",
-        "commands",
-        "analysis",
         "storage",
         "integrity",
         "migration-repair",
@@ -54,7 +48,7 @@ describe("settings data", () => {
     );
   });
 
-  it("filters entries by group and entry without turning 连招 presets into navigation", () => {
+  it("filters settings entries by group and entry", () => {
     expect(filterSettingsGroups(settingsGroups, "模型")).toHaveLength(1);
     expect(filterSettingsGroups(settingsGroups, "模型")[0]?.entries).toEqual(
       expect.arrayContaining([expect.objectContaining({ id: "oauth-api" })]),
@@ -116,8 +110,6 @@ describe("settings data", () => {
       "behavior",
       "tray",
       "reverse-proxy",
-      "prompts",
-      "analysis",
       "migration-repair",
       "feedback",
     ];
@@ -129,47 +121,17 @@ describe("settings data", () => {
     }
   });
 
-  it("keeps 连招 presets on the 连招 page instead of the navigation tree", () => {
-    const combos = settingsGroups
-      .find((group) => group.id === "power")
-      ?.entries.find((entry) => entry.id === "combos");
-
-    expect(combos?.children).toBeUndefined();
-    expect(combos?.controls).toEqual([]);
-    expect(combos?.presets?.map((preset) => preset.id)).toEqual([
-      "browser-use",
-      "computer-use",
-      "web-search",
-      "paper-search",
-      "ast-grep",
-    ]);
-  });
-
-  it("lists every Pi built-in tool with Pi's default enabled state", () => {
-    const tools = findSettingsEntry("mcp");
-
-    expect(tools?.controls.map((control) => control.id)).toEqual([
-      "pi-tool-read",
-      "pi-tool-write",
-      "pi-tool-edit",
-      "pi-tool-bash",
-      "pi-tool-ls",
-      "pi-tool-grep",
-      "pi-tool-find",
-      "pi-tool-powershell",
-    ]);
-
-    const defaults = createDefaultSettingsValues(settingsGroups);
-    expect(tools?.controls.map((control) => defaults[control.id])).toEqual([
-      true,
-      true,
-      true,
-      true,
-      false,
-      false,
-      false,
-      false,
-    ]);
+  it("does not expose former capability entries in settings", () => {
+    for (const id of [
+      "prompts",
+      "combos",
+      "mcp",
+      "skills",
+      "commands",
+      "analysis",
+    ]) {
+      expect(findSettingsEntry(id)).toBeUndefined();
+    }
   });
 
   it("hides PowerShell from the tools page on macOS", () => {
@@ -198,19 +160,9 @@ describe("settings data", () => {
     expect(defaults["show-tips"]).toBe(true);
     expect(values["show-tips"]).toBe(false);
     expect(values.theme).toBe("奶油绿");
-    expect(values["browser-use"]).toBe(true);
+    expect(values["browser-use"]).toBeUndefined();
     expect(values["unknown-setting"]).toBeUndefined();
     expect(values["debug-mode"]).toBe(false);
-  });
-
-  it("restores legacy string booleans for toggle controls", () => {
-    const values = createSettingsValues(settingsGroups, {
-      "pi-tool-grep": "true",
-      "pi-tool-bash": "false",
-    });
-
-    expect(values["pi-tool-grep"]).toBe(true);
-    expect(values["pi-tool-bash"]).toBe(false);
   });
 
   it("extracts the saved language for app startup", () => {

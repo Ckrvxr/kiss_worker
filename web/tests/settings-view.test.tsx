@@ -32,11 +32,12 @@ describe("SettingsView", () => {
     expect(screen.getByRole("navigation", { name: "设置导航" })).toBeTruthy();
     expect(screen.getByRole("region", { name: "用户界面" })).toBeTruthy();
     expect(screen.getByRole("region", { name: "模型" })).toBeTruthy();
-    expect(screen.getByRole("region", { name: "能力" })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "能力" })).toBeNull();
     expect(screen.getByRole("region", { name: "环境" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "上下文管理" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "连招" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "工具" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "上下文管理" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "连招" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "工具" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "命令" })).toBeNull();
     expect(screen.queryByRole("button", { name: "拓展包" })).toBeNull();
     expect(screen.queryByRole("button", { name: "MCP" })).toBeNull();
     expect(screen.getByRole("button", { name: "模型接入" })).toBeTruthy();
@@ -118,95 +119,12 @@ describe("SettingsView", () => {
     }
   });
 
-  it("renders Pi built-in tool toggles instead of the MCP placeholder", async () => {
-    renderSettings("mcp");
+  it("keeps capability management out of settings", () => {
+    renderSettings("general");
 
-    expect(screen.getByRole("heading", { name: "工具" })).toBeTruthy();
-    expect(screen.queryByRole("combobox", { name: "连接状态" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "MCP 管理" })).toBeNull();
-    expect(
-      Array.from(
-        document.querySelectorAll(
-          ".settings-view__detail .settings-control-row strong",
-        ),
-      ).map((element) => element.textContent),
-    ).toEqual([
-      "read",
-      "write",
-      "edit",
-      "bash",
-      "ls",
-      "grep",
-      "find",
-      "powershell",
-    ]);
-    expect(screen.queryByText("可调整的设置会立即保存到应用配置。")).toBeNull();
-
-    expect(screen.getByRole("checkbox", { name: "read" })).toHaveProperty(
-      "checked",
-      true,
-    );
-    expect(screen.getByRole("checkbox", { name: "bash" })).toHaveProperty(
-      "checked",
-      true,
-    );
-    expect(screen.getByRole("checkbox", { name: "powershell" })).toHaveProperty(
-      "checked",
-      false,
-    );
-    expect(screen.getByRole("checkbox", { name: "edit" })).toHaveProperty(
-      "checked",
-      true,
-    );
-    expect(screen.getByRole("checkbox", { name: "write" })).toHaveProperty(
-      "checked",
-      true,
-    );
-    expect(screen.getByRole("checkbox", { name: "grep" })).toHaveProperty(
-      "checked",
-      false,
-    );
-    expect(screen.getByRole("checkbox", { name: "find" })).toHaveProperty(
-      "checked",
-      false,
-    );
-    expect(screen.getByRole("checkbox", { name: "ls" })).toHaveProperty(
-      "checked",
-      false,
-    );
-    expect(screen.getByText("读取文件内容。")).toBeTruthy();
-    expect(screen.getByText("搜索文件内容。")).toBeTruthy();
-
-    await fireEvent.click(screen.getByRole("checkbox", { name: "bash" }));
-    expect(screen.getByRole("checkbox", { name: "bash" })).toHaveProperty(
-      "checked",
-      false,
-    );
-    expect(
-      screen.getByRole("status", { name: "设置反馈" }).textContent,
-    ).toContain("bash：已关闭");
-    expect(
-      screen.getByRole("banner").querySelector(".settings-view__feedback"),
-    ).toBeTruthy();
-    expect(document.querySelector(".settings-detail__feedback")).toBeNull();
-  });
-
-  it("persists Pi built-in tool changes through the runtime bridge", async () => {
-    const bridge = createExplicitTestBridge({
-      settings: { "pi-tool-bash": true },
-    });
-
-    renderSettings("mcp", vi.fn(), bridge);
-    const bash = screen.getByRole("checkbox", { name: "bash" });
-    await waitFor(() => expect(bash).toHaveProperty("checked", true));
-
-    await fireEvent.click(bash);
-
-    await waitFor(() =>
-      expect(bridge.saveSettings).toHaveBeenCalledWith(
-        expect.objectContaining({ "pi-tool-bash": false }),
-      ),
-    );
+    expect(screen.queryByText("内置预设连招")).toBeNull();
+    expect(screen.queryByText("读取文件内容。")).toBeNull();
+    expect(screen.queryByRole("heading", { name: "用户技能" })).toBeNull();
   });
 
   it("shows deferred pages as being in development without their old controls", () => {
@@ -215,9 +133,6 @@ describe("SettingsView", () => {
       "tray",
       "reverse-proxy",
       "storage",
-      "commands",
-      "prompts",
-      "analysis",
       "migration-repair",
       "feedback",
     ]) {
@@ -252,33 +167,6 @@ describe("SettingsView", () => {
     ).toBeTruthy();
   });
 
-  it("renders 连招 presets as independent mock toggles on the detail page", async () => {
-    renderSettings("combos");
-
-    expect(screen.getByRole("heading", { name: "连招" })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "内置预设连招" })).toBeTruthy();
-    expect(screen.queryByRole("combobox", { name: "连招状态" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "连招管理" })).toBeNull();
-
-    const browserUse = screen.getByRole("checkbox", {
-      name: "启用 Browser Use",
-    });
-    const computerUse = screen.getByRole("checkbox", {
-      name: "启用 Computer Use",
-    });
-    expect((browserUse as HTMLInputElement).checked).toBe(false);
-    expect((computerUse as HTMLInputElement).checked).toBe(false);
-
-    await fireEvent.click(browserUse);
-    await fireEvent.click(computerUse);
-
-    expect((browserUse as HTMLInputElement).checked).toBe(true);
-    expect((computerUse as HTMLInputElement).checked).toBe(true);
-    expect(
-      screen.getByRole("status", { name: "设置反馈" }).textContent,
-    ).toContain("Computer Use：已开启");
-  });
-
   it("shows an accessible empty state when no entry matches", async () => {
     renderSettings("general");
 
@@ -298,12 +186,12 @@ describe("SettingsView", () => {
     await fireEvent.click(screen.getByRole("button", { name: "常规" }));
     expect(onEntrySelect).toHaveBeenCalledWith("general");
 
-    await fireEvent.click(
-      screen.getByRole("checkbox", { name: "显示操作提示" }),
-    );
+    const theme = screen.getByRole("combobox", { name: "主题" });
+    await fireEvent.click(theme);
+    await fireEvent.click(screen.getByRole("option", { name: "跟随系统" }));
     expect(
       screen.getByRole("status", { name: "设置反馈" }).textContent,
-    ).toContain("显示操作提示：已关闭");
+    ).toContain("主题：跟随系统");
   });
 
   it("renders select controls as accessible custom listboxes", async () => {
@@ -368,7 +256,6 @@ describe("SettingsView", () => {
   it("restores saved controls and keeps them after the settings page remounts", async () => {
     class StatefulSettingsBridge {
       savedSettings: AgentSettings = {
-        "show-tips": false,
         theme: "奶油绿",
         "browser-use": true,
       };
@@ -389,13 +276,12 @@ describe("SettingsView", () => {
     const agentBridge = bridge as unknown as AgentClient;
 
     const firstView = renderSettings("appearance", vi.fn(), agentBridge);
-    const tips = screen.getByRole("checkbox", { name: "显示操作提示" });
-    await waitFor(() => expect((tips as HTMLInputElement).checked).toBe(false));
-
-    await fireEvent.click(tips);
+    const theme = screen.getByRole("combobox", { name: "主题" });
+    await fireEvent.click(theme);
+    await fireEvent.click(screen.getByRole("option", { name: "跟随系统" }));
     await waitFor(() =>
       expect(saveSettings).toHaveBeenCalledWith(
-        expect.objectContaining({ "show-tips": true }),
+        expect.objectContaining({ theme: "跟随系统" }),
       ),
     );
     firstView.unmount();
@@ -407,17 +293,6 @@ describe("SettingsView", () => {
       ).toContain("奶油绿"),
     );
 
-    const combosView = renderSettings("combos", vi.fn(), agentBridge);
-    await waitFor(() =>
-      expect(
-        (
-          screen.getByRole("checkbox", {
-            name: "启用 Browser Use",
-          }) as HTMLInputElement
-        ).checked,
-      ).toBe(true),
-    );
     expect(loadSettings).toHaveBeenCalled();
-    combosView.unmount();
   });
 });

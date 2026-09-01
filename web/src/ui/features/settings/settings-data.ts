@@ -1,10 +1,6 @@
 import type { Translate } from "../../../i18n/i18n";
-import {
-  PI_BUILTIN_TOOLS,
-  type PiBuiltinToolName,
-} from "@kiss-worker/protocol";
 
-export type SettingsGroupId = "ui" | "model" | "power" | "environment";
+export type SettingsGroupId = "ui" | "model" | "environment";
 
 export type SettingsControl = {
   id: string;
@@ -15,13 +11,6 @@ export type SettingsControl = {
   options?: readonly string[];
   optionLabels?: readonly string[];
   actionLabel?: string;
-};
-
-export type SettingsPreset = {
-  id: string;
-  label: string;
-  description: string;
-  defaultEnabled?: boolean;
 };
 
 export type SettingsSection = {
@@ -38,9 +27,8 @@ export type SettingsEntry = {
   group: SettingsGroupId;
   controls: readonly SettingsControl[];
   status?: "development";
-  panel?: "app-update" | "skills";
+  panel?: "app-update";
   children?: readonly SettingsEntry[];
-  presets?: readonly SettingsPreset[];
   sections?: readonly SettingsSection[];
 };
 
@@ -99,50 +87,6 @@ const settingsControls = {
     };
   },
 };
-
-const piBuiltinToolDescriptions: Record<PiBuiltinToolName, string> = {
-  read: "读取文件内容。",
-  bash: "执行 Bash 命令。",
-  powershell: "执行 PowerShell 命令。",
-  edit: "编辑现有文件。",
-  write: "写入或创建文件。",
-  grep: "搜索文件内容。",
-  find: "查找文件路径。",
-  ls: "列出目录内容。",
-};
-
-const piBuiltinToolOrder: readonly PiBuiltinToolName[] = [
-  "read",
-  "write",
-  "edit",
-  "bash",
-  "ls",
-  "grep",
-  "find",
-  "powershell",
-];
-
-function browserPlatform(): string {
-  if (typeof navigator === "undefined") return "";
-  return `${navigator.platform} ${navigator.userAgent}`;
-}
-
-export function getVisiblePiBuiltinTools(
-  platform = browserPlatform(),
-): ReadonlyArray<(typeof PI_BUILTIN_TOOLS)[number]> {
-  const isMacOS = /mac/i.test(platform);
-  const visibleTools = PI_BUILTIN_TOOLS.filter(
-    (tool) => !isMacOS || tool.name !== "powershell",
-  );
-  const toolOrder = new Map(
-    piBuiltinToolOrder.map((toolName, index) => [toolName, index]),
-  );
-  return visibleTools.sort(
-    (left, right) =>
-      (toolOrder.get(left.name) ?? Number.MAX_SAFE_INTEGER) -
-      (toolOrder.get(right.name) ?? Number.MAX_SAFE_INTEGER),
-  );
-}
 
 export const settingsGroups: readonly SettingsGroup[] = [
   {
@@ -246,92 +190,6 @@ export const settingsGroups: readonly SettingsGroup[] = [
         label: "反向代理",
         description: "预览 OpenAI-compatible 反向代理入口。",
         group: "model",
-        controls: [],
-        status: "development",
-      },
-    ],
-  },
-  {
-    id: "power",
-    label: "能力 Power",
-    entries: [
-      {
-        id: "prompts",
-        label: "上下文管理",
-        description: "预览默认提示词和项目上下文偏好。",
-        group: "power",
-        controls: [],
-        status: "development",
-      },
-      {
-        id: "combos",
-        label: "连招",
-        description: "管理由多个内置能力组成的连招。",
-        group: "power",
-        controls: [],
-        presets: [
-          {
-            id: "browser-use",
-            label: "Browser Use",
-            description: "浏览器自动化与页面交互能力。",
-          },
-          {
-            id: "computer-use",
-            label: "Computer Use",
-            description: "桌面应用和系统界面操作能力。",
-          },
-          {
-            id: "web-search",
-            label: "Web search",
-            description: "通过 Web 搜索补充最新信息。",
-          },
-          {
-            id: "paper-search",
-            label: "Paper search",
-            description: "检索学术论文与研究资料。",
-          },
-          {
-            id: "ast-grep",
-            label: "AST-Grep",
-            description: "结构化代码搜索和匹配能力。",
-          },
-        ],
-      },
-      {
-        id: "mcp",
-        label: "工具",
-        description: "管理 Pi 提供给模型使用的内置工具，切换后立即生效。",
-        group: "power",
-        controls: getVisiblePiBuiltinTools().map((tool) =>
-          settingsControls.toggle(
-            tool.settingKey,
-            tool.name,
-            tool.defaultEnabled,
-            piBuiltinToolDescriptions[tool.name],
-          ),
-        ),
-      },
-      {
-        id: "skills",
-        label: "技能",
-        description: "管理已安装技能，切换后立即作用于当前会话。",
-        group: "power",
-        controls: [],
-        panel: "skills",
-      },
-      {
-        id: "commands",
-        label: "命令",
-        description: "预览命令能力的安全开关。",
-        group: "power",
-        controls: [],
-        status: "development",
-      },
-      {
-        id: "analysis",
-        label: "分析",
-        description: "预览分析和思考强度偏好。",
-        group: "power",
         controls: [],
         status: "development",
       },
@@ -462,23 +320,6 @@ function localizeEntry(entry: SettingsEntry, t: Translate): SettingsEntry {
     controls: entry.controls.map((control) => localizeControl(control, t)),
     ...(entry.children
       ? { children: entry.children.map((child) => localizeEntry(child, t)) }
-      : {}),
-    ...(entry.presets
-      ? {
-          presets: entry.presets.map((preset) => ({
-            ...preset,
-            label: t(
-              `settings.preset.${preset.id}.label`,
-              undefined,
-              preset.label,
-            ),
-            description: t(
-              `settings.preset.${preset.id}.description`,
-              undefined,
-              preset.description,
-            ),
-          })),
-        }
       : {}),
     ...(entry.sections
       ? {

@@ -1,18 +1,16 @@
 import { Icon } from "../../components/Icon";
 import { useI18n } from "../../../i18n/i18n";
 
-export type DevelopmentPage = "scheduled" | "capabilities" | "statistics";
+export type DevelopmentPage = "scheduled" | "statistics";
 
 export function DevelopmentView(props: { page: DevelopmentPage }) {
   const { t } = useI18n();
   const pageTitle = () => {
     if (props.page === "scheduled") return t("sidebar.scheduled");
-    if (props.page === "capabilities") return t("sidebar.capabilities");
     return t("sidebar.statistics");
   };
   const pageIcon = () => {
     if (props.page === "scheduled") return "calendar";
-    if (props.page === "capabilities") return "sparkle-highlight";
     return "brand-google-analytics";
   };
 

@@ -7,6 +7,7 @@ import { useI18n } from "../../../i18n/i18n";
 export type SkillManagementPanelProps = {
   agentBridge?: AgentClient;
   onFeedback?: (message: string) => void;
+  variant?: "settings" | "capabilities";
 };
 
 function scopeLabel(scope: SkillScope, translate: (key: string) => string) {
@@ -109,7 +110,9 @@ export function SkillManagementPanel(props: SkillManagementPanelProps) {
       }
     >
       {(loadedCatalog) => (
-        <div class="settings-skills">
+        <div
+          class={`settings-skills ${props.variant === "capabilities" ? "capabilities-skills" : ""}`}
+        >
           <For each={loadedCatalog().groups}>
             {(group) => (
               <section

@@ -14,6 +14,7 @@ import {
 } from "../features/settings/settings-state";
 import { SettingsView } from "../features/settings/SettingsView";
 import { DevelopmentView } from "../features/shell/DevelopmentView";
+import { CapabilitiesView } from "../features/capabilities/CapabilitiesView";
 import { createAppRouter } from "./app-router";
 import { useI18n } from "../../i18n/i18n";
 import type {
@@ -408,9 +409,10 @@ export function App(props: AppProps) {
   const goSettings = () =>
     navigateFromUser({ name: "settings", entryId: defaultSettingsEntryId });
 
-  const openDevelopmentPage = (
-    page: "scheduled" | "capabilities" | "statistics",
-  ) => navigateFromUser({ name: "development", page });
+  const openDevelopmentPage = (page: "scheduled" | "statistics") =>
+    navigateFromUser({ name: "development", page });
+
+  const openCapabilities = () => navigateFromUser({ name: "capabilities" });
 
   const openSettingsEntry = (entryId: string) =>
     navigateFromUser({ name: "settings", entryId });
@@ -444,6 +446,7 @@ export function App(props: AppProps) {
   const activePage = () => {
     const route = router.route();
     if (route.name === "settings") return "settings" as const;
+    if (route.name === "capabilities") return "capabilities" as const;
     if (route.name === "development") return route.page;
     return undefined;
   };
@@ -452,6 +455,8 @@ export function App(props: AppProps) {
     const route = router.route();
     return route.name === "development" ? route.page : undefined;
   };
+
+  const capabilitiesPage = () => router.route().name === "capabilities";
 
   return (
     <div
@@ -467,7 +472,7 @@ export function App(props: AppProps) {
         onSessionDelete={deleteSession}
         onNewChat={goHome}
         onScheduled={() => openDevelopmentPage("scheduled")}
-        onCapabilities={() => openDevelopmentPage("capabilities")}
+        onCapabilities={openCapabilities}
         onStatistics={() => openDevelopmentPage("statistics")}
         onSettings={goSettings}
       />
@@ -498,6 +503,9 @@ export function App(props: AppProps) {
             onModelCatalogChange={applyModelCatalog}
             onEntrySelect={openSettingsEntry}
           />
+        </Show>
+        <Show when={capabilitiesPage()}>
+          <CapabilitiesView agentBridge={props.agentBridge} />
         </Show>
         <Show when={developmentPage()}>
           {(page) => <DevelopmentView page={page()} />}

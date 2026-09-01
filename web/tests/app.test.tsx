@@ -419,7 +419,7 @@ describe("Kiss Worker app shell", () => {
     expect(screen.getByRole("heading", { name: "外观" })).toBeTruthy();
   });
 
-  it("opens development pages for scheduled tasks and capabilities", async () => {
+  it("opens development pages for scheduled tasks and the capabilities workspace", async () => {
     const bridge = createExplicitTestBridge();
     render(() => <App agentBridge={bridge} />);
 
@@ -436,7 +436,12 @@ describe("Kiss Worker app shell", () => {
 
     expect(window.location.pathname).toBe("/capabilities");
     expect(screen.getByRole("heading", { name: "能力" })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "开发中" })).toBeTruthy();
+    expect(screen.getByRole("tablist", { name: "能力分类" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "连招即将推出" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "开发中" })).toBeNull();
+    expect(
+      screen.getByRole("tab", { name: "连招" }).getAttribute("aria-selected"),
+    ).toBe("true");
     expect(
       screen.getByRole("button", { name: "能力" }).getAttribute("aria-current"),
     ).toBe("page");
