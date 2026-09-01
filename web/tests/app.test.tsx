@@ -419,7 +419,7 @@ describe("Kiss Worker app shell", () => {
     expect(screen.getByRole("heading", { name: "外观" })).toBeTruthy();
   });
 
-  it("opens development pages for scheduled tasks and combos", async () => {
+  it("opens development pages for scheduled tasks and capabilities", async () => {
     const bridge = createExplicitTestBridge();
     render(() => <App agentBridge={bridge} />);
 
@@ -432,13 +432,27 @@ describe("Kiss Worker app shell", () => {
       screen.getByRole("button", { name: "计划" }).getAttribute("aria-current"),
     ).toBe("page");
 
-    await fireEvent.click(screen.getByRole("button", { name: "连招" }));
+    await fireEvent.click(screen.getByRole("button", { name: "能力" }));
 
-    expect(window.location.pathname).toBe("/combos");
-    expect(screen.getByRole("heading", { name: "连招" })).toBeTruthy();
+    expect(window.location.pathname).toBe("/capabilities");
+    expect(screen.getByRole("heading", { name: "能力" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "开发中" })).toBeTruthy();
     expect(
-      screen.getByRole("button", { name: "连招" }).getAttribute("aria-current"),
+      screen.getByRole("button", { name: "能力" }).getAttribute("aria-current"),
+    ).toBe("page");
+
+    await fireEvent.click(screen.getByRole("button", { name: "统计" }));
+
+    expect(window.location.pathname).toBe("/statistics");
+    expect(screen.getByRole("heading", { name: "统计" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "开发中" })).toBeTruthy();
+    expect(
+      document
+        .querySelector(".development-view__icon svg")
+        ?.getAttribute("data-icon"),
+    ).toBe("brand-google-analytics");
+    expect(
+      screen.getByRole("button", { name: "统计" }).getAttribute("aria-current"),
     ).toBe("page");
   });
 

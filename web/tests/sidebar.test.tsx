@@ -44,7 +44,8 @@ describe("Sidebar", () => {
     expect(screen.getByRole("navigation", { name: "主导航" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "新对话" })).toBeTruthy();
     expect(screen.getByText("计划")).toBeTruthy();
-    expect(screen.getByText("连招")).toBeTruthy();
+    expect(screen.getByText("能力")).toBeTruthy();
+    expect(screen.getByText("统计")).toBeTruthy();
     expect(screen.getByText("设置")).toBeTruthy();
     expect(screen.queryByText("Pinned")).toBeNull();
     expect(screen.getByText("会话")).toBeTruthy();
@@ -84,6 +85,36 @@ describe("Sidebar", () => {
     expect(icon?.getAttribute("width")).toBe("18");
     expect(icon?.getAttribute("height")).toBe("18");
     expect(label?.textContent).toContain("这是一条非常长的任务名称");
+  });
+
+  it("uses the capabilities icon for the capabilities navigation item", () => {
+    renderSidebar();
+
+    const capabilitiesButton = screen.getByRole("button", { name: "能力" });
+
+    expect(capabilitiesButton.querySelector("svg")?.dataset.icon).toBe(
+      "sparkle-highlight",
+    );
+  });
+
+  it("places statistics below capabilities and uses the analytics icon", () => {
+    renderSidebar();
+
+    const navigation = screen.getByRole("region", { name: "导航" });
+    const links = Array.from(
+      navigation.querySelectorAll<HTMLButtonElement>(".sidebar-link"),
+    );
+
+    expect(links.map((link) => link.textContent?.trim())).toEqual([
+      "计划",
+      "能力",
+      "统计",
+      "设置",
+    ]);
+    expect(
+      screen.getByRole("button", { name: "统计" }).querySelector("svg")?.dataset
+        .icon,
+    ).toBe("brand-google-analytics");
   });
 
   it("collapses to an icon-only navigation and can expand again", async () => {

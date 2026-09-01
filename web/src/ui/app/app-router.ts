@@ -4,7 +4,10 @@ export type AppRoute =
   | { name: "home" }
   | { name: "conversation"; sessionId: string }
   | { name: "settings"; entryId: string }
-  | { name: "development"; page: "scheduled" | "combos" };
+  | {
+      name: "development";
+      page: "scheduled" | "capabilities" | "statistics";
+    };
 
 type NavigationMode = "push" | "replace";
 
@@ -40,8 +43,11 @@ export function parseAppRoute(pathname: string): AppRoute {
   if (pathname === "/scheduled" || pathname === "/scheduled/") {
     return { name: "development", page: "scheduled" };
   }
-  if (pathname === "/combos" || pathname === "/combos/") {
-    return { name: "development", page: "combos" };
+  if (pathname === "/capabilities" || pathname === "/capabilities/") {
+    return { name: "development", page: "capabilities" };
+  }
+  if (pathname === "/statistics" || pathname === "/statistics/") {
+    return { name: "development", page: "statistics" };
   }
 
   if (!pathname.startsWith(prefix)) return { name: "home" };

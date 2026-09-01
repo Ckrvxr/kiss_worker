@@ -29,9 +29,13 @@ describe("app router", () => {
       name: "development",
       page: "scheduled",
     });
-    expect(parseAppRoute("/combos/")).toEqual({
+    expect(parseAppRoute("/capabilities/")).toEqual({
       name: "development",
-      page: "combos",
+      page: "capabilities",
+    });
+    expect(parseAppRoute("/statistics/")).toEqual({
+      name: "development",
+      page: "statistics",
     });
     expect(parseAppRoute("/unknown")).toEqual({ name: "home" });
   });

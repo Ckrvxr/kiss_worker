@@ -408,8 +408,9 @@ export function App(props: AppProps) {
   const goSettings = () =>
     navigateFromUser({ name: "settings", entryId: defaultSettingsEntryId });
 
-  const openDevelopmentPage = (page: "scheduled" | "combos") =>
-    navigateFromUser({ name: "development", page });
+  const openDevelopmentPage = (
+    page: "scheduled" | "capabilities" | "statistics",
+  ) => navigateFromUser({ name: "development", page });
 
   const openSettingsEntry = (entryId: string) =>
     navigateFromUser({ name: "settings", entryId });
@@ -466,7 +467,8 @@ export function App(props: AppProps) {
         onSessionDelete={deleteSession}
         onNewChat={goHome}
         onScheduled={() => openDevelopmentPage("scheduled")}
-        onCombos={() => openDevelopmentPage("combos")}
+        onCapabilities={() => openDevelopmentPage("capabilities")}
+        onStatistics={() => openDevelopmentPage("statistics")}
         onSettings={goSettings}
       />
       <div class="app-shell__main">

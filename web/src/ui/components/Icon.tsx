@@ -4,6 +4,7 @@ import arrowsMaximize from "@tabler/icons/outline/arrows-maximize.svg?raw";
 import at from "@tabler/icons/outline/at.svg?raw";
 import book from "@tabler/icons/outline/book.svg?raw";
 import briefcase from "@tabler/icons/outline/briefcase.svg?raw";
+import brandGoogleAnalytics from "@tabler/icons/outline/brand-google-analytics.svg?raw";
 import brandWalmart from "@tabler/icons/outline/brand-walmart.svg?raw";
 import calendar from "@tabler/icons/outline/calendar.svg?raw";
 import chevronDown from "@tabler/icons/outline/chevron-down.svg?raw";
@@ -29,6 +30,7 @@ import refresh from "@tabler/icons/outline/refresh.svg?raw";
 import school from "@tabler/icons/outline/school.svg?raw";
 import search from "@tabler/icons/outline/search.svg?raw";
 import settings from "@tabler/icons/outline/settings.svg?raw";
+import sparkleHighlight from "@tabler/icons/outline/sparkle-highlight.svg?raw";
 import sparkles from "@tabler/icons/outline/sparkles.svg?raw";
 import square from "@tabler/icons/outline/square.svg?raw";
 import terminal from "@tabler/icons/outline/terminal-2.svg?raw";
@@ -40,6 +42,7 @@ export type IconName =
   | "expand"
   | "at"
   | "briefcase"
+  | "brand-google-analytics"
   | "brand-walmart"
   | "calendar"
   | "chevron-down"
@@ -66,6 +69,7 @@ export type IconName =
   | "refresh"
   | "search"
   | "spark"
+  | "sparkle-highlight"
   | "settings"
   | "square"
   | "study"
@@ -78,6 +82,7 @@ const icons: Record<IconName, string> = {
   at,
   briefcase,
   "brand-walmart": brandWalmart,
+  "brand-google-analytics": brandGoogleAnalytics,
   calendar,
   "chevron-down": chevronDown,
   "chevron-right": chevronRight,
@@ -103,6 +108,7 @@ const icons: Record<IconName, string> = {
   refresh,
   search,
   spark: sparkles,
+  "sparkle-highlight": sparkleHighlight,
   settings,
   square,
   study: book,

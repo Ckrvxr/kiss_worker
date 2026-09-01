@@ -12,13 +12,14 @@ import type { SessionRecord } from "../home/task-state";
 import { useI18n } from "../../../i18n/i18n";
 
 type SidebarItem = {
-  id: "scheduled" | "combos" | "settings";
+  id: "scheduled" | "capabilities" | "statistics" | "settings";
   icon: IconName;
 };
 
 const appNavigation: SidebarItem[] = [
   { id: "scheduled", icon: "calendar" },
-  { id: "combos", icon: "puzzle" },
+  { id: "capabilities", icon: "sparkle-highlight" },
+  { id: "statistics", icon: "brand-google-analytics" },
   { id: "settings", icon: "settings" },
 ];
 
@@ -170,7 +171,8 @@ export type SidebarProps = {
   activePage?: SidebarItem["id"];
   onNewChat?: () => void;
   onScheduled?: () => void;
-  onCombos?: () => void;
+  onCapabilities?: () => void;
+  onStatistics?: () => void;
   onSettings?: () => void;
   onSessionSelect?: (session: SessionRecord) => void;
   onSessionDelete?: (session: SessionRecord) => void | Promise<void>;
@@ -501,19 +503,17 @@ export function Sidebar(props: SidebarProps = {}) {
               {(item) => (
                 <SidebarLink
                   {...item}
-                  label={
-                    item.id === "combos"
-                      ? t("sidebar.combos")
-                      : t(`sidebar.${item.id}`)
-                  }
+                  label={t(`sidebar.${item.id}`)}
                   active={item.id === props.activePage}
                   collapsed={isCollapsed()}
                   onClick={
                     item.id === "scheduled"
                       ? props.onScheduled
-                      : item.id === "combos"
-                        ? props.onCombos
-                        : props.onSettings
+                      : item.id === "capabilities"
+                        ? props.onCapabilities
+                        : item.id === "statistics"
+                          ? props.onStatistics
+                          : props.onSettings
                   }
                 />
               )}
