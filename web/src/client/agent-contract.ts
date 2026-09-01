@@ -3,6 +3,15 @@ import type {
   EnvironmentCheckId,
   EnvironmentCheckResult,
   EnvironmentIntegrityResponse,
+  McpAuthMode,
+  McpAuthStatus,
+  McpLifecycle,
+  McpServerConfig,
+  McpServerSnapshot,
+  McpServerStatus,
+  McpSnapshot,
+  McpTool,
+  McpToolExposure,
   SessionAttentionState,
   SessionExecutionState,
   SessionPromptDispatch,
@@ -19,6 +28,15 @@ export type {
   EnvironmentCheckId,
   EnvironmentCheckResult,
   EnvironmentIntegrityResponse,
+  McpAuthMode,
+  McpAuthStatus,
+  McpLifecycle,
+  McpServerConfig,
+  McpServerSnapshot,
+  McpServerStatus,
+  McpSnapshot,
+  McpTool,
+  McpToolExposure,
   SessionAttentionState,
   SessionExecutionState,
   SessionPromptDispatch,
@@ -92,6 +110,13 @@ export type AgentSettings = Record<string, AgentSettingsValue>;
 
 export type ThinkingLevel =
   "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+
+export type McpAuthStartResult = {
+  requiresUserAction?: boolean;
+  authorizationUrl?: string;
+  message?: string;
+  snapshot?: McpSnapshot;
+};
 
 export type ModelApiFormat =
   | "anthropic-messages"
@@ -298,6 +323,35 @@ export interface AgentClient {
   saveSettings?(settings: AgentSettings): Promise<void>;
   getEnvironmentIntegrity?(): Promise<EnvironmentIntegrityResponse>;
   getSkillCatalog?(): Promise<SkillCatalog>;
+  getMcpSnapshot?(): Promise<McpSnapshot>;
+  upsertMcpServer?(config: McpServerConfig): Promise<McpSnapshot>;
+  removeMcpServer?(serverName: string): Promise<McpSnapshot>;
+  setMcpServerEnabled?(input: {
+    serverName: string;
+    enabled: boolean;
+  }): Promise<McpSnapshot>;
+  reconnectMcpServer?(serverName: string): Promise<McpSnapshot>;
+  setMcpToolExposure?(input: {
+    serverName: string;
+    toolName: string;
+    exposure: McpToolExposure;
+  }): Promise<McpSnapshot>;
+  startMcpAuth?(serverName: string): Promise<McpSnapshot | McpAuthStartResult>;
+  completeMcpAuth?(input: {
+    serverName: string;
+    input: string;
+  }): Promise<McpSnapshot>;
+  logoutMcpAuth?(serverName: string): Promise<McpSnapshot>;
+  setMcpBearerToken?(input: {
+    serverName: string;
+    token: string;
+  }): Promise<McpSnapshot>;
+  removeMcpBearerToken?(serverName: string): Promise<McpSnapshot>;
+  respondMcpApproval?(input: {
+    requestId: string;
+    decision: "allow_once" | "allow_for_session" | "deny" | "abstain";
+  }): Promise<McpSnapshot>;
+  subscribeMcpSnapshot?(listener: (snapshot: McpSnapshot) => void): () => void;
   setSkillEnabled?(input: {
     skillId: string;
     enabled: boolean;

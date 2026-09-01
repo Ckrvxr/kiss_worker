@@ -2,7 +2,9 @@
 
 ## Status
 
-Accepted
+Superseded in part by [ADR-006](ADR-006-node-core-service.md)
+
+目录隔离、Pi 原生数据边界和回收站删除规则仍然有效；本 ADR 中由 Qt 读写 UI JSONC、启动 Node sidecar 和旧索引迁移的实现细节已退出当前规范。
 
 ## Date
 

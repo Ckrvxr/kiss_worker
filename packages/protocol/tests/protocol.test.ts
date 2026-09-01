@@ -10,6 +10,10 @@ import {
   ErrorEnvelopeSchema,
   FolderSuggestionSchema,
   HealthResponseSchema,
+  McpServerConfigSchema,
+  McpOAuthSnapshotSchema,
+  McpSnapshotSchema,
+  McpToolSchema,
   OfficialCommandSchema,
   PI_BUILTIN_TOOLS,
   ServerEventSchema,
@@ -101,7 +105,136 @@ describe("official protocol schemas", () => {
         uptimeSeconds: 0,
       }),
     ).toBe(true);
+    expect(
+      Value.Check(McpOAuthSnapshotSchema, { clientSecret: "not-allowed" }),
+    ).toBe(false);
     expect(Value.Check(AppSnapshotSchema, snapshot)).toBe(true);
+  });
+
+  it("validates MCP management payloads and keeps credentials out of snapshots", () => {
+    expect(
+      Value.Check(OfficialCommandSchema, {
+        type: "mcp.auth.complete",
+        serverName: "remote-tools",
+        input: "http://127.0.0.1:43123/callback?code=temporary",
+      }),
+    ).toBe(true);
+    expect(
+      Value.Check(McpServerConfigSchema, {
+        name: "local-tools",
+        transport: "stdio",
+        enabled: true,
+        command: "npx",
+        args: ["-y", "example-mcp"],
+        env: { API_REGION: "test" },
+        auth: "none",
+        directTools: ["search"],
+      }),
+    ).toBe(true);
+    expect(
+      Value.Check(McpServerConfigSchema, {
+        name: "remote-tools",
+        transport: "streamable-http",
+        enabled: true,
+        url: "https://mcp.example.com/mcp",
+        headers: { Authorization: "Bearer secret" },
+        auth: "bearer",
+        oauth: { clientSecret: "oauth-secret" },
+      }),
+    ).toBe(true);
+    expect(
+      Value.Check(McpSnapshotSchema, {
+        version: 1,
+        configPath: "/tmp/mcp.json",
+        servers: [
+          {
+            name: "remote-tools",
+            transport: "streamable-http",
+            enabled: true,
+            lifecycle: "lazy",
+            status: "needs-auth",
+            auth: "bearer",
+            authStatus: "missing",
+            toolCount: 1,
+            resourceCount: 0,
+            url: "https://mcp.example.com/mcp",
+            headerNames: ["Authorization"],
+            envKeys: [],
+            hasBearerToken: false,
+            directTools: false,
+            includeTools: [],
+            excludeTools: [],
+            tools: [
+              {
+                serverName: "remote-tools",
+                name: "remote-tools_search",
+                originalName: "search",
+                description: "Search",
+                inputSchema: { type: "object" },
+                enabled: true,
+                exposure: "proxy",
+              },
+            ],
+          },
+        ],
+        pendingApprovals: [],
+        totalTools: 1,
+        totalResources: 0,
+        connectedServers: 0,
+        updatedAt: "2026-09-01T00:00:00.000Z",
+      }),
+    ).toBe(true);
+    expect(
+      Value.Check(McpToolSchema, {
+        serverName: "remote-tools",
+        name: "remote-tools_search",
+        originalName: "search",
+        description: "Search",
+        enabled: true,
+        exposure: "proxy",
+        token: "must-not-be-accepted",
+      }),
+    ).toBe(false);
+  });
+
+  it("accepts MCP commands while rejecting unsafe command shapes at the protocol boundary", () => {
+    expect(
+      Value.Check(OfficialCommandSchema, {
+        type: "mcp.server.upsert",
+        config: {
+          name: "local-tools",
+          transport: "stdio",
+          enabled: true,
+          command: "npx",
+        },
+      }),
+    ).toBe(true);
+    expect(
+      Value.Check(OfficialCommandSchema, {
+        type: "mcp.tool.set-exposure",
+        serverName: "local-tools",
+        toolName: "search",
+        exposure: "direct",
+      }),
+    ).toBe(true);
+    expect(
+      Value.Check(OfficialCommandSchema, {
+        type: "mcp.approval.respond",
+        requestId: "approval-1",
+        decision: "allow_once",
+      }),
+    ).toBe(true);
+    expect(
+      Value.Check(OfficialCommandSchema, {
+        type: "mcp.server.upsert",
+        config: {
+          name: "../escape",
+          transport: "stdio",
+          enabled: true,
+          command: "npx",
+        },
+      }),
+    ).toBe(false);
   });
 
   it("validates folder suggestions as a strict response", () => {

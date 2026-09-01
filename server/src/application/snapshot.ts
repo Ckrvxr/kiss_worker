@@ -4,7 +4,7 @@ import { AppSnapshotSchema } from "@kiss-worker/protocol";
 import type { SettingsReader } from "./storage-ports.js";
 import type { EventBroadcaster } from "./event-broadcaster.js";
 import type { SessionRegistryPort } from "../pi/session-registry.js";
-import type { SessionQueryPort } from "./transport-ports.js";
+import type { McpManagementPort, SessionQueryPort } from "./transport-ports.js";
 import type { ModelManagementPort } from "./model-management-port.js";
 
 const RECENT_SESSION_LIMIT = 50;
@@ -15,6 +15,7 @@ export class SnapshotService {
   readonly #broadcaster: EventBroadcaster | undefined;
   readonly #modelController: Pick<ModelManagementPort, "catalog"> | undefined;
   readonly #sessionRegistry: SessionRegistryPort | undefined;
+  readonly #mcp: McpManagementPort | undefined;
   readonly #sessionQueryService: SessionQueryPort;
 
   constructor(
@@ -24,12 +25,14 @@ export class SnapshotService {
     broadcaster?: EventBroadcaster,
     modelController?: Pick<ModelManagementPort, "catalog">,
     sessionRegistry?: SessionRegistryPort,
+    mcp?: McpManagementPort,
   ) {
     this.#settings = settings;
     this.#serverInstanceId = serverInstanceId;
     this.#broadcaster = broadcaster;
     this.#modelController = modelController;
     this.#sessionRegistry = sessionRegistry;
+    this.#mcp = mcp;
     this.#sessionQueryService = sessionQueryService;
   }
 
@@ -53,6 +56,7 @@ export class SnapshotService {
       settings,
       modelCatalog,
       runtime: { activeSessionIds },
+      ...(this.#mcp ? { mcp: await this.#mcp.snapshot() } : {}),
     });
   }
 }

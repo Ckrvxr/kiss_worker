@@ -2,7 +2,7 @@
 
 状态：已批准
 模块 ID：`node-core-architecture`
-能力图：[CAPABILITY-MAP-node-core.md](CAPABILITY-MAP-node-core.md)
+能力图：[CAPABILITY-MAP-node-core.md](../capability-maps/CAPABILITY-MAP-node-core.md)
 
 ## Objective
 

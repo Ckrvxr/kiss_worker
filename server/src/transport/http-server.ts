@@ -9,6 +9,7 @@ import {
   EnvironmentIntegrityResponseSchema,
   FolderSuggestionSchema,
   HealthResponseSchema,
+  McpSnapshotSchema,
   PaginatedSessionSummarySchema,
   RecentEventsResponseSchema,
   RequestIdSchema,
@@ -110,6 +111,17 @@ export async function createHttpServer(
     },
     async () => dependencies.skills.catalog(),
   );
+
+  if (dependencies.mcp) {
+    app.get(
+      "/api/mcp",
+      {
+        preHandler: auth.requireSession,
+        schema: { response: { 200: McpSnapshotSchema } },
+      },
+      async () => dependencies.mcp!.snapshot(),
+    );
+  }
 
   app.get(
     "/api/events/recent/:sequence",

@@ -39,13 +39,16 @@ Kiss Worker 会把自己的配置、会话索引和 Pi 会话保存在应用专�
 - 对话中可以切换已认证模型，切换结果会应用到当前 Pi 会话；支持思考的模型提供分级滑块。
 - Composer 支持选择模型、项目目录和工具，并可收起或展开输入框。
 - 设置页支持模型供应商、模型和凭据管理；自定义供应商支持 Anthropic Messages、Chat Completions 和 Responses 三种 API 格式。
+- 能力页支持内置工具、技能和 MCP 管理；MCP 支持 Server、工具暴露、授权和审批。
 - 环境完整性页面会检查 Node.js、Pi、ripgrep（rg）和 fd，并显示版本或失效原因；进入页面自动检查，也可以手动重新检查。
 - 设置页的存储、命令等尚未完成的页面会标记为开发中。
-- 对话、模型目录和认证共用一个 Node Core；Pi SDK 与 Node Core 同进程运行，配置与会话数据仍写入 Kiss Worker 的私有目录。
+- 对话、模型目录、认证和 MCP 共用一个 Node Core；Pi SDK 与 Node Core 同进程运行，配置与会话数据仍写入 Kiss Worker 的私有目录。
 - 侧栏可以搜索、切换和管理最近会话；Web 界面支持简体中文和 English，切换语言立即生效。
 - 前端、服务端、桌面宿主和浏览器流程都有测试入口。
 
 当前只支持 macOS。项目还没有提供正式安装包、签名、App Sandbox 或发布流程。
+
+更多架构、限制、数据安全和开发说明见 [项目文档](docs/README.md)。
 
 ## 许可证
 

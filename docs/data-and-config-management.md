@@ -1,6 +1,6 @@
 # Kiss Worker 数据与配置文件管理规范
 
-状态：已确认，Node Core 当前实现
+状态：当前规范（2026-09-01 按工作区代码核对）
 
 ## 固定存储布局
 
@@ -8,7 +8,11 @@
 
 ```text
 ~/.config/kiss_worker_beta/
-└── pi/                         # Pi 配置、模型和凭据，由 Pi 原生格式决定
+└── pi/
+    ├── models.json             # Pi 模型目录和配置
+    ├── auth.json               # Pi 原生认证数据
+    ├── mcp.json                # Kiss Worker 应用专属 MCP 配置
+    └── mcp-cache.json          # MCP 元数据缓存，不含凭据
 
 ~/.local/share/kiss_worker_beta/
 ├── ui/
@@ -21,6 +25,8 @@
 | ---------- | ------------------------------------------------ | ------------------------------------ |
 | 应用数据库 | `~/.local/share/kiss_worker_beta/ui/app.sqlite3` | 会话索引、设置、运行态投影和命令回执 |
 | Pi 配置    | `~/.config/kiss_worker_beta/pi`                  | Pi 的 `models.json`、认证和模型配置  |
+| MCP 配置   | `~/.config/kiss_worker_beta/pi/mcp.json`         | 应用专属 MCP Server 配置             |
+| MCP 缓存   | `~/.config/kiss_worker_beta/pi/mcp-cache.json`   | Server 工具/资源元数据缓存           |
 | Pi 数据    | `~/.local/share/kiss_worker_beta/pi/sessions`    | Pi 原生 Session 文件                 |
 
 Node Core 启动时创建并使用上述目录，直接在同一进程加载 Pi SDK：
@@ -30,13 +36,14 @@ Node Core 启动时创建并使用上述目录，直接在同一进程加载 Pi 
 - SQLite 保存 Kiss Worker 会话索引、设置、运行态投影和命令幂等回执。
 - Pi 的工作目录仍然是用户选择的项目目录，不属于应用存储根目录。
 - `kiss-model-access.json` 与 `models.json` 位于 Pi 配置目录；API Key/OAuth 仍只写入 Pi 的原生凭据存储。
+- MCP 配置和缓存位于同一应用专属 Pi 配置根目录；MCP bearer token、OAuth secret 和 header secret 由系统 keyring 管理，配置文件只保存非敏感配置。
 
 ## SQLite 写入规则
 
 - SQLite 是会话摘要、设置、运行态投影和命令回执的唯一权威存储；Pi 历史不复制进 SQLite。
 - 应用数据库 schema 版本不匹配时直接拒绝启动。当前版本不做迁移，旧文件保留不覆盖。
 - 命令回执通过唯一 `client_command_id` 和 payload hash 实现幂等；冲突命令不会执行。
-- 数据库目录使用 owner-only 权限，API Key/OAuth token 不进入 SQLite、Web 存储、普通日志或 Session 文本。
+- 数据库目录使用 owner-only 权限，API Key/OAuth token 和 MCP secret 不进入 SQLite、Web 存储、普通日志、事件快照或 Session 文本。
 - Pi 配置和 Pi 数据继续遵循 Pi 原生格式，不能为了统一扩展名而改写为 JSONC。
 
 会话索引的逻辑字段等价于：
@@ -68,5 +75,6 @@ Node Core 启动时创建并使用上述目录，直接在同一进程加载 Pi 
 
 - 默认路径固定，也允许通过 `KISS_WORKER_DATABASE_PATH`、`KISS_WORKER_PI_AGENT_DIR` 和 `KISS_WORKER_PI_SESSION_DIR` 使用绝对路径覆盖。
 - 不读取、不修改默认路径之外的系统 Pi 配置、数据或 Session 目录。
+- 不读取、不合并系统、Codex 或项目目录中的外部 MCP 配置；MCP Server 只能由应用专属 `mcp.json` 管理。
 - 项目目录只作为 Pi 的工作目录，不会被复制到 Kiss Worker 存储目录。
 - 真正的 macOS App Sandbox、签名和 bundle 安装路径另行设计；当前目录分离属于应用层约束。

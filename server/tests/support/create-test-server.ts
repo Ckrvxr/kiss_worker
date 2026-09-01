@@ -28,6 +28,8 @@ import { createHttpServer } from "../../src/transport/http-server.js";
 import type { SessionRegistryPort } from "../../src/pi/session-registry.js";
 import { SessionRegistry } from "../../src/pi/session-registry.js";
 import { AppDatabase } from "../../src/storage/database.js";
+import type { McpManagementPort } from "../../src/application/transport-ports.js";
+import type { McpCommandPort } from "../../src/application/command-ports.js";
 
 export interface TestServerOptions extends HttpServerOptions {
   bootstrapAuthority?: BootstrapAuthority;
@@ -37,6 +39,8 @@ export interface TestServerOptions extends HttpServerOptions {
   database?: AppDatabase;
   environmentIntegrityService?: Pick<EnvironmentIntegrityService, "check">;
   modelController?: ModelManagementPort;
+  mcpManagement?: McpManagementPort;
+  mcpCommands?: McpCommandPort;
   sessionQueryService?: SessionQueryService;
   sessionRegistry?: SessionRegistryPort;
   sessionService?: SessionService;
@@ -100,6 +104,7 @@ export async function createTestServer(
         skillCatalogService,
       ),
       new ModelCommandHandler(options.modelController, broadcaster),
+      options.mcpCommands,
     );
   const commandService =
     options.commandService ??
@@ -113,6 +118,7 @@ export async function createTestServer(
       broadcaster,
       options.modelController,
       sessionRegistry,
+      options.mcpManagement,
     );
 
   const { serverInstanceId: _serverInstanceId, ...httpOptions } = options;
@@ -128,6 +134,7 @@ export async function createTestServer(
       sessionQuery: sessionQueryService,
       skills: skillCatalogService,
       snapshot: snapshotService,
+      ...(options.mcpManagement ? { mcp: options.mcpManagement } : {}),
     },
     {
       ...httpOptions,

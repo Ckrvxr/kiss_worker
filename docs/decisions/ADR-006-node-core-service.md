@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted; implemented in the current architecture
 
 ## Date
 
@@ -18,16 +18,16 @@ Kiss Worker 还需要为未来基于 ZeroTier、Tailscale 或 EasyTier 的远程
 
 ## Decision
 
-将现有 Node sidecar 提升为可独立运行的 Node Core Service，并使其成为 Kiss Worker 的唯一业务权威。详细契约见 [SPEC-node-core-architecture.md](../../SPEC-node-core-architecture.md)。
+将现有 Node sidecar 提升为可独立运行的 Node Core Service，并使其成为 Kiss Worker 的唯一业务权威。当前实现见 [架构](../architecture.md)。
 
 1. Node Core 使用 TypeScript 模块化单体，在同一进程直接加载 Pi SDK。不保留 Pi worker、JSONL RPC 或 C++ Pi 转发。
 2. Node 拥有会话、任务、设置、模型操作、状态快照和事件序列。Kiss Worker 元数据使用 SQLite；Pi Session、模型配置和凭据继续使用 Pi SDK 原生存储。
 3. 官方客户端只使用一套私有 HTTP JSON + WebSocket 协议。HTTP 承载查询和幂等命令，WebSocket 承载服务器事件；契约由共享 TypeScript 运行时 schema 定义。
 4. Web 从服务器快照初始化，再应用有序事件。发生断线、序列缺口或 Node 重启时重新拉取快照，不实现离线写入或 CRDT。
 5. Node 在生产模式提供 Web 静态资源，本地 Qt WebView 和未来远程浏览器使用同一 Web 客户端和业务协议。
-6. Qt 只保留窗口、托盘、Node 进程生命周期和少量原生能力。关闭窗口后 Qt/Node 继续在托盘运行；用户明确退出时 Qt 停止 Node。
+6. Qt 只保留窗口、托盘、Node 进程生命周期和少量原生能力。关闭窗口后 Qt/Node 继续在托盘运行；用户明确退出时 Qt 停止 Node。MCP 也不新增 Qt 业务 bridge。
 7. Node 必须支持没有 Qt 的 headless 运行。默认只绑定 loopback；VPN 网卡绑定、本机确认的设备配对和撤销由下游 `remote-access` 模块单独规定。
-8. 当前版本未稳定，完成功能对等后一次性移除旧 QWebChannel/JSONL 业务路径，不保留兼容层或 UI JSONC 数据迁移。
+8. 当前版本不保留旧 QWebChannel/JSONL 业务路径，也不增加兼容层或 UI JSONC 数据迁移。
 
 ADR-006 取代 ADR-002。ADR-001 的“UI 与 Pi 存储根隔离”继续有效，但 UI JSONC 由 Qt 读写的细节改为 Node/SQLite。ADR-004 的供应商激活语义和 ADR-005 的流式事件身份仍然有效，其中对 sidecar/Qt 传输的描述由本决策替换。
 
@@ -64,5 +64,5 @@ ADR-006 取代 ADR-002。ADR-001 的“UI 与 Pi 存储根隔离”继续有效�
 - Qt 代码和 Qt 专用测试大幅缩减，桌面壳可更容易适配其他平台或未来替换。
 - Node 成为本地网络服务，即使只绑定 loopback 也必须实现启动凭据、Host/Origin 校验、边界 schema 和明确故障显示。
 - SQLite 引入事务和幂等性唯一约束，同时增加一个需要打包、备份和测试的本地数据库。
-- 当前未稳定版本将执行破坏式切换；旧 JSONC 数据保留在磁盘上但不再读取，旧业务协议不保留兼容代码。
-- 只有当普通浏览器、Qt WebView、真实 Pi 和重连一致性测试全部通过后，才能删除旧链路。切换完成后不允许生产双路径。
+- 切换已在当前架构落地；旧 JSONC 数据保留在磁盘上但不再读取，旧业务协议不保留兼容代码。
+- 普通浏览器、Qt WebView、真实 Pi 和重连一致性测试共同验证同一条生产业务路径，不允许恢复双路径。

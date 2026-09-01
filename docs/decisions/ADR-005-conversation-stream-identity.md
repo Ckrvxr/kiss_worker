@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted; tool payload and settlement lifecycle details are superseded by ADR-008.
+Accepted; transport details are superseded by ADR-006, tool payload and settlement lifecycle details are superseded by ADR-008.
 
 ## Date
 
@@ -14,7 +14,7 @@ Accepted; tool payload and settlement lifecycle details are superseded by ADR-00
 
 ## Decision
 
-Node sidecar 为每次 prompt 建立稳定的 `turnId`，为每个 assistant message 段建立 `messageId`，为每个输出事件建立唯一 `eventId`。Qt 只负责校验、转发和按 `eventId` 去重，不根据事件顺序重新推断消息归属；`agent_settled` 统一投影为一次 `agent_end`。
+Node Core 为每次 prompt 建立稳定的 `turnId`，为每个 assistant message 段建立 `messageId`，为每个输出事件建立唯一 `eventId`。官方客户端按 `eventId` 去重，不根据事件顺序重新推断消息归属；`agent_settled` 统一投影为一次 `agent_end`。
 
 Web 使用纯 `reduceConversationEvent` 更新不可变的 `ConversationStreamState`：
 
@@ -30,12 +30,12 @@ Web 使用纯 `reduceConversationEvent` 更新不可变的 `ConversationStreamSt
 
 assistant 正文使用 Marked 解析 GFM，再由 DOMPurify 净化为安全 HTML；流式正文的解析和 DOM 更新合并到浏览器动画帧，多个同帧 token 只触发一次渲染。净化后的离线 DOM 与当前正文按节点类型、标签、属性和子节点递归对齐，匹配节点只更新文本和属性，不再整段替换 `innerHTML`。工具 JSON 结果递归展开为带完整字段路径的叶子项，达到深度保护边界后保留剩余对象的完整 JSON，因此 `content`、`details`、diff、patch 和未知字段都不会丢失。
 
-sidecar 同一 session 内只允许一个 Pi prompt 在执行；后续 prompt 必须等待上一回合结束，abort 仍可并发发送。UI 的展示状态只由 reducer 产生，不再由组件维护并行的活动 assistant/error 指针。
+Node Core 在同一 session 内只允许一个 Pi prompt 在执行；后续 prompt 必须等待上一回合结束，abort 仍可并发发送。UI 的展示状态只由 reducer 产生，不再由组件维护并行的活动 assistant/error 指针。
 
 ## Consequences
 
 - 重复、乱序和延迟事件不会跨回合污染对话。
-- bridge 契约新增可选的 `turnId/eventId/messageId` 字段，旧的无身份测试事件仍可由 UI 的当前活动回合兜底处理。
+- 官方 protocol 契约新增可选的 `turnId/eventId/messageId` 字段，旧的无身份测试事件仍可由 UI 的当前活动回合兜底处理。
 - Pi SDK 升级时必须验证 message segment、tool lifecycle 和 terminal event 的身份字段是否仍能映射。
 - 事件合并逻辑可脱离 Solid/Qt 单独测试，减少 UI 运行时状态机的隐性分支。
 - 同一回答和同一工具步骤在增量更新期间保持 DOM 身份；回归测试直接验证节点引用不变。

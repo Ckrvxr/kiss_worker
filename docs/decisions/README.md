@@ -1,0 +1,15 @@
+# 架构决策记录
+
+ADR 是不可替代的历史记录，不等同于当前使用说明。当前实现和约束见 [架构](../architecture.md) 与 [约束和标准](../constraints-and-standards.md)。
+
+| ADR                                                        | 主题                         | 状态                            |
+| ---------------------------------------------------------- | ---------------------------- | ------------------------------- |
+| [001](ADR-001-separated-storage-roots.md)                  | UI 与 Pi 存储根隔离          | 部分被 006 取代                 |
+| [002](ADR-002-node-sidecar-pi-sdk.md)                      | Node sidecar 使用系统 Pi SDK | 被 006 取代                     |
+| [003](ADR-003-web-i18n.md)                                 | Web 与原生文案的轻量 i18n    | 已接受                          |
+| [004](ADR-004-model-provider-activation.md)                | 模型供应商按需激活           | 已接受                          |
+| [005](ADR-005-conversation-stream-identity.md)             | 对话流稳定身份与 reducer     | 已接受，传输细节由 006/008 补充 |
+| [006](ADR-006-node-core-service.md)                        | Node Core 作为唯一业务权威   | 已接受，当前实现                |
+| [007](ADR-007-pi-built-in-tool-settings.md)                | Pi 内置工具管理              | 已接受                          |
+| [008](ADR-008-conversation-tool-payload-and-settlement.md) | 工具数据保真和回合收敛       | 已接受                          |
+| [009](ADR-009-mcp-isolation-and-management.md)             | MCP 配置、凭据和审批边界     | 已接受，当前实现                |

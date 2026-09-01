@@ -10,6 +10,10 @@ import type {
   AgentSessionHistory,
   AgentSessionRecord,
   AgentSettings,
+  McpAuthStartResult,
+  McpServerConfig,
+  McpSnapshot,
+  McpToolExposure,
   EnvironmentIntegrityResponse,
   SkillCatalog,
   ThinkingLevel,
@@ -23,6 +27,7 @@ import {
   EnvironmentIntegrityResponseSchema,
   FolderSuggestionSchema,
   RecentEventsResponseSchema,
+  McpSnapshotSchema,
   ServerEventSchema,
   SessionIdSchema,
   SessionQueueUpdatedPayloadSchema,
@@ -221,6 +226,9 @@ export class NetworkAgentClient implements AgentClient {
   private readonly skillCatalogListeners = new Set<
     (catalog: SkillCatalog) => void
   >();
+  private readonly mcpSnapshotListeners = new Set<
+    (snapshot: McpSnapshot) => void
+  >();
 
   private dispatchServerEvent(serverEvent: ServerEvent): void {
     if (serverEvent.type === "session.updated") {
@@ -251,6 +259,9 @@ export class NetworkAgentClient implements AgentClient {
       for (const listener of this.skillCatalogListeners) {
         listener(serverEvent.payload as unknown as SkillCatalog);
       }
+    } else if (serverEvent.type === "mcp.updated") {
+      const snapshot = Value.Parse(McpSnapshotSchema, serverEvent.payload);
+      for (const listener of this.mcpSnapshotListeners) listener(snapshot);
     }
   }
 
@@ -406,6 +417,10 @@ export class NetworkAgentClient implements AgentClient {
       );
       this.serverInstanceId = snapshot.serverInstanceId;
       this.isSnapshotLoaded = true;
+      if (snapshot.mcp) {
+        for (const listener of this.mcpSnapshotListeners)
+          listener(snapshot.mcp);
+      }
 
       const canResume =
         resumeFromSequence !== undefined &&
@@ -517,6 +532,137 @@ export class NetworkAgentClient implements AgentClient {
       SkillCatalogSchema,
       await this.get<unknown>("/api/skills"),
     );
+  }
+
+  async getMcpSnapshot(): Promise<McpSnapshot> {
+    return Value.Parse(McpSnapshotSchema, await this.get<unknown>("/api/mcp"));
+  }
+
+  async upsertMcpServer(config: McpServerConfig): Promise<McpSnapshot> {
+    return this.parseMcpResult(
+      await this.command({ type: "mcp.server.upsert", config }),
+    );
+  }
+
+  async removeMcpServer(serverName: string): Promise<McpSnapshot> {
+    return this.parseMcpResult(
+      await this.command({
+        type: "mcp.server.remove",
+        serverName: serverName as never,
+      }),
+    );
+  }
+
+  async setMcpServerEnabled(input: {
+    serverName: string;
+    enabled: boolean;
+  }): Promise<McpSnapshot> {
+    return this.parseMcpResult(
+      await this.command({
+        type: "mcp.server.set-enabled",
+        serverName: input.serverName as never,
+        enabled: input.enabled,
+      }),
+    );
+  }
+
+  async reconnectMcpServer(serverName: string): Promise<McpSnapshot> {
+    return this.parseMcpResult(
+      await this.command({
+        type: "mcp.server.reconnect",
+        serverName: serverName as never,
+      }),
+    );
+  }
+
+  async setMcpToolExposure(input: {
+    serverName: string;
+    toolName: string;
+    exposure: McpToolExposure;
+  }): Promise<McpSnapshot> {
+    return this.parseMcpResult(
+      await this.command({
+        type: "mcp.tool.set-exposure",
+        serverName: input.serverName as never,
+        toolName: input.toolName,
+        exposure: input.exposure,
+      }),
+    );
+  }
+
+  async startMcpAuth(
+    serverName: string,
+  ): Promise<McpSnapshot | McpAuthStartResult> {
+    const result = await this.command({
+      type: "mcp.auth.start",
+      serverName: serverName as never,
+    });
+    if (
+      result &&
+      typeof result === "object" &&
+      "requiresUserAction" in result
+    ) {
+      return result as McpAuthStartResult;
+    }
+    return this.parseMcpResult(result);
+  }
+
+  async completeMcpAuth(input: {
+    serverName: string;
+    input: string;
+  }): Promise<McpSnapshot> {
+    return this.parseMcpResult(
+      await this.command({
+        type: "mcp.auth.complete",
+        serverName: input.serverName as never,
+        input: input.input,
+      }),
+    );
+  }
+
+  async logoutMcpAuth(serverName: string): Promise<McpSnapshot> {
+    return this.parseMcpResult(
+      await this.command({
+        type: "mcp.auth.logout",
+        serverName: serverName as never,
+      }),
+    );
+  }
+
+  async setMcpBearerToken(input: {
+    serverName: string;
+    token: string;
+  }): Promise<McpSnapshot> {
+    return this.parseMcpResult(
+      await this.command({
+        type: "mcp.bearer-token.set",
+        serverName: input.serverName as never,
+        token: input.token,
+      }),
+    );
+  }
+
+  async removeMcpBearerToken(serverName: string): Promise<McpSnapshot> {
+    return this.parseMcpResult(
+      await this.command({
+        type: "mcp.bearer-token.remove",
+        serverName: serverName as never,
+      }),
+    );
+  }
+
+  async respondMcpApproval(input: {
+    requestId: string;
+    decision: "allow_once" | "allow_for_session" | "deny" | "abstain";
+  }): Promise<McpSnapshot> {
+    return this.parseMcpResult(
+      await this.command({ type: "mcp.approval.respond", ...input }),
+    );
+  }
+
+  subscribeMcpSnapshot(listener: (snapshot: McpSnapshot) => void): () => void {
+    this.mcpSnapshotListeners.add(listener);
+    return () => this.mcpSnapshotListeners.delete(listener);
   }
 
   async setSkillEnabled(input: {
@@ -946,6 +1092,10 @@ export class NetworkAgentClient implements AgentClient {
   private parseCatalog(value: unknown): AgentModelCatalog {
     const catalog = Value.Parse(AgentModelCatalogSchema, value);
     return catalog as unknown as AgentModelCatalog;
+  }
+
+  private parseMcpResult(value: unknown): McpSnapshot {
+    return Value.Parse(McpSnapshotSchema, value);
   }
 
   private async get<T>(path: string): Promise<T> {

@@ -8,5 +8,5 @@
     "sourceMap": true
   },
   "include": ["src"],
-  "exclude": ["tests"]
+  "exclude": ["tests", "src/pi/mcp-extension.ts"]
 }

@@ -21,6 +21,8 @@ export type ModelCommand = Extract<
   { type: `model.${string}` }
 >;
 
+export type McpCommand = Extract<OfficialCommand, { type: `mcp.${string}` }>;
+
 export type CommandClaimResult =
   | { kind: "claimed" | "duplicate"; status: CommandStatus }
   | { kind: "conflict" };
@@ -60,6 +62,10 @@ export interface SettingsCommandPort {
 
 export interface ModelCommandPort {
   dispatch(command: ModelCommand): Promise<unknown>;
+}
+
+export interface McpCommandPort {
+  dispatch(command: McpCommand): Promise<unknown>;
 }
 
 export interface CommandExecutionPort {

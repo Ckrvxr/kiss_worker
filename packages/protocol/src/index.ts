@@ -341,6 +341,223 @@ export const RuntimeSnapshotSchema = strictObject({
   activeSessionIds: Type.Array(SessionIdSchema, { uniqueItems: true }),
 });
 
+export const McpServerNameSchema = Type.String({
+  minLength: 1,
+  maxLength: 128,
+  pattern: "^[A-Za-z0-9][A-Za-z0-9._:-]*$",
+});
+
+export const McpTransportSchema = Type.Union([
+  Type.Literal("stdio"),
+  Type.Literal("streamable-http"),
+]);
+
+export const McpLifecycleSchema = Type.Union([
+  Type.Literal("keep-alive"),
+  Type.Literal("lazy"),
+  Type.Literal("lazy-keep-alive"),
+  Type.Literal("eager"),
+]);
+
+export const McpServerStatusSchema = Type.Union([
+  Type.Literal("connected"),
+  Type.Literal("idle"),
+  Type.Literal("failed"),
+  Type.Literal("needs-auth"),
+  Type.Literal("not-connected"),
+  Type.Literal("disabled"),
+]);
+
+export const McpAuthModeSchema = Type.Union([
+  Type.Literal("auto"),
+  Type.Literal("none"),
+  Type.Literal("bearer"),
+  Type.Literal("oauth"),
+]);
+
+export const McpAuthStatusSchema = Type.Union([
+  Type.Literal("not-required"),
+  Type.Literal("missing"),
+  Type.Literal("authenticated"),
+  Type.Literal("needs-auth"),
+  Type.Literal("unavailable"),
+]);
+
+export const McpToolExposureSchema = Type.Union([
+  Type.Literal("disabled"),
+  Type.Literal("proxy"),
+  Type.Literal("direct"),
+]);
+
+const boundedStringRecord = (maxLength: number) =>
+  Type.Record(
+    Type.String({
+      minLength: 1,
+      maxLength: 256,
+      pattern: "^[A-Za-z_][A-Za-z0-9_.-]*$",
+    }),
+    Type.String({ maxLength }),
+  );
+
+export const McpOAuthConfigSchema = strictObject({
+  grantType: Type.Optional(
+    Type.Union([
+      Type.Literal("authorization_code"),
+      Type.Literal("client_credentials"),
+    ]),
+  ),
+  clientId: Type.Optional(Type.String({ maxLength: 1024 })),
+  clientSecret: Type.Optional(Type.String({ maxLength: 8192 })),
+  scope: Type.Optional(Type.String({ maxLength: 4096 })),
+  authorizationParams: Type.Optional(boundedStringRecord(2048)),
+  redirectUri: Type.Optional(Type.String({ maxLength: 2048 })),
+  clientName: Type.Optional(Type.String({ maxLength: 256 })),
+  clientUri: Type.Optional(Type.String({ maxLength: 2048 })),
+  logoUri: Type.Optional(Type.String({ maxLength: 2048 })),
+  authServerMetadataUrl: Type.Optional(Type.String({ maxLength: 2048 })),
+  skipIssuerMetadataValidation: Type.Optional(Type.Boolean()),
+});
+
+export const McpOAuthSnapshotSchema = strictObject({
+  grantType: Type.Optional(
+    Type.Union([
+      Type.Literal("authorization_code"),
+      Type.Literal("client_credentials"),
+    ]),
+  ),
+  clientId: Type.Optional(Type.String({ maxLength: 1024 })),
+  scope: Type.Optional(Type.String({ maxLength: 4096 })),
+  authorizationParams: Type.Optional(boundedStringRecord(2048)),
+  redirectUri: Type.Optional(Type.String({ maxLength: 2048 })),
+  clientName: Type.Optional(Type.String({ maxLength: 256 })),
+  clientUri: Type.Optional(Type.String({ maxLength: 2048 })),
+  logoUri: Type.Optional(Type.String({ maxLength: 2048 })),
+  authServerMetadataUrl: Type.Optional(Type.String({ maxLength: 2048 })),
+  skipIssuerMetadataValidation: Type.Optional(Type.Boolean()),
+});
+
+export const McpServerConfigSchema = strictObject({
+  name: McpServerNameSchema,
+  transport: McpTransportSchema,
+  enabled: Type.Boolean(),
+  lifecycle: Type.Optional(McpLifecycleSchema),
+  command: Type.Optional(Type.String({ minLength: 1, maxLength: 2048 })),
+  args: Type.Optional(
+    Type.Array(Type.String({ maxLength: 4096 }), { maxItems: 128 }),
+  ),
+  cwd: Type.Optional(Type.String({ minLength: 1, maxLength: 4096 })),
+  url: Type.Optional(Type.String({ minLength: 1, maxLength: 2048 })),
+  headers: Type.Optional(boundedStringRecord(8192)),
+  env: Type.Optional(boundedStringRecord(8192)),
+  auth: Type.Optional(McpAuthModeSchema),
+  oauth: Type.Optional(McpOAuthConfigSchema),
+  exposeResources: Type.Optional(Type.Boolean()),
+  directTools: Type.Optional(
+    Type.Union([
+      Type.Boolean(),
+      Type.Array(Type.String({ minLength: 1, maxLength: 256 }), {
+        uniqueItems: true,
+        maxItems: 1000,
+      }),
+    ]),
+  ),
+  includeTools: Type.Optional(
+    Type.Array(Type.String({ minLength: 1, maxLength: 256 }), {
+      uniqueItems: true,
+      maxItems: 1000,
+    }),
+  ),
+  excludeTools: Type.Optional(
+    Type.Array(Type.String({ minLength: 1, maxLength: 256 }), {
+      uniqueItems: true,
+      maxItems: 1000,
+    }),
+  ),
+});
+
+export const McpToolSchema = strictObject({
+  serverName: McpServerNameSchema,
+  name: Type.String({ minLength: 1, maxLength: 512 }),
+  originalName: Type.String({ minLength: 1, maxLength: 256 }),
+  description: Type.String({ maxLength: 16_384 }),
+  inputSchema: Type.Optional(Type.Unknown()),
+  enabled: Type.Boolean(),
+  exposure: McpToolExposureSchema,
+});
+
+export const McpApprovalDecisionSchema = Type.Union([
+  Type.Literal("allow_once"),
+  Type.Literal("allow_for_session"),
+  Type.Literal("deny"),
+  Type.Literal("abstain"),
+]);
+
+export const McpPendingApprovalSchema = strictObject({
+  requestId: Type.String({ minLength: 1, maxLength: 256 }),
+  serverName: McpServerNameSchema,
+  originalToolName: Type.String({ minLength: 1, maxLength: 256 }),
+  prefixedToolName: Type.String({ minLength: 1, maxLength: 512 }),
+  arguments: Type.Optional(Type.Unknown()),
+  origin: Type.String({ minLength: 1, maxLength: 128 }),
+  createdAt: Type.String({ minLength: 1, maxLength: 64 }),
+});
+
+export const McpServerSnapshotSchema = strictObject({
+  name: McpServerNameSchema,
+  transport: McpTransportSchema,
+  enabled: Type.Boolean(),
+  lifecycle: McpLifecycleSchema,
+  status: McpServerStatusSchema,
+  auth: McpAuthModeSchema,
+  authStatus: McpAuthStatusSchema,
+  toolCount: Type.Integer({ minimum: 0, maximum: 10000 }),
+  resourceCount: Type.Integer({ minimum: 0, maximum: 10000 }),
+  command: Type.Optional(Type.String({ maxLength: 2048 })),
+  args: Type.Optional(
+    Type.Array(Type.String({ maxLength: 4096 }), { maxItems: 128 }),
+  ),
+  cwd: Type.Optional(Type.String({ maxLength: 4096 })),
+  url: Type.Optional(Type.String({ maxLength: 2048 })),
+  oauth: Type.Optional(McpOAuthSnapshotSchema),
+  headerNames: Type.Array(Type.String({ minLength: 1, maxLength: 256 }), {
+    uniqueItems: true,
+    maxItems: 256,
+  }),
+  envKeys: Type.Array(Type.String({ minLength: 1, maxLength: 256 }), {
+    uniqueItems: true,
+    maxItems: 256,
+  }),
+  hasBearerToken: Type.Boolean(),
+  directTools: Type.Union([
+    Type.Boolean(),
+    Type.Array(Type.String({ minLength: 1, maxLength: 256 }), {
+      uniqueItems: true,
+      maxItems: 1000,
+    }),
+  ]),
+  includeTools: Type.Array(Type.String({ minLength: 1, maxLength: 256 }), {
+    uniqueItems: true,
+    maxItems: 1000,
+  }),
+  excludeTools: Type.Array(Type.String({ minLength: 1, maxLength: 256 }), {
+    uniqueItems: true,
+    maxItems: 1000,
+  }),
+  tools: Type.Array(McpToolSchema, { maxItems: 10000 }),
+  lastError: Type.Optional(Type.String({ maxLength: 4096 })),
+});
+
+export const McpSnapshotSchema = strictObject({
+  version: Type.Literal(1),
+  configPath: Type.String({ minLength: 1, maxLength: 4096 }),
+  servers: Type.Array(McpServerSnapshotSchema, { maxItems: 1000 }),
+  pendingApprovals: Type.Array(McpPendingApprovalSchema, { maxItems: 1000 }),
+  totalTools: Type.Integer({ minimum: 0, maximum: 100000 }),
+  totalResources: Type.Integer({ minimum: 0, maximum: 100000 }),
+  connectedServers: Type.Integer({ minimum: 0, maximum: 1000 }),
+  updatedAt: Type.String({ minLength: 1, maxLength: 64 }),
+});
+
 export const AuthSessionResponseSchema = strictObject({
   authenticated: Type.Literal(true),
   sessionToken: Type.Optional(Type.String()),
@@ -354,6 +571,7 @@ export const AppSnapshotSchema = strictObject({
   settings: AgentSettingsSchema,
   modelCatalog: AgentModelCatalogSchema,
   runtime: RuntimeSnapshotSchema,
+  mcp: Type.Optional(McpSnapshotSchema),
 });
 
 export const SessionToolCallSchema = strictObject({
@@ -597,6 +815,11 @@ export const ServerEventSchema = Type.Union([
   }),
   strictObject({
     ...eventMetadata,
+    type: Type.Literal("mcp.updated"),
+    payload: McpSnapshotSchema,
+  }),
+  strictObject({
+    ...eventMetadata,
     type: Type.Literal("model.auth_prompt"),
     payload: strictObject({
       requestId: Type.String({ minLength: 1, maxLength: 128 }),
@@ -804,6 +1027,56 @@ export const OfficialCommandSchema = Type.Union([
     value: Type.Optional(Type.String({ maxLength: 8192 })),
     cancelled: Type.Optional(Type.Boolean()),
   }),
+  strictObject({
+    type: Type.Literal("mcp.server.upsert"),
+    config: McpServerConfigSchema,
+  }),
+  strictObject({
+    type: Type.Literal("mcp.server.remove"),
+    serverName: McpServerNameSchema,
+  }),
+  strictObject({
+    type: Type.Literal("mcp.server.set-enabled"),
+    serverName: McpServerNameSchema,
+    enabled: Type.Boolean(),
+  }),
+  strictObject({
+    type: Type.Literal("mcp.server.reconnect"),
+    serverName: McpServerNameSchema,
+  }),
+  strictObject({
+    type: Type.Literal("mcp.tool.set-exposure"),
+    serverName: McpServerNameSchema,
+    toolName: Type.String({ minLength: 1, maxLength: 256 }),
+    exposure: McpToolExposureSchema,
+  }),
+  strictObject({
+    type: Type.Literal("mcp.auth.start"),
+    serverName: McpServerNameSchema,
+  }),
+  strictObject({
+    type: Type.Literal("mcp.auth.complete"),
+    serverName: McpServerNameSchema,
+    input: Type.String({ minLength: 1, maxLength: 16384 }),
+  }),
+  strictObject({
+    type: Type.Literal("mcp.auth.logout"),
+    serverName: McpServerNameSchema,
+  }),
+  strictObject({
+    type: Type.Literal("mcp.bearer-token.set"),
+    serverName: McpServerNameSchema,
+    token: Type.String({ minLength: 1, maxLength: 8192 }),
+  }),
+  strictObject({
+    type: Type.Literal("mcp.bearer-token.remove"),
+    serverName: McpServerNameSchema,
+  }),
+  strictObject({
+    type: Type.Literal("mcp.approval.respond"),
+    requestId: Type.String({ minLength: 1, maxLength: 256 }),
+    decision: McpApprovalDecisionSchema,
+  }),
 ]);
 
 export const CommandEnvelopeSchema = strictObject({
@@ -886,6 +1159,20 @@ export type AgentModelOrder = Static<typeof AgentModelOrderSchema>;
 export type AgentModelCatalog = Static<typeof AgentModelCatalogSchema>;
 export type RuntimeSnapshot = Static<typeof RuntimeSnapshotSchema>;
 export type AuthSessionResponse = Static<typeof AuthSessionResponseSchema>;
+export type McpTransport = Static<typeof McpTransportSchema>;
+export type McpLifecycle = Static<typeof McpLifecycleSchema>;
+export type McpServerStatus = Static<typeof McpServerStatusSchema>;
+export type McpAuthMode = Static<typeof McpAuthModeSchema>;
+export type McpAuthStatus = Static<typeof McpAuthStatusSchema>;
+export type McpToolExposure = Static<typeof McpToolExposureSchema>;
+export type McpOAuthConfig = Static<typeof McpOAuthConfigSchema>;
+export type McpOAuthSnapshot = Static<typeof McpOAuthSnapshotSchema>;
+export type McpServerConfig = Static<typeof McpServerConfigSchema>;
+export type McpTool = Static<typeof McpToolSchema>;
+export type McpApprovalDecision = Static<typeof McpApprovalDecisionSchema>;
+export type McpPendingApproval = Static<typeof McpPendingApprovalSchema>;
+export type McpServerSnapshot = Static<typeof McpServerSnapshotSchema>;
+export type McpSnapshot = Static<typeof McpSnapshotSchema>;
 export type AppSnapshot = Static<typeof AppSnapshotSchema>;
 export type SessionToolCall = Static<typeof SessionToolCallSchema>;
 export type SessionTimelineItem = Static<typeof SessionTimelineItemSchema>;

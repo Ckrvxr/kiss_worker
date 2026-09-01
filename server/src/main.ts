@@ -22,6 +22,13 @@ import { PiSdkAdapter } from "./pi/pi-sdk-adapter.js";
 import { SessionRegistry } from "./pi/session-registry.js";
 import { AppDatabase } from "./storage/database.js";
 import { SystemTrashSessionArtifactStore } from "./storage/session-artifacts.js";
+import {
+  JsonMcpConfigStore,
+  KeyringMcpSecretStore,
+  McpService,
+  readMcpMetadataCache,
+} from "./application/mcp-service.js";
+import { McpRuntimeState } from "./application/mcp-runtime-state.js";
 
 const LOOPBACK_HOST = "127.0.0.1";
 const DEFAULT_PORT = 0;
@@ -101,6 +108,21 @@ async function start(): Promise<void> {
   );
   const sessionArtifacts = new SystemTrashSessionArtifactStore(sessionDir);
   const skillCatalogService = new SkillCatalogService(database);
+  // The application owns a separate Pi/MCP directory. The adapter's default
+  // discovery is explicitly isolated from any user-level ~/.pi configuration.
+  process.env.PI_CODING_AGENT_DIR = agentDir;
+  process.env.PI_MCP_CONFIG_MODE = "exclusive";
+  const broadcaster = new EventBroadcaster(serverInstanceId);
+  const mcpRuntime = new McpRuntimeState();
+  const mcpConfigStore = new JsonMcpConfigStore(join(agentDir, "mcp.json"));
+  const mcpService = new McpService({
+    configStore: mcpConfigStore,
+    secretStore: new KeyringMcpSecretStore(mcpConfigStore.path),
+    runtime: mcpRuntime,
+    broadcaster,
+    loadCache: () => readMcpMetadataCache(join(agentDir, "mcp-cache.json")),
+  });
+  await mcpService.initialize();
 
   const piAdapter = await PiSdkAdapter.create({
     agentDir,
@@ -109,8 +131,8 @@ async function start(): Promise<void> {
     getInstalledSkillPaths: () => skillCatalogService.installedSkillPaths(),
     getEnabledSkillPaths: () => skillCatalogService.enabledSkillPaths(),
     getSettings: () => database.getAllSettings(),
+    mcpRuntime,
   });
-  const broadcaster = new EventBroadcaster(serverInstanceId);
   const sessionStateService = new SessionStateService(database, broadcaster);
   sessionStateService.recoverStaleActivity();
   const sessionQueryService = new SessionQueryService(
@@ -136,6 +158,24 @@ async function start(): Promise<void> {
     sessionStateService,
     sessionArtifacts,
   );
+  mcpRuntime.setOperations({
+    reload: () => sessionRegistry.reloadSkills(),
+    authenticate: (serverName) =>
+      sessionRegistry.mcpAuthenticate?.(serverName) ??
+      Promise.resolve({
+        ok: false,
+        message: "请先打开一个 Pi 会话后再进行 MCP 授权。",
+      }),
+    authenticateComplete: (serverName, input) =>
+      sessionRegistry.mcpAuthenticateComplete?.(serverName, input) ??
+      Promise.resolve({
+        ok: false,
+        message: "请先打开一个 Pi 会话后再完成 MCP 授权。",
+      }),
+    logout: (serverName) =>
+      sessionRegistry.mcpLogout?.(serverName) ??
+      Promise.reject(new Error("请先打开一个 Pi 会话后再管理 MCP 授权。")),
+  });
   const commandDispatcher = new CommandDispatcher(
     new SessionCommandHandler(sessionService),
     new SettingsCommandHandler(
@@ -145,6 +185,7 @@ async function start(): Promise<void> {
       skillCatalogService,
     ),
     new ModelCommandHandler(piAdapter.controller, broadcaster),
+    mcpService,
   );
   const commandService = new CommandService(
     database,
@@ -158,6 +199,7 @@ async function start(): Promise<void> {
     broadcaster,
     piAdapter.controller,
     sessionRegistry,
+    mcpService,
   );
 
   const app = await createHttpServer(
@@ -170,6 +212,7 @@ async function start(): Promise<void> {
       sessionQuery: sessionQueryService,
       skills: skillCatalogService,
       snapshot: snapshotService,
+      mcp: mcpService,
     },
     {
       logger: { stream: process.stderr },

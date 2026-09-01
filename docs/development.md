@@ -1,3 +1,7 @@
+# Kiss Worker 开发与验证
+
+状态：当前开发规范（2026-09-01 按工作区配置和脚本核对）
+
 ## 快速开始
 
 ### 环境要求
@@ -33,13 +37,13 @@ task dev
 | `KISS_WORKER_PI_SESSION_DIR` | `~/.local/share/kiss_worker_beta/pi/sessions`    | Pi 原生会话目录              |
 | `KISS_WORKER_WEB_ROOT`       | 构建后的 `web/dist`                              | Node 提供的 Web 静态资源目录 |
 
-开发脚本另使用 `KISS_WORKER_UI_URL` 指定桌面宿主要加载的本地 URL；它不改变 Node Core 的业务协议。
+开发脚本另使用 `KISS_WORKER_UI_URL` 指定桌面宿主要加载的本地 URL；它不改变 Node Core 的业务协议。MCP 配置使用 Pi 应用目录下的 `mcp.json`，MCP 凭据使用系统 keyring，不进入 SQLite 或 Web 存储。
 
 思考强度支持 `off`、`minimal`、`low`、`medium`、`high`、`xhigh` 和 `max`。模型、认证和会话均由 Node Core 进程中的 Pi SDK 处理。
 
 设置页通过 Pi SDK 动态显示已添加的 OAuth/API provider；未添加的内置 provider 只作为可选预设返回。API Key 由 Pi 写入应用私有 `auth.json`，OAuth 复用 Pi provider 的原生流程；Web UI 不持久化密钥。模型选择器位于文件夹选择右侧，reasoning 模型会显示思考强度按钮。
 
-Web 界面支持简体中文和 English。默认跟随系统语言，也可以在设置 · 常规 · 语言中显式选择；选择会立即生效，并保存到 Node Core 的 SQLite 设置表，重启后恢复。Web 的 `localStorage` 只允许保存非权威的界面偏好。动态供应商名、模型 ID、别称和用户输入保持原文。未来 macOS 菜单和托盘应复用 `web/src/i18n/locales/` 中的 key，不要另建一套文案。
+Web 界面支持简体中文和 English。默认跟随系统语言，也可以在设置 · 常规 · 语言中显式选择；选择会立即生效，并保存到 Node Core 的 SQLite 设置表，重启后恢复。Web-only 启动时还使用 `localStorage` 作为语言偏好的浏览器侧 fallback；Node/Qt 模式的跨重启权威值是 SQLite。动态供应商名、模型 ID、别称和用户输入保持原文。未来 macOS 菜单和托盘应复用 `web/src/i18n/locales/` 中的 key，不要另建一套文案。
 
 “模型接入”页面打开时只读取已添加供应商的目录，切换供应商时只刷新当前供应商；添加预设后才会首次加载该供应商。内置供应商的目录刷新由 Pi SDK 负责；自定义供应商使用基础地址对应的 `/models`（也可单独填写模型列表地址），并通过 Pi SDK 的 provider 处理实际模型请求。自定义 API 格式使用 Anthropic Messages (`/v1/messages`)、Chat Completions (`/chat/completions`) 或 Responses (`/responses`)；模型也可以手动添加或编辑。关闭的供应商/模型只隐藏，不删除；显式删除已添加供应商会移除其本地接入状态；远端消失的模型会保留并标记为不可用。
 
@@ -94,26 +98,28 @@ task test
 ├── web/       # Solid.js 界面、前端测试和开发脚本
 ├── server/    # Node Core、应用服务、Pi adapter、SQLite 和 HTTP/WS transport
 ├── qt/        # Qt 桌面宿主和 Qt 测试
-├── docs/      # 开发运行和数据管理说明
-├── SPEC-*.md  # 界面与运行能力的规格文件
+├── docs/      # 活动文档、ADR 和归档记录
 └── packages/  # 共享协议和运行时 schema
 ```
 
 前端主要页面位于 `web/src/ui/features/`，通用输入区域位于 `web/src/ui/components/`。桌面宿主的构建定义在 `qt/CMakeLists.txt`。
 
-## 暂未提供
+## 当前未提供
 
 - Scheduled 和 combo 页面。
-- Keychain 和完整的设置持久化。
 - 上下文文件和能力选择的实际执行。
 - 远程仓库、云同步、账号、团队协作和权限系统。
 - macOS bundle、签名、App Sandbox、安装和发布流程。
 
-规格文件中有些内容描述的是早期原型或后续计划。当前行为以代码和测试为准；设置页规格仍包含部分后续计划，详见[SPEC-settings-ui.md](../SPEC-settings-ui.md)。
+早期 UI 规格、能力图和实施计划已经移入 [docs/archive/](archive/README.md)，不再作为当前契约。当前行为以代码和测试为准；不可随意改变的门限与安全边界见 [约束与标准](constraints-and-standards.md)。
 
-## 项目资料
+## 当前文档
 
+- [文档索引](README.md)
+- [架构](architecture.md)
+- [约束与标准](constraints-and-standards.md)
 - [数据与配置文件管理规范](data-and-config-management.md)
-- [Home UI 规格](../SPEC-home-ui.md)
-- [Conversation UI 规格](../SPEC-conversation-ui.md)
-- [Settings UI 规格](../SPEC-settings-ui.md)
+- [ADR 索引](decisions/README.md)
+- [归档说明](archive/README.md)
+
+根目录的 `npm run format:check` 检查源码包以及根目录和 `docs/` 下的 Markdown（包括归档内容）；`tasks/` 已归档且不再作为质量门禁目录。

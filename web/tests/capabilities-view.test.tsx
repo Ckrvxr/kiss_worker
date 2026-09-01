@@ -1,7 +1,11 @@
 import { fireEvent, screen, waitFor } from "@testing-library/dom";
 import { render } from "@solidjs/testing-library";
 import { describe, expect, it, vi } from "vitest";
-import type { SkillCatalog } from "@kiss-worker/protocol";
+import type {
+  McpServerSnapshot,
+  McpSnapshot,
+  SkillCatalog,
+} from "@kiss-worker/protocol";
 import type { AgentClient } from "../src/client/agent-contract";
 import { I18nProvider } from "../src/i18n/i18n";
 import { CapabilitiesView } from "../src/ui/features/capabilities/CapabilitiesView";
@@ -90,6 +94,139 @@ describe("CapabilitiesView", () => {
     expect(
       screen.getByRole("status", { name: "能力反馈" }).textContent,
     ).toContain("bash：已关闭");
+  });
+
+  it("separates MCP management from internal tools and supports adding a server", async () => {
+    const emptyMcp: McpSnapshot = {
+      version: 1,
+      configPath: "/tmp/mcp.json",
+      servers: [],
+      pendingApprovals: [],
+      totalTools: 0,
+      totalResources: 0,
+      connectedServers: 0,
+      updatedAt: "2026-09-01T00:00:00.000Z",
+    };
+    const bridge = Object.assign(createExplicitTestBridge(), {
+      getMcpSnapshot: vi.fn(async () => emptyMcp),
+      upsertMcpServer: vi.fn(async (config) => ({
+        ...emptyMcp,
+        servers: [
+          {
+            name: config.name,
+            transport: config.transport,
+            enabled: true,
+            lifecycle: "lazy" as const,
+            status: "not-connected" as const,
+            auth: "auto" as const,
+            authStatus: "unavailable" as const,
+            toolCount: 0,
+            resourceCount: 0,
+            headerNames: [],
+            envKeys: [],
+            hasBearerToken: false,
+            directTools: false,
+            includeTools: [],
+            excludeTools: [],
+            tools: [],
+          },
+        ],
+      })),
+      subscribeMcpSnapshot: vi.fn(() => () => undefined),
+    }) as unknown as AgentClient;
+    renderCapabilities(bridge);
+
+    await fireEvent.click(screen.getByRole("tab", { name: "工具" }));
+    await fireEvent.click(screen.getByRole("tab", { name: "MCP" }));
+    expect(screen.getByRole("heading", { name: "MCP" })).toBeTruthy();
+    expect(screen.getByText("还没有 MCP 服务")).toBeTruthy();
+
+    await fireEvent.click(
+      screen.getByRole("button", { name: "添加 MCP 服务" }),
+    );
+    await fireEvent.input(screen.getByLabelText("服务名称"), {
+      target: { value: "filesystem" },
+    });
+    await fireEvent.click(screen.getByRole("button", { name: "保存并加载" }));
+
+    await waitFor(() =>
+      expect(bridge.upsertMcpServer).toHaveBeenCalledWith(
+        expect.objectContaining({ name: "filesystem", transport: "stdio" }),
+      ),
+    );
+    expect(screen.getByRole("heading", { name: "filesystem" })).toBeTruthy();
+  });
+
+  it("supports completing OAuth with a pasted callback", async () => {
+    const server: McpServerSnapshot = {
+      name: "remote-tools",
+      transport: "streamable-http",
+      enabled: true,
+      lifecycle: "lazy",
+      status: "needs-auth",
+      auth: "oauth",
+      authStatus: "needs-auth",
+      toolCount: 0,
+      resourceCount: 0,
+      url: "https://mcp.example.com/mcp",
+      headerNames: [],
+      envKeys: [],
+      hasBearerToken: false,
+      directTools: false,
+      includeTools: [],
+      excludeTools: [],
+      tools: [],
+    };
+    const snapshot: McpSnapshot = {
+      version: 1,
+      configPath: "/tmp/mcp.json",
+      servers: [server],
+      pendingApprovals: [],
+      totalTools: 0,
+      totalResources: 0,
+      connectedServers: 0,
+      updatedAt: "2026-09-01T00:00:00.000Z",
+    };
+    const bridge = Object.assign(createExplicitTestBridge(), {
+      getMcpSnapshot: vi.fn(async () => snapshot),
+      startMcpAuth: vi.fn(async () => ({
+        requiresUserAction: true,
+        authorizationUrl: "https://login.example.com/authorize",
+      })),
+      completeMcpAuth: vi.fn(async () => snapshot),
+      subscribeMcpSnapshot: vi.fn(() => () => undefined),
+    }) as unknown as AgentClient;
+    const open = vi.spyOn(window, "open").mockImplementation(() => null);
+
+    renderCapabilities(bridge);
+    await fireEvent.click(screen.getByRole("tab", { name: "工具" }));
+    await fireEvent.click(screen.getByRole("tab", { name: "MCP" }));
+    await waitFor(() =>
+      expect(
+        screen.getByRole("heading", { name: "remote-tools" }),
+      ).toBeTruthy(),
+    );
+    await fireEvent.click(screen.getByRole("button", { name: "授权" }));
+    expect(
+      screen.getByRole("heading", { name: "完成 OAuth 授权" }),
+    ).toBeTruthy();
+    await fireEvent.input(screen.getByLabelText("粘贴回调 URL 或授权码"), {
+      target: { value: "http://127.0.0.1:43123/callback?code=test" },
+    });
+    await fireEvent.click(screen.getByRole("button", { name: "完成授权" }));
+
+    await waitFor(() =>
+      expect(bridge.completeMcpAuth).toHaveBeenCalledWith({
+        serverName: "remote-tools",
+        input: "http://127.0.0.1:43123/callback?code=test",
+      }),
+    );
+    expect(open).toHaveBeenCalledWith(
+      "https://login.example.com/authorize",
+      "_blank",
+      "noopener,noreferrer",
+    );
+    open.mockRestore();
   });
 
   it("moves the existing skill management into the skills tab", async () => {

@@ -58,7 +58,7 @@
 ### Out of scope
 
 - 不接入 Keychain，不新增或重写底层模型发现、OAuth 和 API 校验流程；不实现反向代理连接测试。模型接入页面继续使用现有 Pi runtime/bridge 能力。
-- 不实现真实插件/MCP/命令加载；技能管理的范围仅限 `SPEC-skill-management.md` 规定的两组已安装技能，不包含安装、删除、编辑或市场能力。
+- 不实现真实插件/MCP/命令加载；技能管理的范围仅限早期 [skill-management 能力图](../capability-maps/CAPABILITY-MAP-skill-management.md) 规定的两组已安装技能，不包含安装、删除、编辑或市场能力。
 - 不引入路由库、全局状态管理或新的生产依赖。
 
 ## Information Architecture

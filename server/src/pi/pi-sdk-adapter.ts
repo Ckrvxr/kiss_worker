@@ -1,7 +1,9 @@
 import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import path from "node:path";
 import {
   createAgentSession,
+  createEventBus,
   DefaultResourceLoader,
   loadSkills,
   ModelRuntime,
@@ -36,6 +38,16 @@ import type {
   ManagedSession,
   OpenSessionInput,
 } from "./session-registry.js";
+import {
+  KISS_MCP_APPROVAL_EVENT,
+  KISS_MCP_STATUS_EVENT,
+} from "../application/mcp-runtime-state.js";
+
+interface PiMcpRuntimeBridge {
+  acceptStatus(sessionId: SessionId, raw: unknown): void;
+  acceptApproval(sessionId: SessionId, raw: unknown): void;
+  removeSession(sessionId: SessionId): void;
+}
 
 let turnSequence = 0;
 let eventSequence = 0;
@@ -507,6 +519,7 @@ export interface PiRuntimeOptions {
   getInstalledSkillPaths: () => ReadonlySet<string>;
   getEnabledSkillPaths: () => ReadonlySet<string>;
   getSettings?: () => AgentSettings;
+  mcpRuntime?: PiMcpRuntimeBridge;
 }
 
 export function filterPiSkills(
@@ -595,6 +608,51 @@ export function applyPiBuiltinTools(
   );
 }
 
+async function executeMcpAction(
+  session: any,
+  params:
+    | { action: "auth-start"; server: string }
+    | { action: "auth-complete"; server: string; input: string },
+): Promise<{ ok: boolean; message?: string; authorizationUrl?: string }> {
+  const tool = session.getToolDefinition("mcp");
+  if (!tool)
+    return { ok: false, message: "MCP adapter is not loaded in this session" };
+  const result = await tool.execute(
+    `kiss-worker-mcp-${params.action}-${params.server}`,
+    {
+      ...params,
+      ...(params.action === "auth-complete"
+        ? { args: { redirectUrl: params.input } }
+        : {}),
+    },
+    undefined,
+    undefined,
+    session.extensionRunner.createContext(),
+  );
+  const details = result?.details as Record<string, unknown> | undefined;
+  const message = Array.isArray(result?.content)
+    ? result.content
+        .map((item: unknown) =>
+          item &&
+          typeof item === "object" &&
+          typeof (item as { text?: unknown }).text === "string"
+            ? (item as { text: string }).text
+            : "",
+        )
+        .filter(Boolean)
+        .join("\n")
+    : undefined;
+  if (details?.authenticated === true)
+    return { ok: true, ...(message ? { message } : {}) };
+  return {
+    ok: false,
+    ...(message ? { message } : {}),
+    ...(typeof details?.authorizationUrl === "string"
+      ? { authorizationUrl: details.authorizationUrl }
+      : {}),
+  };
+}
+
 export class PiSdkAdapter implements ManagedRuntimeFactory<AgentEvent> {
   readonly #runtime: any;
   readonly #controller: ModelController;
@@ -604,6 +662,7 @@ export class PiSdkAdapter implements ManagedRuntimeFactory<AgentEvent> {
   readonly #skillPaths: readonly string[];
   readonly #getInstalledSkillPaths: () => ReadonlySet<string>;
   readonly #getEnabledSkillPaths: () => ReadonlySet<string>;
+  readonly #mcpRuntime: PiMcpRuntimeBridge | undefined;
 
   private constructor(
     runtime: any,
@@ -614,6 +673,7 @@ export class PiSdkAdapter implements ManagedRuntimeFactory<AgentEvent> {
     skillPaths: readonly string[],
     getInstalledSkillPaths: () => ReadonlySet<string>,
     getEnabledSkillPaths: () => ReadonlySet<string>,
+    mcpRuntime: PiMcpRuntimeBridge | undefined,
   ) {
     this.#runtime = runtime;
     this.#controller = controller;
@@ -623,6 +683,7 @@ export class PiSdkAdapter implements ManagedRuntimeFactory<AgentEvent> {
     this.#skillPaths = skillPaths;
     this.#getInstalledSkillPaths = getInstalledSkillPaths;
     this.#getEnabledSkillPaths = getEnabledSkillPaths;
+    this.#mcpRuntime = mcpRuntime;
   }
 
   static async create(options: PiRuntimeOptions): Promise<PiSdkAdapter> {
@@ -644,6 +705,7 @@ export class PiSdkAdapter implements ManagedRuntimeFactory<AgentEvent> {
       options.skillPaths,
       options.getInstalledSkillPaths,
       options.getEnabledSkillPaths,
+      options.mcpRuntime,
     );
   }
 
@@ -675,10 +737,26 @@ export class PiSdkAdapter implements ManagedRuntimeFactory<AgentEvent> {
           });
 
     const settingsManager = SettingsManager.create(input.cwd, this.#agentDir);
+    const mcpRuntime = this.#mcpRuntime;
+    const eventBus = createEventBus();
+    const mcpUnsubscribers = [
+      eventBus.on(KISS_MCP_STATUS_EVENT, (raw) =>
+        this.#mcpRuntime?.acceptStatus(input.sessionId, raw),
+      ),
+      eventBus.on(KISS_MCP_APPROVAL_EVENT, (raw) =>
+        this.#mcpRuntime?.acceptApproval(input.sessionId, raw),
+      ),
+    ];
+    const mcpExtensionPath = path.resolve(
+      path.dirname(fileURLToPath(import.meta.url)),
+      "mcp-extension.ts",
+    );
     const resourceLoader = new DefaultResourceLoader({
       cwd: input.cwd,
       agentDir: this.#agentDir,
       settingsManager,
+      eventBus,
+      additionalExtensionPaths: [mcpExtensionPath],
       additionalSkillPaths: [...this.#skillPaths],
       skillsOverride: (result) =>
         applyPiSkillPreferences(result, {
@@ -736,6 +814,28 @@ export class PiSdkAdapter implements ManagedRuntimeFactory<AgentEvent> {
       async bindExtensions() {},
       async reloadSkills() {
         await session.reload();
+      },
+      async mcpAuthenticate(serverName: string) {
+        return executeMcpAction(session, {
+          action: "auth-start",
+          server: serverName,
+        });
+      },
+      async mcpAuthenticateComplete(serverName: string, input: string) {
+        return executeMcpAction(session, {
+          action: "auth-complete",
+          server: serverName,
+          input,
+        });
+      },
+      async mcpLogout(serverName: string) {
+        const command = session.extensionRunner.getCommand("mcp");
+        if (!command)
+          throw new Error("MCP adapter is not loaded in this session");
+        await command.handler(
+          `logout ${serverName}`,
+          session.extensionRunner.createCommandContext(),
+        );
       },
       setBuiltinTools(toolNames: readonly string[]) {
         applyPiBuiltinTools(session, toolNames);
@@ -805,6 +905,8 @@ export class PiSdkAdapter implements ManagedRuntimeFactory<AgentEvent> {
     return {
       session: managedSession,
       async dispose() {
+        for (const unsubscribe of mcpUnsubscribers) unsubscribe();
+        mcpRuntime?.removeSession(input.sessionId);
         unsubscribe();
         listeners.clear();
         await session.dispose();

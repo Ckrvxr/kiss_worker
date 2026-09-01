@@ -1,6 +1,6 @@
 # Kiss Worker
 
-**Kiss Worker** 是一个全能的 AI 工作台，它以 [**Pi Agent**](https://github.com/earendil-works/pi) 作为执行后端，它在 Pi Agent 的基础上进行了大量拓展。但依旧遵循着[**奥卡姆剃刀（Occam's Razor）准则**](https://en.wikipedia.org/wiki/Occam%27s_razor)和[**KISS（Keep it simple, stupid）准则**](https://wikipedia.org/wiki/KISS_principle)。
+**Kiss Worker** 是一个以 [Pi Agent](https://github.com/earendil-works/pi) 为执行后端的本地 AI 工作台。Node Core 是唯一业务权威，Qt 是桌面宿主，Web UI 是官方客户端。
 
 ## 设计要素
 
@@ -10,25 +10,27 @@
 
 ## 架构要素
 
-Kiss Worker 采用“Web UI + Server + Qt + 本地 Agent runtime”的分层结构：
+Kiss Worker 采用“Web UI + Node Core + Qt + Pi runtime”的分层结构：
 
 ```text
 Solid.js + TypeScript Web UI
    ⬆️                 ⬇️
-Node.js Server ➡️ Qt Cross Platform Power
+Node Core ➡️ Qt Desktop Host
    ⬇️                     ⬇️
 Pi Agent       ➡️      Computer
 ```
 
 三个要素：
 
-- **维护简单：**我们不用设计状态复杂，对接繁琐的 Agent ReAct，直接借用 Pi Agent 开发者门打磨好的最佳范式。
-- **渲染稳定：**借助 Qt 在 Windows, Mac, Linux 三大桌面平台及其稳定且性能优异的渲染能力，能做出各平台都正常渲染的华丽效果。
-- **交互性：**借助 Qt 在超高的跨平台操作能力，能在各平台都实现”无所不能“的操作体验。
+- **维护简单：** 我们不用设计状态复杂，对接繁琐的 Agent ReAct，直接借用 Pi Agent 开发者门打磨好的最佳范式。
+- **渲染稳定：** Qt 承载 WebEngine 窗口、托盘和原生能力；当前实际支持平台为 macOS。
+- **交互性：** Web UI 通过 HTTP JSON + WebSocket 使用 Node Core，Qt 不转发业务协议。
 
 此上三点，也正是本项目要选择 Qt，而不选择 Electron、Tauri、Wails 的原因。
 
 Kiss Worker 会把自己的配置、会话索引和 Pi 会话保存在应用专用目录中，与系统中已有的 Pi、Codex 或 CLIProxyAPI 数据分开。项目本身仍在用户选择的原目录中工作。
+
+当前的具体架构、边界、数据管理和开发规范见 `docs/architecture.md`、`docs/constraints-and-standards.md`、`docs/data-and-config-management.md` 和 `docs/development.md`；原型规格和完成记录位于 `docs/archive/`。
 
 ## 基本开发命令(go-task)
 

@@ -1,6 +1,7 @@
 import type {
   AppSnapshot,
   EnvironmentIntegrityResponse,
+  McpSnapshot,
   PaginatedSessionSummary,
   ServerEvent,
   SkillCatalog,
@@ -33,6 +34,10 @@ export interface EnvironmentIntegrityPort {
   check(): Promise<EnvironmentIntegrityResponse>;
 }
 
+export interface McpManagementPort {
+  snapshot(): Promise<McpSnapshot>;
+}
+
 export interface EventStreamPort extends CommandRevisionSource {
   readonly serverInstanceId: ServerEvent["serverInstanceId"];
   readonly sequence: number;
@@ -49,4 +54,5 @@ export interface HttpServerApplicationPorts {
   readonly sessionQuery: SessionQueryPort;
   readonly skills: SkillCatalogQueryPort;
   readonly snapshot: SnapshotQueryPort;
+  readonly mcp?: McpManagementPort;
 }

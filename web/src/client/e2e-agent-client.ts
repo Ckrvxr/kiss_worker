@@ -6,6 +6,9 @@ import type {
   AgentSessionHistory,
   AgentSessionRecord,
   AgentSessionQueueUpdate,
+  McpServerConfig,
+  McpSnapshot,
+  McpToolExposure,
   SkillCatalog,
   SessionPromptQueueItem,
 } from "./agent-contract";
@@ -25,6 +28,16 @@ export function createE2EAgentClient(): RuntimeAgentClient {
   const runningSessions = new Set<string>();
   const sessions: AgentSessionRecord[] = [];
   let settings: AgentSettings = {};
+  let mcpSnapshot: McpSnapshot = {
+    version: 1,
+    configPath: "/tmp/kiss-worker-e2e/.pi/agent/mcp.json",
+    servers: [],
+    pendingApprovals: [],
+    totalTools: 0,
+    totalResources: 0,
+    connectedServers: 0,
+    updatedAt: new Date().toISOString(),
+  };
   let skillCatalog: SkillCatalog = {
     groups: [
       {
@@ -123,6 +136,26 @@ export function createE2EAgentClient(): RuntimeAgentClient {
     for (const listener of queueListeners) listener({ sessionId, items });
   };
   const skillCatalogListeners = new Set<(catalog: SkillCatalog) => void>();
+  const mcpSnapshotListeners = new Set<(snapshot: McpSnapshot) => void>();
+
+  const emitMcp = () => {
+    mcpSnapshot = {
+      ...mcpSnapshot,
+      totalTools: mcpSnapshot.servers.reduce(
+        (sum, server) => sum + server.toolCount,
+        0,
+      ),
+      totalResources: mcpSnapshot.servers.reduce(
+        (sum, server) => sum + server.resourceCount,
+        0,
+      ),
+      connectedServers: mcpSnapshot.servers.filter(
+        (server) => server.status === "connected" || server.status === "idle",
+      ).length,
+      updatedAt: new Date().toISOString(),
+    };
+    for (const listener of mcpSnapshotListeners) listener(mcpSnapshot);
+  };
 
   return {
     listSessions: async () => [...sessions],
@@ -139,6 +172,134 @@ export function createE2EAgentClient(): RuntimeAgentClient {
       settings = { ...nextSettings };
     },
     getSkillCatalog: async () => skillCatalog,
+    getMcpSnapshot: async () => mcpSnapshot,
+    upsertMcpServer: async (config: McpServerConfig) => {
+      const existing = mcpSnapshot.servers.find(
+        (server) => server.name === config.name,
+      );
+      const server = {
+        name: config.name,
+        transport: config.transport,
+        enabled: config.enabled,
+        lifecycle: config.lifecycle ?? "lazy",
+        status: config.enabled
+          ? ("not-connected" as const)
+          : ("disabled" as const),
+        auth: config.auth ?? "auto",
+        authStatus:
+          config.auth === "none"
+            ? ("not-required" as const)
+            : ("unavailable" as const),
+        toolCount: existing?.toolCount ?? 0,
+        resourceCount: existing?.resourceCount ?? 0,
+        ...(config.command ? { command: config.command } : {}),
+        ...(config.args ? { args: config.args } : {}),
+        ...(config.cwd ? { cwd: config.cwd } : {}),
+        ...(config.url ? { url: config.url } : {}),
+        headerNames: Object.keys(config.headers ?? {}),
+        envKeys: Object.keys(config.env ?? {}),
+        hasBearerToken: existing?.hasBearerToken ?? false,
+        directTools: config.directTools ?? false,
+        includeTools: config.includeTools ?? [],
+        excludeTools: config.excludeTools ?? [],
+        tools: existing?.tools ?? [],
+      };
+      mcpSnapshot = {
+        ...mcpSnapshot,
+        servers: [
+          ...mcpSnapshot.servers.filter((item) => item.name !== config.name),
+          server,
+        ],
+      };
+      emitMcp();
+      return mcpSnapshot;
+    },
+    removeMcpServer: async (serverName: string) => {
+      mcpSnapshot = {
+        ...mcpSnapshot,
+        servers: mcpSnapshot.servers.filter(
+          (server) => server.name !== serverName,
+        ),
+      };
+      emitMcp();
+      return mcpSnapshot;
+    },
+    setMcpServerEnabled: async ({ serverName, enabled }) => {
+      mcpSnapshot = {
+        ...mcpSnapshot,
+        servers: mcpSnapshot.servers.map((server) =>
+          server.name === serverName
+            ? {
+                ...server,
+                enabled,
+                status: enabled ? "not-connected" : "disabled",
+              }
+            : server,
+        ),
+      };
+      emitMcp();
+      return mcpSnapshot;
+    },
+    reconnectMcpServer: async () => mcpSnapshot,
+    setMcpToolExposure: async ({
+      serverName,
+      toolName,
+      exposure,
+    }: {
+      serverName: string;
+      toolName: string;
+      exposure: McpToolExposure;
+    }) => {
+      mcpSnapshot = {
+        ...mcpSnapshot,
+        servers: mcpSnapshot.servers.map((server) =>
+          server.name !== serverName
+            ? server
+            : {
+                ...server,
+                tools: server.tools.map((tool) =>
+                  tool.originalName === toolName
+                    ? { ...tool, enabled: exposure !== "disabled", exposure }
+                    : tool,
+                ),
+              },
+        ),
+      };
+      emitMcp();
+      return mcpSnapshot;
+    },
+    startMcpAuth: async () => mcpSnapshot,
+    completeMcpAuth: async () => mcpSnapshot,
+    logoutMcpAuth: async () => mcpSnapshot,
+    setMcpBearerToken: async ({ serverName }) => {
+      mcpSnapshot = {
+        ...mcpSnapshot,
+        servers: mcpSnapshot.servers.map((server) =>
+          server.name === serverName
+            ? { ...server, hasBearerToken: true, authStatus: "authenticated" }
+            : server,
+        ),
+      };
+      emitMcp();
+      return mcpSnapshot;
+    },
+    removeMcpBearerToken: async (serverName: string) => {
+      mcpSnapshot = {
+        ...mcpSnapshot,
+        servers: mcpSnapshot.servers.map((server) =>
+          server.name === serverName
+            ? { ...server, hasBearerToken: false, authStatus: "missing" }
+            : server,
+        ),
+      };
+      emitMcp();
+      return mcpSnapshot;
+    },
+    respondMcpApproval: async () => mcpSnapshot,
+    subscribeMcpSnapshot: (listener: (snapshot: McpSnapshot) => void) => {
+      mcpSnapshotListeners.add(listener);
+      return () => mcpSnapshotListeners.delete(listener);
+    },
     setSkillEnabled: async ({ skillId, enabled }) => {
       skillCatalog = {
         groups: skillCatalog.groups.map((group) => ({

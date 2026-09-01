@@ -1,4 +1,4 @@
-# ADR-007：在设置页控制 Pi 内置工具
+# ADR-007：在能力页控制 Pi 内置工具
 
 ## Status
 
@@ -10,13 +10,13 @@ Accepted
 
 ## Context
 
-Pi SDK 支持通过 `defaultTools` 选择启动时启用的内置工具。Kiss Worker 的设置页此前只有 MCP 演示占位，用户无法控制模型是否可以读取、修改文件或执行命令。
+Pi SDK 支持通过 `defaultTools` 选择启动时启用的内置工具。Kiss Worker 的工具管理此前只有 MCP 演示占位，用户无法控制模型是否可以读取、修改文件或执行命令。
 
 设置保存使用现有的 `settings.update` 契约，该契约的值是字符串或布尔值；当前会话也由服务端注册表管理，不适合在运行中重建 Pi 工具集合。
 
 ## Decision
 
-在“设置 · 工具”页面为 Pi 的 8 个内置工具提供独立布尔开关：`read`、`bash`、`powershell`、`edit`、`write`、`grep`、`find` 和 `ls`。默认值遵循 Pi 的标准默认工具集合：启用 `read`、`bash`、`edit`、`write`，关闭其余工具。
+在“能力 · 工具 · Internal tools”页面为 Pi 的 8 个内置工具提供独立布尔开关：`read`、`bash`、`powershell`、`edit`、`write`、`grep`、`find` 和 `ls`。默认值遵循 Pi 的标准默认工具集合：启用 `read`、`bash`、`edit`、`write`，关闭其余工具。
 
 每个开关使用独立的 `pi-tool-*` 设置键，并通过现有设置保存链路立即写入应用数据库。新建 Pi 会话时，Node 在资源加载完成后将这些值合成为 `defaultTools` 覆盖；设置更新后，Node 同步调用 Pi 会话的活动工具更新接口，使修改立即作用于已打开会话；正在执行的当前工具调用继续按 Pi 的会话语义完成。
 

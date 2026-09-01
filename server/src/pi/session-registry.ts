@@ -10,6 +10,19 @@ export interface ManagedSession<Event> {
   readonly sessionFile: string | undefined;
   bindExtensions(bindings: Record<string, never>): Promise<void>;
   reloadSkills(): Promise<void>;
+  mcpAuthenticate?(serverName: string): Promise<{
+    ok: boolean;
+    message?: string;
+    authorizationUrl?: string;
+  }>;
+  mcpAuthenticateComplete?(
+    serverName: string,
+    input: string,
+  ): Promise<{
+    ok: boolean;
+    message?: string;
+  }>;
+  mcpLogout?(serverName: string): Promise<void>;
   setBuiltinTools(toolNames: readonly string[]): void;
   subscribe(listener: (event: Event) => void): () => void;
   prompt?(message: string, turnId?: string): Promise<void>;
@@ -57,6 +70,19 @@ export interface SessionRegistryPort {
   list(): SessionRegistrySnapshot[];
   updateBuiltinTools(toolNames: readonly string[]): void;
   reloadSkills(): Promise<void>;
+  mcpAuthenticate?(serverName: string): Promise<{
+    ok: boolean;
+    message?: string;
+    authorizationUrl?: string;
+  }>;
+  mcpAuthenticateComplete?(
+    serverName: string,
+    input: string,
+  ): Promise<{
+    ok: boolean;
+    message?: string;
+  }>;
+  mcpLogout?(serverName: string): Promise<void>;
   execute<Result>(
     sessionId: SessionId,
     operation: (runtime: SessionRuntime) => Result | Promise<Result>,
@@ -141,6 +167,49 @@ export class SessionRegistry<Event> implements SessionRegistryPort {
         this.execute(sessionId, (runtime) => runtime.session.reloadSkills()),
       ),
     ).then(() => undefined);
+  }
+
+  mcpAuthenticate(serverName: string): Promise<{
+    ok: boolean;
+    message?: string;
+    authorizationUrl?: string;
+  }> {
+    this.#assertActive();
+    const entry = this.#entries.values().next().value as
+      RegistryEntry<Event> | undefined;
+    if (!entry?.runtime.session.mcpAuthenticate) {
+      return Promise.resolve({
+        ok: false,
+        message: "MCP runtime is not available",
+      });
+    }
+    return entry.runtime.session.mcpAuthenticate(serverName);
+  }
+
+  mcpLogout(serverName: string): Promise<void> {
+    this.#assertActive();
+    const entry = this.#entries.values().next().value as
+      RegistryEntry<Event> | undefined;
+    if (!entry?.runtime.session.mcpLogout) {
+      return Promise.reject(new Error("MCP runtime is not available"));
+    }
+    return entry.runtime.session.mcpLogout(serverName);
+  }
+
+  mcpAuthenticateComplete(
+    serverName: string,
+    input: string,
+  ): Promise<{ ok: boolean; message?: string }> {
+    this.#assertActive();
+    const entry = this.#entries.values().next().value as
+      RegistryEntry<Event> | undefined;
+    if (!entry?.runtime.session.mcpAuthenticateComplete) {
+      return Promise.resolve({
+        ok: false,
+        message: "MCP runtime is not available",
+      });
+    }
+    return entry.runtime.session.mcpAuthenticateComplete(serverName, input);
   }
 
   execute<Result>(

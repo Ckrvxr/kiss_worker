@@ -5,7 +5,7 @@ import { Icon } from "../../components/Icon";
 import { CapabilityDevelopmentPanel } from "./CapabilityDevelopmentPanel";
 import { CapabilityEmptyState } from "./CapabilityEmptyState";
 import { capabilityTabs, type CapabilityTab } from "./capabilities-data";
-import { ToolManagementPanel } from "./ToolManagementPanel";
+import { ToolManagementWorkspace } from "./ToolManagementWorkspace";
 import { SkillManagementPanel } from "../settings/SkillManagementPanel";
 
 export type CapabilitiesViewProps = {
@@ -89,7 +89,7 @@ export function CapabilitiesView(props: CapabilitiesViewProps) {
             <CapabilityEmptyState />
           </Match>
           <Match when={activeTab() === "tools"}>
-            <ToolManagementPanel agentBridge={props.agentBridge} />
+            <ToolManagementWorkspace agentBridge={props.agentBridge} />
           </Match>
           <Match when={activeTab() === "skills"}>
             <section

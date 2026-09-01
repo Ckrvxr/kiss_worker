@@ -157,6 +157,63 @@ try {
       `Model access should add one selected provider: ${JSON.stringify(addedModelAccessState)}`,
     );
   }
+  runBrowser(["click", 'button.sidebar-link[aria-label="Capabilities"]']);
+  runBrowser(["wait", "300"]);
+  runBrowser(["find", "role", "tab", "click", "--name", "Tools"]);
+  runBrowser(["find", "role", "tab", "click", "--name", "MCP"]);
+  runBrowser(["wait", "200"]);
+  const emptyMcpState = readBrowserJson(
+    `JSON.stringify({
+      internalTab: document.querySelector('.capability-tools-subtab[aria-selected="true"]')?.textContent?.trim(),
+      servers: document.querySelectorAll('.capability-mcp-server').length,
+      emptyTitle: document.querySelector('.capability-mcp-empty strong')?.textContent?.trim(),
+      overflow: document.documentElement.scrollWidth > window.innerWidth,
+    })`,
+  );
+  if (
+    emptyMcpState.internalTab !== "MCP" ||
+    emptyMcpState.servers !== 0 ||
+    emptyMcpState.emptyTitle !== "No MCP servers yet" ||
+    emptyMcpState.overflow
+  ) {
+    throw new Error(`MCP should start empty: ${JSON.stringify(emptyMcpState)}`);
+  }
+  runBrowser(["find", "role", "button", "click", "--name", "Add MCP server"]);
+  runBrowser(["fill", 'input[placeholder="filesystem"]', "mcp-e2e"]);
+  runBrowser(["find", "role", "button", "click", "--name", "Save and load"]);
+  runBrowser(["wait", "300"]);
+  const savedMcpState = readBrowserJson(
+    `JSON.stringify({
+      servers: document.querySelectorAll('.capability-mcp-server').length,
+      heading: document.querySelector('.capability-mcp-server h3')?.textContent?.trim(),
+      status: document.querySelector('.capability-mcp-status')?.textContent?.trim(),
+      overflow: document.documentElement.scrollWidth > window.innerWidth,
+    })`,
+  );
+  if (
+    savedMcpState.servers !== 1 ||
+    savedMcpState.heading !== "mcp-e2e" ||
+    savedMcpState.status !== "Not connected" ||
+    savedMcpState.overflow
+  ) {
+    throw new Error(
+      `MCP server should be manageable: ${JSON.stringify(savedMcpState)}`,
+    );
+  }
+  runBrowser(["find", "role", "button", "click", "--name", "Edit"]);
+  runBrowser(["wait", "100"]);
+  const editMcpState = readBrowserJson(
+    `JSON.stringify({
+      name: document.querySelector('input[placeholder="filesystem"]')?.value,
+      disabled: document.querySelector('input[placeholder="filesystem"]')?.disabled,
+    })`,
+  );
+  if (editMcpState.name !== "mcp-e2e" || editMcpState.disabled !== true) {
+    throw new Error(
+      `MCP edit should preserve the server identity: ${JSON.stringify(editMcpState)}`,
+    );
+  }
+  runBrowser(["find", "role", "button", "click", "--name", "Cancel"]);
   runBrowser(["click", ".new-chat"]);
   runBrowser(["wait", ".new-chat"]);
   runBrowser(["wait", "300"]);

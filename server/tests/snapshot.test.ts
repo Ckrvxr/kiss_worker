@@ -9,7 +9,11 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createBootstrapAuthority } from "../src/transport/auth.js";
 import { EventBroadcaster } from "../src/application/event-broadcaster.js";
 import { AppDatabase } from "../src/storage/database.js";
-import type { ServerInstanceId, TurnId } from "@kiss-worker/protocol";
+import type {
+  McpSnapshot,
+  ServerInstanceId,
+  TurnId,
+} from "@kiss-worker/protocol";
 import { createTestServer } from "./support/create-test-server.js";
 
 const HOST = "127.0.0.1:4173";
@@ -24,6 +28,7 @@ async function authenticatedApp(
   database: AppDatabase,
   webRoot?: string,
   broadcaster?: EventBroadcaster,
+  mcpSnapshot?: McpSnapshot,
 ) {
   const credential = createBootstrapAuthority();
   const app = await createTestServer({
@@ -33,6 +38,9 @@ async function authenticatedApp(
     requestId: () => "request-snapshot",
     serverInstanceId: "server-snapshot",
     ...(broadcaster ? { broadcaster } : {}),
+    ...(mcpSnapshot
+      ? { mcpManagement: { snapshot: async () => mcpSnapshot } }
+      : {}),
     ...(webRoot === undefined ? {} : { webRoot }),
   });
   apps.push(app);
@@ -163,6 +171,34 @@ describe("application snapshot transport", () => {
         nextCursor: null,
       },
     });
+  });
+
+  it("includes MCP state in the initial application snapshot when available", async () => {
+    const mcp: McpSnapshot = {
+      version: 1,
+      configPath: "/tmp/kiss-worker/mcp.json",
+      servers: [],
+      pendingApprovals: [],
+      totalTools: 0,
+      totalResources: 0,
+      connectedServers: 0,
+      updatedAt: "2026-09-01T00:00:00.000Z",
+    };
+    const { app, cookie } = await authenticatedApp(
+      new AppDatabase(":memory:"),
+      undefined,
+      undefined,
+      mcp,
+    );
+
+    const response = await app.inject({
+      method: "GET",
+      url: "/api/snapshot",
+      headers: { host: HOST, cookie },
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json().mcp).toEqual(mcp);
   });
 
   it("exposes persisted attention through list and session snapshots and clears it by turn", async () => {
