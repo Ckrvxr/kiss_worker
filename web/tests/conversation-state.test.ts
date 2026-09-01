@@ -498,6 +498,10 @@ describe("conversation state", () => {
       },
       streamLabels,
     );
+    expect(
+      state.messages.find((message) => message.id === "turn-one-assistant")
+        ?.execution?.steps[0],
+    ).toMatchObject({ status: "running", detail: "第一帧" });
     state = reduceConversationEvent(
       state,
       {
@@ -523,6 +527,7 @@ describe("conversation state", () => {
         kind: "tool",
         label: "bash",
         detail: "完成",
+        status: "completed",
       },
     ]);
   });
@@ -946,6 +951,7 @@ describe("conversation state", () => {
         kind: "tool",
         label: "bash",
         detail: "",
+        status: "completed",
       },
     ]);
   });

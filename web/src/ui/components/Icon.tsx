@@ -13,7 +13,12 @@ import clock from "@tabler/icons/outline/clock.svg?raw";
 import code from "@tabler/icons/outline/code.svg?raw";
 import eye from "@tabler/icons/outline/eye.svg?raw";
 import eyeOff from "@tabler/icons/outline/eye-off.svg?raw";
+import filePencil from "@tabler/icons/outline/file-pencil.svg?raw";
+import filePlus from "@tabler/icons/outline/file-plus.svg?raw";
+import fileSearch from "@tabler/icons/outline/file-search.svg?raw";
 import folder from "@tabler/icons/outline/folder.svg?raw";
+import folderOpen from "@tabler/icons/outline/folder-open.svg?raw";
+import folderSearch from "@tabler/icons/outline/folder-search.svg?raw";
 import gripVertical from "@tabler/icons/outline/grip-vertical.svg?raw";
 import layoutSidebarLeftCollapse from "@tabler/icons/outline/layout-sidebar-left-collapse.svg?raw";
 import message from "@tabler/icons/outline/message.svg?raw";
@@ -26,6 +31,8 @@ import search from "@tabler/icons/outline/search.svg?raw";
 import settings from "@tabler/icons/outline/settings.svg?raw";
 import sparkles from "@tabler/icons/outline/sparkles.svg?raw";
 import square from "@tabler/icons/outline/square.svg?raw";
+import terminal from "@tabler/icons/outline/terminal-2.svg?raw";
+import tool from "@tabler/icons/outline/tool.svg?raw";
 import x from "@tabler/icons/outline/x.svg?raw";
 
 export type IconName =
@@ -44,7 +51,12 @@ export type IconName =
   | "collapse"
   | "eye"
   | "eye-off"
+  | "file-pencil"
+  | "file-plus"
+  | "file-search"
   | "folder"
+  | "folder-open"
+  | "folder-search"
   | "grip-vertical"
   | "graduation"
   | "message"
@@ -56,7 +68,9 @@ export type IconName =
   | "spark"
   | "settings"
   | "square"
-  | "study";
+  | "study"
+  | "terminal"
+  | "tool";
 
 const icons: Record<IconName, string> = {
   "arrow-up": arrowUp,
@@ -74,7 +88,12 @@ const icons: Record<IconName, string> = {
   collapse: layoutSidebarLeftCollapse,
   eye,
   "eye-off": eyeOff,
+  "file-pencil": filePencil,
+  "file-plus": filePlus,
+  "file-search": fileSearch,
   folder,
+  "folder-open": folderOpen,
+  "folder-search": folderSearch,
   "grip-vertical": gripVertical,
   graduation: school,
   message,
@@ -87,6 +106,8 @@ const icons: Record<IconName, string> = {
   settings,
   square,
   study: book,
+  terminal,
+  tool,
 };
 
 function iconContents(markup: string): string {

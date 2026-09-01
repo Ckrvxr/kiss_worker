@@ -627,6 +627,32 @@ describe("ConversationView with AgentClient", () => {
     expect(screen.getByText("文件内容")).toBeTruthy();
   });
 
+  it("shows a completed read as an explicit one-line activity", async () => {
+    const bridge = createLiveBridge(
+      true,
+      { messages: [] },
+      undefined,
+      undefined,
+      {
+        name: "read",
+        arguments: JSON.stringify({ path: "web/src/App.tsx" }),
+        output: "first\nsecond",
+        isError: false,
+      },
+    );
+    render(() => <ConversationView session={task} agentBridge={bridge} />);
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "展开执行过程" })).toBeTruthy(),
+    );
+    await fireEvent.click(screen.getByRole("button", { name: "展开执行过程" }));
+
+    expect(screen.getByText("已读取")).toBeTruthy();
+    expect(screen.getByText("web/src/App.tsx")).toBeTruthy();
+    expect(screen.getByText("2 行")).toBeTruthy();
+    expect(screen.queryByText("工具结果")).toBeNull();
+  });
+
   it("keeps activity steps collapsed and independently expandable", async () => {
     const bridge = createLiveBridge(
       true,
@@ -658,21 +684,21 @@ describe("ConversationView with AgentClient", () => {
         (toggle) => toggle.getAttribute("aria-expanded") === "false",
       ),
     ).toBe(true);
-    expect(screen.queryByText("先检查项目结构")).toBeNull();
+    expect(screen.getByText("先检查项目结构")).toBeTruthy();
     expect(screen.queryByText("文件内容")).toBeNull();
 
     await fireEvent.click(stepToggles[0]!);
     expect(stepToggles[0]!.getAttribute("aria-expanded")).toBe("true");
     expect(screen.getByText("文件内容")).toBeTruthy();
-    expect(screen.queryByText("先检查项目结构")).toBeNull();
+    expect(screen.getByText("先检查项目结构")).toBeTruthy();
 
     await fireEvent.click(stepToggles[1]!);
-    expect(screen.getByText("先检查项目结构")).toBeTruthy();
+    expect(screen.getAllByText("先检查项目结构")).toHaveLength(2);
 
     await fireEvent.click(stepToggles[0]!);
     expect(stepToggles[0]!.getAttribute("aria-expanded")).toBe("false");
     expect(screen.queryByText("文件内容")).toBeNull();
-    expect(screen.getByText("先检查项目结构")).toBeTruthy();
+    expect(screen.getAllByText("先检查项目结构")).toHaveLength(2);
   });
 
   it("shows tool arguments alongside structured live results", async () => {
@@ -800,8 +826,10 @@ describe("ConversationView with AgentClient", () => {
       toolCallId: "streaming-tool",
       toolName: "bash",
     });
-    await waitFor(() => expect(screen.getByText("bash")).toBeTruthy());
-    const toolRow = screen.getByText("bash").closest("li");
+    await waitFor(() => expect(screen.getByText("执行")).toBeTruthy());
+    const toolRow = document.querySelector(
+      '.conversation-process__step[data-kind="tool"]',
+    );
     expect(toolRow).toBeTruthy();
     await fireEvent.click(
       within(toolRow as HTMLElement).getByRole("button", {
@@ -820,18 +848,21 @@ describe("ConversationView with AgentClient", () => {
       expect(screen.getByText("正在输出第一行")).toBeTruthy(),
     );
 
-    expect(screen.getByText("bash").closest("li")).toBe(toolRow);
+    expect(
+      document.querySelector('.conversation-process__step[data-kind="tool"]'),
+    ).toBe(toolRow);
     finish(task.id);
   });
 
   it("shows streamed thinking inside the execution process", async () => {
+    const thinkingText = `开头标记${"中".repeat(600)}结尾标记`;
     const bridge = createLiveBridge(
       true,
       { messages: [] },
       undefined,
       undefined,
       undefined,
-      "先检查项目结构",
+      thinkingText,
     );
     render(() => <ConversationView session={task} agentBridge={bridge} />);
 
@@ -839,13 +870,38 @@ describe("ConversationView with AgentClient", () => {
       expect(screen.getByRole("button", { name: "展开执行过程" })).toBeTruthy();
     });
     await fireEvent.click(screen.getByRole("button", { name: "展开执行过程" }));
-    const activity = document.querySelector(".conversation-activity-card");
-    await fireEvent.click(
-      within(activity as HTMLElement).getByRole("button", {
-        name: "展开步骤",
-      }),
+    const thinkingWindow = document.querySelector(
+      ".conversation-process__thinking-window",
     );
-    expect(screen.getByText("先检查项目结构")).toBeTruthy();
+    expect(thinkingWindow?.getAttribute("data-follow")).toBe("false");
+    expect(thinkingWindow?.textContent?.startsWith("开头标记")).toBe(true);
+    expect(thinkingWindow?.textContent).not.toContain("结尾标记");
+  });
+
+  it("marks an actively streaming thought as a trailing window", async () => {
+    const { bridge, emit, finish, promptReady } = createFrameBridge();
+    render(() => <ConversationView session={task} agentBridge={bridge} />);
+
+    await promptReady;
+    const thinkingText = `开头标记${"中".repeat(600)}结尾标记`;
+    emit({
+      type: "thinking_delta",
+      sessionId: task.id,
+      delta: thinkingText,
+    });
+
+    await waitFor(() => {
+      expect(
+        document.querySelector(".conversation-process__thinking-window"),
+      ).toBeTruthy();
+    });
+    const thinkingWindow = document.querySelector(
+      ".conversation-process__thinking-window",
+    );
+    expect(thinkingWindow?.getAttribute("data-follow")).toBe("true");
+    expect(thinkingWindow?.textContent).not.toContain("开头标记");
+    expect(thinkingWindow?.textContent?.endsWith("结尾标记")).toBe(true);
+    finish(task.id);
   });
 
   it("restores persisted history and does not resend the first prompt", async () => {

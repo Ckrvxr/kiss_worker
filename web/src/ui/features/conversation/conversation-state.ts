@@ -17,6 +17,7 @@ export type ExecutionStep = {
   arguments?: string;
   isError?: boolean;
   error?: string;
+  status?: "running" | "completed" | "error";
 };
 
 export type ExecutionRetryInfo = {
@@ -183,6 +184,49 @@ function appendThinkingStep(
   };
 }
 
+type ToolExecutionEvent = Extract<
+  AgentEvent,
+  { type: "tool_start" | "tool_update" | "tool_end" }
+>;
+
+function toolStepForEvent(
+  existing: ExecutionStep | undefined,
+  event: ToolExecutionEvent,
+  runningLabel: string,
+): ExecutionStep {
+  const detail =
+    event.type === "tool_start"
+      ? existing?.detail || runningLabel
+      : event.type === "tool_end"
+        ? event.output
+        : event.output || existing?.detail || runningLabel;
+  const next: ExecutionStep = {
+    ...(existing ?? {
+      id: event.toolCallId,
+      kind: "tool" as const,
+      label: event.toolName,
+      detail,
+    }),
+    label: event.toolName,
+    detail,
+    status:
+      event.type === "tool_end"
+        ? event.isError
+          ? "error"
+          : "completed"
+        : "running",
+    ...(event.arguments !== undefined ? { arguments: event.arguments } : {}),
+  };
+  if (event.type === "tool_end" && event.isError) {
+    next.isError = true;
+    next.error = event.output || undefined;
+  } else {
+    delete next.isError;
+    delete next.error;
+  }
+  return next;
+}
+
 function upsertToolStep(
   item: ConversationActivityItem,
   event: Extract<
@@ -194,39 +238,11 @@ function upsertToolStep(
   const existing = item.execution.steps.find(
     (step) => step.id === event.toolCallId,
   );
-  const nextStep: ExecutionStep = existing
-    ? {
-        ...existing,
-        label: event.toolName,
-        ...(event.arguments !== undefined
-          ? { arguments: event.arguments }
-          : {}),
-        detail:
-          event.type === "tool_start"
-            ? existing.detail || labels?.stepRunning || "正在运行"
-            : event.output ||
-              (event.type === "tool_update" ? existing.detail : ""),
-        ...(event.type === "tool_end"
-          ? event.isError
-            ? { isError: true, error: event.output || undefined }
-            : { isError: undefined, error: undefined }
-          : {}),
-      }
-    : {
-        id: event.toolCallId,
-        kind: "tool",
-        label: event.toolName,
-        detail:
-          event.type === "tool_start"
-            ? labels?.stepRunning || "正在运行"
-            : event.output,
-        ...(event.arguments !== undefined
-          ? { arguments: event.arguments }
-          : {}),
-        ...(event.type === "tool_end" && event.isError
-          ? { isError: true, error: event.output || undefined }
-          : {}),
-      };
+  const nextStep = toolStepForEvent(
+    existing,
+    event,
+    labels?.stepRunning || "正在运行",
+  );
   const steps = existing
     ? item.execution.steps.map((step) =>
         step.id === event.toolCallId ? nextStep : step,
@@ -1510,31 +1526,12 @@ export function reduceConversationEvent(
       const existing = message.execution.steps.find(
         (step) => step.id === event.toolCallId,
       );
+      const nextStep = toolStepForEvent(existing, event, labels.stepRunning);
       const steps = existing
         ? message.execution.steps.map((step) =>
-            step.id === event.toolCallId
-              ? {
-                  ...step,
-                  label: event.toolName,
-                  ...(event.arguments !== undefined
-                    ? { arguments: event.arguments }
-                    : {}),
-                  detail: step.detail || labels.stepRunning,
-                }
-              : step,
+            step.id === event.toolCallId ? nextStep : step,
           )
-        : [
-            ...message.execution.steps,
-            {
-              id: event.toolCallId,
-              kind: "tool" as const,
-              label: event.toolName,
-              detail: labels.stepRunning,
-              ...(event.arguments !== undefined
-                ? { arguments: event.arguments }
-                : {}),
-            },
-          ];
+        : [...message.execution.steps, nextStep];
       return {
         ...message,
         turnId: event.turnId ?? message.turnId,
@@ -1558,45 +1555,12 @@ export function reduceConversationEvent(
       const existing = message.execution.steps.find(
         (step) => step.id === event.toolCallId,
       );
+      const nextStep = toolStepForEvent(existing, event, labels.stepRunning);
       const steps = existing
         ? message.execution.steps.map((step) =>
-            step.id === event.toolCallId
-              ? {
-                  ...step,
-                  label: event.toolName,
-                  ...(event.arguments !== undefined
-                    ? { arguments: event.arguments }
-                    : {}),
-                  detail:
-                    event.type === "tool_end"
-                      ? event.output
-                      : event.output || step.detail,
-                  ...(event.type === "tool_end"
-                    ? event.isError
-                      ? { isError: true, error: event.output || undefined }
-                      : { isError: undefined, error: undefined }
-                    : {}),
-                }
-              : step,
+            step.id === event.toolCallId ? nextStep : step,
           )
-        : [
-            ...message.execution.steps,
-            {
-              id: event.toolCallId,
-              kind: "tool" as const,
-              label: event.toolName,
-              detail:
-                event.type === "tool_end"
-                  ? event.output
-                  : event.output || labels.stepRunning,
-              ...(event.arguments !== undefined
-                ? { arguments: event.arguments }
-                : {}),
-              ...(event.type === "tool_end" && event.isError
-                ? { isError: true, error: event.output || undefined }
-                : {}),
-            },
-          ];
+        : [...message.execution.steps, nextStep];
       return {
         ...message,
         turnId: event.turnId ?? message.turnId,
