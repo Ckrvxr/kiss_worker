@@ -23,6 +23,11 @@ import { SettingsSelect } from "./SettingsSelect";
 import { ModelAccessPanel } from "./ModelAccessPanel";
 import { AppUpdatePanel } from "./AppUpdatePanel";
 import { EnvironmentIntegrityPanel } from "./EnvironmentIntegrityPanel";
+import { StorageInfoPanel } from "./StorageInfoPanel";
+import { MigrationRepairPanel } from "./MigrationRepairPanel";
+import { ReverseProxyPanel } from "./ReverseProxyPanel";
+import { FeedbackPanel } from "./FeedbackPanel";
+import { RemoteControlPanel } from "./RemoteControlPanel";
 import type {
   AgentClient,
   AgentModelCatalog,
@@ -33,6 +38,7 @@ export type SettingsViewProps = {
   onEntrySelect: (entryId: string) => void;
   agentBridge?: AgentClient;
   onModelCatalogChange?: (catalog: AgentModelCatalog) => void;
+  onSettingsChange?: (settings: SettingsValues) => void;
 };
 
 function SettingsNavEntry(props: {
@@ -188,33 +194,13 @@ function SettingsDetailSection(props: {
   );
 }
 
-function SettingsDevelopmentPanel() {
-  const { t } = useI18n();
-  return (
-    <section
-      aria-labelledby="settings-development-title"
-      class="settings-development"
-    >
-      <div aria-hidden="true" class="settings-development__mark">
-        …
-      </div>
-      <div>
-        <h3 id="settings-development-title">
-          {t("settings.development.title")}
-        </h3>
-        <p>{t("settings.development.description")}</p>
-      </div>
-    </section>
-  );
-}
-
 function SettingsDefaultPanel(props: {
   entry: SettingsEntry;
   values: SettingsValues;
+  agentBridge?: AgentClient;
   onChange: (control: SettingsControl, value: SettingsValue) => void;
   onAction: (control: SettingsControl) => void;
 }) {
-  const { t } = useI18n();
   return (
     <>
       <div class="settings-control-list">
@@ -230,7 +216,7 @@ function SettingsDefaultPanel(props: {
         </For>
       </div>
       <Show when={props.entry.panel === "app-update"}>
-        <AppUpdatePanel />
+        <AppUpdatePanel agentBridge={props.agentBridge} />
       </Show>
     </>
   );
@@ -247,21 +233,21 @@ export function SettingsView(props: SettingsViewProps) {
     readSettingsFromStorage(settingsGroups),
   );
   const [feedback, setFeedback] = createSignal<string>();
+  let settingsSaveChain = Promise.resolve();
+  let latestSaveId = 0;
   const filteredGroups = () => filterSettingsGroups(localizedGroups(), query());
 
-  const saveValues = (nextValues: SettingsValues) => {
-    const bridge = props.agentBridge;
-    if (bridge?.saveSettings) {
-      void bridge.saveSettings(nextValues).catch(() => {
-        setFeedback(t("settings.saveFailed"));
-      });
-      return;
-    }
-    try {
-      writeSettingsToStorage(nextValues);
-    } catch {
-      setFeedback(t("settings.saveFailed"));
-    }
+  const saveValues = (nextValues: SettingsValues): Promise<void> => {
+    const operation = settingsSaveChain.then(async () => {
+      const bridge = props.agentBridge;
+      if (bridge?.saveSettings) {
+        await bridge.saveSettings(nextValues);
+      } else {
+        writeSettingsToStorage(nextValues);
+      }
+    });
+    settingsSaveChain = operation.catch(() => undefined);
+    return operation;
   };
 
   onMount(() => {
@@ -270,7 +256,9 @@ export function SettingsView(props: SettingsViewProps) {
     void bridge
       .loadSettings()
       .then((persisted) => {
-        setValues(createSettingsValues(settingsGroups, persisted));
+        const nextValues = createSettingsValues(settingsGroups, persisted);
+        setValues(nextValues);
+        props.onSettingsChange?.(nextValues);
         if (
           persisted.language === "system" ||
           persisted.language === "zh-CN" ||
@@ -303,22 +291,37 @@ export function SettingsView(props: SettingsViewProps) {
   };
 
   const updateControl = (control: SettingsControl, value: SettingsValue) => {
+    const previousValues = values();
     if (control.id === "language") {
       setPreference(value as LocalePreference);
     }
     const nextValues = { ...values(), [control.id]: value };
     setValues(nextValues);
-    saveValues(nextValues);
+    props.onSettingsChange?.(nextValues);
     setFeedback(
       t("settings.feedbackChanged", {
         label: control.label,
         value: displayValue(control, value),
       }),
     );
+    const saveId = ++latestSaveId;
+    void saveValues(nextValues).catch(() => {
+      if (saveId !== latestSaveId) return;
+      setValues(previousValues);
+      props.onSettingsChange?.(previousValues);
+      if (
+        previousValues.language === "system" ||
+        previousValues.language === "zh-CN" ||
+        previousValues.language === "en-US"
+      ) {
+        setPreference(previousValues.language);
+      }
+      setFeedback(t("settings.saveFailed"));
+    });
   };
 
   const triggerAction = (control: SettingsControl) => {
-    setFeedback(t("settings.feedbackTriggered", { label: control.label }));
+    setFeedback(t("settings.action.completed", { label: control.label }));
   };
 
   const handleSearchKeyDown = (event: KeyboardEvent) => {
@@ -408,53 +411,68 @@ export function SettingsView(props: SettingsViewProps) {
                       {activeEntry().description}
                     </p>
                   </Show>
+                  <Show when={activeEntry().id === "oauth-api"}>
+                    <ModelAccessPanel
+                      agentBridge={props.agentBridge}
+                      onCatalogChange={props.onModelCatalogChange}
+                      onFeedback={setFeedback}
+                    />
+                  </Show>
+                  <Show when={activeEntry().id === "integrity"}>
+                    <EnvironmentIntegrityPanel
+                      agentBridge={props.agentBridge}
+                    />
+                  </Show>
+                  <Show when={activeEntry().id === "storage"}>
+                    <StorageInfoPanel agentBridge={props.agentBridge} />
+                  </Show>
+                  <Show when={activeEntry().id === "migration-repair"}>
+                    <MigrationRepairPanel agentBridge={props.agentBridge} />
+                  </Show>
+                  <Show when={activeEntry().id === "reverse-proxy"}>
+                    <ReverseProxyPanel agentBridge={props.agentBridge} />
+                  </Show>
+                  <Show when={activeEntry().id === "feedback"}>
+                    <FeedbackPanel agentBridge={props.agentBridge} />
+                  </Show>
+                  <Show when={activeEntry().id === "remote-control"}>
+                    <RemoteControlPanel
+                      agentBridge={props.agentBridge}
+                      settings={values()}
+                    />
+                  </Show>
                   <Show
-                    when={activeEntry().status === "development"}
-                    fallback={
-                      <>
-                        <Show when={activeEntry().id === "oauth-api"}>
-                          <ModelAccessPanel
-                            agentBridge={props.agentBridge}
-                            onCatalogChange={props.onModelCatalogChange}
-                            onFeedback={setFeedback}
-                          />
-                        </Show>
-                        <Show when={activeEntry().id === "integrity"}>
-                          <EnvironmentIntegrityPanel
-                            agentBridge={props.agentBridge}
-                          />
-                        </Show>
-                        <Show
-                          when={
-                            activeEntry().id !== "oauth-api" &&
-                            activeEntry().id !== "integrity"
-                          }
-                        >
-                          <SettingsDefaultPanel
-                            entry={activeEntry()}
-                            onAction={triggerAction}
-                            onChange={updateControl}
-                            values={values()}
-                          />
-                        </Show>
-                        <Show when={activeEntry().sections?.length}>
-                          <div class="settings-detail-section-list">
-                            <For each={activeEntry().sections ?? []}>
-                              {(section) => (
-                                <SettingsDetailSection
-                                  onAction={triggerAction}
-                                  onChange={updateControl}
-                                  section={section}
-                                  values={values()}
-                                />
-                              )}
-                            </For>
-                          </div>
-                        </Show>
-                      </>
+                    when={
+                      activeEntry().id !== "oauth-api" &&
+                      activeEntry().id !== "integrity" &&
+                      activeEntry().id !== "storage" &&
+                      activeEntry().id !== "migration-repair" &&
+                      activeEntry().id !== "reverse-proxy" &&
+                      activeEntry().id !== "feedback" &&
+                      activeEntry().id !== "remote-control"
                     }
                   >
-                    <SettingsDevelopmentPanel />
+                    <SettingsDefaultPanel
+                      agentBridge={props.agentBridge}
+                      entry={activeEntry()}
+                      onAction={triggerAction}
+                      onChange={updateControl}
+                      values={values()}
+                    />
+                  </Show>
+                  <Show when={activeEntry().sections?.length}>
+                    <div class="settings-detail-section-list">
+                      <For each={activeEntry().sections ?? []}>
+                        {(section) => (
+                          <SettingsDetailSection
+                            onAction={triggerAction}
+                            onChange={updateControl}
+                            section={section}
+                            values={values()}
+                          />
+                        )}
+                      </For>
+                    </div>
                   </Show>
                 </>
               )}

@@ -20,10 +20,11 @@
 
 ## 网络和协议
 
-- Node Core 默认只监听 `127.0.0.1`；非 loopback 监听需要单独的认证、设备配对和远程访问设计。
+- Node Core 本地入口默认只监听 `127.0.0.1`；远程入口只在 EasyTier 虚拟 IP 上监听，并要求已配对设备认证，不开放公网裸端口。
 - 业务请求只走 HTTP JSON + WebSocket；QWebChannel 只保留 `nativeShell` 原生能力。
 - 所有外部输入在 protocol 或应用边界校验；API 不返回 Pi SDK 对象、SQLite 行、本地密钥或内部堆栈。
 - snapshot 是初始化权威，事件按 sequence 处理；断线、缺口和重启必须重新同步。
+- 远程设备使用 5 分钟一次性 pairing token 和 30 天 session token；撤销后立即拒绝业务 API 和 WebSocket。
 
 ## 凭据和文件安全
 
@@ -39,16 +40,17 @@
 - interrupt 不把新 prompt 写入普通队列；手动停止、错误和服务重启不自动执行剩余 queued 项。
 - 启动时遗留 `running` 队列项转为 `unknown`，不自动重放可能产生副作用的操作。
 - 相同 `clientCommandId` 和相同 payload 必须幂等；相同 ID 搭配不同 payload 必须拒绝。
+- 计划时间支持 once、interval、daily、weekly；命名 trigger 精确匹配并由 SQLite 原子占用，同一任务不能被并发重复执行。
 
 ## 数据版本和兼容
 
-- 当前版本的 SQLite schema 不匹配时拒绝启动，旧文件保留，不自动迁移或覆盖。
+- `app_schema` 版本不匹配时拒绝启动，旧文件保留，不自动迁移或覆盖；已知当前版本的新增功能表缺失时，只补齐空表和索引，不改写既有会话、设置或历史数据。
 - 当前版本不读取或迁移旧 JSON/JSONC UI 数据。
 - 在版本号不变期间允许直接进行破坏式内部变更；新增迁移或兼容层必须先形成独立决策和回滚测试。
 
-## 未提供能力
+## 已知限制
 
-当前不承诺远程仓库、云同步、账号、团队权限、离线写入、自动重试、跨会话队列、Scheduled/combo 业务、完整设置持久化或正式发布流程。
+当前不承诺远程仓库、云同步、账号、团队权限、应用内细粒度权限、离线业务写入、自动重试、跨会话队列、EasyTier 二进制自动下载或正式发布流程。计划任务、能力页 combo/analysis、统计页本地套餐、完整设置持久化、反向代理状态、系统操作和远程设备管理均已有对应 Node/Web/Qt 实现；未安装 EasyTier 时远程功能保持明确不可用。
 
 ## 文档和变更标准
 
@@ -62,5 +64,5 @@
 - 运行时和启动边界：[server/src/main.ts](../server/src/main.ts)、[server/src/transport/http-server.ts](../server/src/transport/http-server.ts)。
 - 协议和命令边界：[packages/protocol/src/index.ts](../packages/protocol/src/index.ts)。
 - 窗口和响应式：[qt/src/main.cpp](../qt/src/main.cpp)、[web/src/ui/styles/global.css](../web/src/ui/styles/global.css)。
-- 队列和 MCP：`server/tests/session-queue-service.test.ts`、`server/tests/mcp-service.test.ts`、`web/tests/capabilities-view.test.tsx`。
+- 队列、计划和 MCP：`server/tests/session-queue-service.test.ts`、`server/tests/scheduled-task-service.test.ts`、`server/tests/internal-mcp-server.test.ts`、`server/tests/mcp-service.test.ts`、`web/tests/capabilities-view.test.tsx`。
 - 完整检查：`task test`、`npm run lint`、`npm run format:check`。

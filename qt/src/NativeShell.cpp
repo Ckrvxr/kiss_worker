@@ -8,12 +8,22 @@
 #include <QDesktopServices>
 #include <QDir>
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QGuiApplication>
+#include <QProcess>
+#include <QSaveFile>
+#include <QStandardPaths>
+#include <QTextStream>
 #include <QUrl>
 #include <QScreen>
 #include <QSettings>
+#include <QXmlStreamWriter>
 #include <QWindow>
 #include <utility>
+
+#if defined(Q_OS_MACOS)
+#include <unistd.h>
+#endif
 
 namespace {
 
@@ -21,6 +31,65 @@ constexpr auto kWindowGeometryKey = "window/geometry";
 constexpr auto kWindowStateKey = "window/state";
 constexpr int kDefaultWindowWidth = 1280;
 constexpr int kDefaultWindowHeight = 860;
+
+#if defined(Q_OS_MACOS)
+constexpr auto kLaunchAgentLabel = "com.kiss-worker.desktop";
+
+QString launchAgentPath() {
+  return QDir(QStandardPaths::writableLocation(QStandardPaths::HomeLocation))
+      .filePath(QStringLiteral("Library/LaunchAgents/%1.plist")
+                    .arg(QString::fromUtf8(kLaunchAgentLabel)));
+}
+
+bool writeLaunchAgent(const QString &path, const QString &program,
+                      bool enabled) {
+  QSaveFile file(path);
+  if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) return false;
+
+  QXmlStreamWriter xml(&file);
+  xml.setAutoFormatting(true);
+  xml.writeStartDocument();
+  xml.writeStartElement(QStringLiteral("plist"));
+  xml.writeAttribute(QStringLiteral("version"), QStringLiteral("1.0"));
+  xml.writeStartElement(QStringLiteral("dict"));
+  xml.writeTextElement(QStringLiteral("key"), QStringLiteral("Label"));
+  xml.writeTextElement(QStringLiteral("string"),
+                       QString::fromUtf8(kLaunchAgentLabel));
+  xml.writeTextElement(QStringLiteral("key"),
+                       QStringLiteral("ProgramArguments"));
+  xml.writeStartElement(QStringLiteral("array"));
+  xml.writeTextElement(QStringLiteral("string"), program);
+  xml.writeTextElement(QStringLiteral("string"), QStringLiteral("--background"));
+  xml.writeEndElement();
+  xml.writeTextElement(QStringLiteral("key"), QStringLiteral("RunAtLoad"));
+  if (enabled) {
+    xml.writeEmptyElement(QStringLiteral("true"));
+  } else {
+    xml.writeEmptyElement(QStringLiteral("false"));
+  }
+  xml.writeTextElement(QStringLiteral("key"),
+                       QStringLiteral("ProcessType"));
+  xml.writeTextElement(QStringLiteral("string"), QStringLiteral("Background"));
+  xml.writeEndElement();
+  xml.writeEndElement();
+  xml.writeEndDocument();
+  if (!xml.hasError() && file.commit()) {
+    QFile::setPermissions(path, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+    return true;
+  }
+  return false;
+}
+
+int launchAgentUid() { return static_cast<int>(getuid()); }
+
+void unloadLaunchAgent() {
+  QProcess::execute(
+      QStringLiteral("/bin/launchctl"),
+      {QStringLiteral("bootout"),
+       QStringLiteral("gui/%1/%2").arg(launchAgentUid()).arg(
+           QString::fromUtf8(kLaunchAgentLabel))});
+}
+#endif
 
 void centerWindow(QWidget *window) {
   if (!window) return;
@@ -60,6 +129,27 @@ void NativeShell::configureWindowChrome() {
 #endif
 }
 
+bool NativeShell::setLaunchAtLogin(bool enabled) {
+#if defined(Q_OS_MACOS)
+  const QString path = launchAgentPath();
+  const QString directory = QFileInfo(path).absolutePath();
+  if (!QDir().mkpath(directory)) return false;
+
+  unloadLaunchAgent();
+  if (!writeLaunchAgent(path, QCoreApplication::applicationFilePath(), enabled)) {
+    return false;
+  }
+  if (!enabled) return true;
+  return QProcess::execute(
+             QStringLiteral("/bin/launchctl"),
+             {QStringLiteral("bootstrap"),
+              QStringLiteral("gui/%1").arg(launchAgentUid()), path}) == 0;
+#else
+  Q_UNUSED(enabled);
+  return false;
+#endif
+}
+
 void NativeShell::setBootstrapToken(const QString &token) {
   if (m_bootstrapToken != token) {
     m_bootstrapToken = token;
@@ -69,6 +159,22 @@ void NativeShell::setBootstrapToken(const QString &token) {
 
 QString NativeShell::getBootstrapToken() const {
   return m_bootstrapToken;
+}
+
+bool NativeShell::trayVisible() const { return m_trayVisible; }
+
+bool NativeShell::trayPreviewEnabled() const { return m_trayPreviewEnabled; }
+
+void NativeShell::setTrayVisible(bool visible) {
+  if (m_trayVisible == visible) return;
+  m_trayVisible = visible;
+  emit trayVisibleChanged(m_trayVisible);
+}
+
+void NativeShell::setTrayPreviewEnabled(bool enabled) {
+  if (m_trayPreviewEnabled == enabled) return;
+  m_trayPreviewEnabled = enabled;
+  emit trayPreviewEnabledChanged(m_trayPreviewEnabled);
 }
 
 QString NativeShell::pickProjectDirectory() {
@@ -152,9 +258,13 @@ void NativeShell::applyStartupWindowMode(const QString &mode) {
     centerWindow(m_parentWindow);
   }
 
-  m_parentWindow->show();
-  m_parentWindow->raise();
-  m_parentWindow->activateWindow();
+  if (!m_startInBackground) {
+    m_parentWindow->show();
+    m_parentWindow->raise();
+    m_parentWindow->activateWindow();
+  } else {
+    m_parentWindow->hide();
+  }
   // Showing/restoring a QWidget can rebuild the native window style mask on
   // macOS, so apply the chrome after the final visibility transition too.
   configureWindowChrome();

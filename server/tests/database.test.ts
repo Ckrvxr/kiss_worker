@@ -98,6 +98,38 @@ describe("AppDatabase", () => {
     expect(reopened.getSetting("ui.locale")).toBe("zh-CN");
   });
 
+  it("repairs feature tables missing from an existing schema version", async () => {
+    const path = await databasePath();
+    const first = new AppDatabase(path);
+    first.upsertTask({
+      id: "task-before-repair",
+      title: "Existing task",
+      cwd: "/tmp/project",
+      piSessionFile: null,
+      createdAt: "2026-08-29T00:00:00.000Z",
+      updatedAt: "2026-08-29T00:00:00.000Z",
+    });
+    first.setSetting("ui.locale", "zh-CN", "2026-08-29T00:00:00.000Z");
+    first.close();
+
+    const raw = new DatabaseSync(path);
+    raw.exec(`
+      DROP TABLE scheduled_executions;
+      DROP TABLE scheduled_tasks;
+      DROP TABLE remote_pairings;
+      DROP TABLE remote_devices;
+    `);
+    raw.close();
+
+    const reopened = new AppDatabase(path);
+    databases.push(reopened);
+
+    expect(reopened.listTasks()).toHaveLength(1);
+    expect(reopened.getSetting("ui.locale")).toBe("zh-CN");
+    expect(reopened.listScheduledTasks()).toEqual([]);
+    expect(reopened.listRemoteDevices()).toEqual([]);
+  });
+
   it("persists independent skill enabled preferences across a restart", async () => {
     const path = await databasePath();
     const first = new AppDatabase(path);

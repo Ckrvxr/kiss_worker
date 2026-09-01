@@ -95,9 +95,12 @@ int main(int argc, char *argv[]) {
   }
 
   const QString serverScript = resolveServerScript();
+  const bool launchInBackground = app.arguments().contains(
+      QStringLiteral("--background"));
 
   MainWindow view;
   NativeShell nativeShell(QString(), &view);
+  nativeShell.setStartInBackground(launchInBackground);
   nativeShell.configureWindowChrome();
   view.setWindowTitle(QStringLiteral("Kiss Worker"));
   view.setMinimumSize(400, 400);
@@ -116,8 +119,8 @@ int main(int argc, char *argv[]) {
   channel.registerObject(QStringLiteral("nativeShell"), &nativeShell);
   view.page()->setWebChannel(&channel);
   QObject::connect(&view, &QWebEngineView::loadFinished,
-                   [&view, &nativeShell](bool) {
-                     view.show();
+                   [&view, &nativeShell, launchInBackground](bool) {
+                     if (!launchInBackground) view.show();
                      nativeShell.configureWindowChrome();
                    });
 
@@ -127,8 +130,17 @@ int main(int argc, char *argv[]) {
   QSystemTrayIcon trayIcon(QApplication::style()->standardIcon(QStyle::SP_ComputerIcon), &view);
   QMenu trayMenu;
   QAction *showAction = trayMenu.addAction(QStringLiteral("打开 Kiss Worker"));
+  QAction *statusAction = trayMenu.addAction(QStringLiteral("Node Core 启动中"));
+  statusAction->setEnabled(false);
   QAction *quitAction = trayMenu.addAction(QStringLiteral("退出"));
   trayIcon.setContextMenu(&trayMenu);
+
+  QObject::connect(&nativeShell, &NativeShell::trayVisibleChanged,
+                   [&trayIcon](bool visible) { trayIcon.setVisible(visible); });
+  QObject::connect(&nativeShell, &NativeShell::trayPreviewEnabledChanged,
+                   [statusAction](bool enabled) {
+                     statusAction->setVisible(enabled);
+                   });
 
   QObject::connect(showAction, &QAction::triggered, [&view]() {
     view.show();
@@ -162,13 +174,16 @@ int main(int argc, char *argv[]) {
   trayIcon.show();
 
   QObject::connect(&nodeManager, &NodeProcessManager::ready,
-                   [&view, &nativeShell](const QUrl &url, const QString &token) {
+                   [&view, &nativeShell, statusAction](const QUrl &url,
+                                                       const QString &token) {
                      nativeShell.setBootstrapToken(token);
+                     statusAction->setText(QStringLiteral("Node Core 运行中"));
                      view.load(url);
                    });
 
   QObject::connect(&nodeManager, &NodeProcessManager::errorOccurred,
-                   [&view](const QString &error) {
+                   [&view, statusAction](const QString &error) {
+                     statusAction->setText(QStringLiteral("Node Core 异常"));
                      QMessageBox::warning(
                          &view, QStringLiteral("Node Core 异常"),
                          QStringLiteral("Kiss Worker 后台服务发生故障: %1").arg(error));

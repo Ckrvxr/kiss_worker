@@ -12,6 +12,11 @@ import type {
   McpServerSnapshot,
   McpSnapshot,
   McpToolExposure,
+  ScheduledExecution,
+  ScheduledTask,
+  ScheduledTasksResponse,
+  RemotePairingResponse,
+  RemoteStatus,
   SkillCatalog,
   SessionPromptQueueItem,
 } from "./agent-contract";
@@ -43,6 +48,10 @@ export function createE2EAgentClient(): RuntimeAgentClient {
   const runningSessions = new Set<string>();
   const sessions: AgentSessionRecord[] = [];
   let settings: AgentSettings = {};
+  let scheduledSnapshot: ScheduledTasksResponse = {
+    tasks: [],
+    executions: {},
+  };
   let mcpSnapshot: McpSnapshot = {
     version: 1,
     configPath: "/tmp/kiss-worker-e2e/.pi/agent/mcp.json",
@@ -189,6 +198,59 @@ export function createE2EAgentClient(): RuntimeAgentClient {
   };
   const skillCatalogListeners = new Set<(catalog: SkillCatalog) => void>();
   const mcpSnapshotListeners = new Set<(snapshot: McpSnapshot) => void>();
+  const scheduledTaskListeners = new Set<
+    (snapshot: ScheduledTasksResponse) => void
+  >();
+  const scheduledExecutionListeners = new Set<
+    (execution: ScheduledExecution) => void
+  >();
+
+  const emitScheduled = () => {
+    for (const listener of scheduledTaskListeners) listener(scheduledSnapshot);
+  };
+
+  const createScheduledTask = async (input: {
+    taskId?: string;
+    title: string;
+    instruction: string;
+    cwd: string;
+    schedule: ScheduledTask["schedule"];
+  }): Promise<ScheduledTask> => {
+    const timestamp = new Date().toISOString();
+    const nextRunAt =
+      input.schedule.kind === "once"
+        ? (input.schedule.runAt ?? null)
+        : input.schedule.kind === "trigger"
+          ? null
+          : new Date(
+              Date.now() +
+                (input.schedule.kind === "interval"
+                  ? (input.schedule.intervalMinutes ?? 60) * 60_000
+                  : 24 * 60 * 60_000),
+            ).toISOString();
+    const task: ScheduledTask = {
+      id: (input.taskId ?? `e2e-scheduled-${Date.now()}`) as never,
+      title: input.title.trim(),
+      instruction: input.instruction.trim(),
+      cwd: input.cwd.trim(),
+      schedule: input.schedule,
+      status:
+        nextRunAt || input.schedule.kind === "trigger" ? "active" : "completed",
+      nextRunAt,
+      lastRunAt: null,
+      createdAt: timestamp,
+      updatedAt: timestamp,
+    };
+    scheduledSnapshot = {
+      ...scheduledSnapshot,
+      tasks: [
+        task,
+        ...scheduledSnapshot.tasks.filter((item) => item.id !== task.id),
+      ],
+    };
+    emitScheduled();
+    return task;
+  };
 
   const emitMcp = () => {
     mcpSnapshot = {
@@ -212,6 +274,17 @@ export function createE2EAgentClient(): RuntimeAgentClient {
   const getContextSnapshot = async (): Promise<ContextSnapshot> =>
     contextSnapshot;
 
+  const getRemoteStatus = async (): Promise<RemoteStatus> => ({
+    enabled: false,
+    state: "disabled",
+    easytierAvailable: false,
+    configured: false,
+    port: 4011,
+    pairingAvailable: false,
+    checkedAt: new Date().toISOString(),
+    devices: [],
+  });
+
   return {
     listSessions: async () => [...sessions],
     suggestNewSessionFolder: async () => "/tmp/kiss-worker-e2e-project",
@@ -225,6 +298,139 @@ export function createE2EAgentClient(): RuntimeAgentClient {
     loadSettings: async () => ({ ...settings }),
     saveSettings: async (nextSettings) => {
       settings = { ...nextSettings };
+    },
+    getRemoteStatus,
+    createRemotePairing: async (): Promise<RemotePairingResponse> => {
+      throw new Error("EasyTier is unavailable in the browser test client");
+    },
+    renameRemoteDevice: getRemoteStatus,
+    revokeRemoteDevice: getRemoteStatus,
+    getScheduledTasks: async () => scheduledSnapshot,
+    createScheduledTask,
+    updateScheduledTask: async (input) => {
+      const existing = scheduledSnapshot.tasks.find(
+        (task) => task.id === input.taskId,
+      );
+      if (!existing) throw new Error("Scheduled task not found");
+      return createScheduledTask({ ...input, taskId: existing.id });
+    },
+    setScheduledTaskStatus: async ({ taskId, status }) => {
+      const task = scheduledSnapshot.tasks.find((item) => item.id === taskId);
+      if (!task) throw new Error("Scheduled task not found");
+      const updated = { ...task, status, updatedAt: new Date().toISOString() };
+      scheduledSnapshot = {
+        ...scheduledSnapshot,
+        tasks: scheduledSnapshot.tasks.map((item) =>
+          item.id === taskId ? updated : item,
+        ),
+      };
+      emitScheduled();
+      return updated;
+    },
+    deleteScheduledTask: async (taskId) => {
+      scheduledSnapshot = {
+        ...scheduledSnapshot,
+        tasks: scheduledSnapshot.tasks.filter((task) => task.id !== taskId),
+      };
+      emitScheduled();
+    },
+    runScheduledTask: async (taskId) => {
+      const task = scheduledSnapshot.tasks.find((item) => item.id === taskId);
+      if (!task) throw new Error("Scheduled task not found");
+      const timestamp = new Date().toISOString();
+      const existingExecutions =
+        scheduledSnapshot.executions as unknown as Record<
+          string,
+          ScheduledExecution[]
+        >;
+      const execution: ScheduledExecution = {
+        id: `e2e-execution-${Date.now()}` as never,
+        taskId: task.id,
+        status: "succeeded",
+        startedAt: timestamp,
+        finishedAt: timestamp,
+      };
+      scheduledSnapshot = {
+        tasks: scheduledSnapshot.tasks.map((item) =>
+          item.id === taskId
+            ? {
+                ...item,
+                lastRunAt: timestamp,
+                lastExecutionStatus: "succeeded",
+                updatedAt: timestamp,
+              }
+            : item,
+        ),
+        executions: {
+          ...scheduledSnapshot.executions,
+          [String(task.id)]: [
+            execution,
+            ...(existingExecutions[String(task.id)] ?? []),
+          ],
+        } as never,
+      };
+      for (const listener of scheduledExecutionListeners) listener(execution);
+      emitScheduled();
+      return execution;
+    },
+    triggerScheduledTasks: async (trigger) => {
+      const executions: ScheduledExecution[] = [];
+      for (const task of scheduledSnapshot.tasks.filter(
+        (item) =>
+          item.status === "active" &&
+          item.schedule.kind === "trigger" &&
+          item.schedule.trigger === trigger,
+      )) {
+        executions.push(
+          await (async () => {
+            const timestamp = new Date().toISOString();
+            const execution: ScheduledExecution = {
+              id: `e2e-execution-${Date.now()}-${executions.length}` as never,
+              taskId: task.id,
+              status: "succeeded",
+              startedAt: timestamp,
+              finishedAt: timestamp,
+            };
+            const existingExecutions =
+              scheduledSnapshot.executions as unknown as Record<
+                string,
+                ScheduledExecution[]
+              >;
+            scheduledSnapshot = {
+              tasks: scheduledSnapshot.tasks.map((item) =>
+                item.id === task.id
+                  ? {
+                      ...item,
+                      lastRunAt: timestamp,
+                      lastExecutionStatus: "succeeded",
+                      updatedAt: timestamp,
+                    }
+                  : item,
+              ),
+              executions: {
+                ...scheduledSnapshot.executions,
+                [String(task.id)]: [
+                  execution,
+                  ...(existingExecutions[String(task.id)] ?? []),
+                ],
+              } as never,
+            };
+            for (const listener of scheduledExecutionListeners)
+              listener(execution);
+            emitScheduled();
+            return execution;
+          })(),
+        );
+      }
+      return executions;
+    },
+    subscribeScheduledTasks: (listener) => {
+      scheduledTaskListeners.add(listener);
+      return () => scheduledTaskListeners.delete(listener);
+    },
+    subscribeScheduledExecutions: (listener) => {
+      scheduledExecutionListeners.add(listener);
+      return () => scheduledExecutionListeners.delete(listener);
     },
     getContextSnapshot,
     saveAgentsFile: async ({ content }) => {

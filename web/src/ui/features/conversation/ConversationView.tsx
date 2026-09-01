@@ -34,6 +34,7 @@ import type {
   AgentEvent,
   AgentModel,
   AgentProvider,
+  AgentSettings,
   SessionPromptQueueItem,
   ThinkingLevel,
 } from "../../../client/agent-contract";
@@ -49,6 +50,7 @@ export type ConversationViewProps = {
   onModelChange?: (model: AgentModel) => void;
   onThinkingChange?: (level: ThinkingLevel) => void;
   onOpenFailed?: (sessionId: string) => boolean;
+  settings?: AgentSettings;
 };
 
 export function ConversationView(props: ConversationViewProps) {
@@ -104,6 +106,7 @@ export function ConversationView(props: ConversationViewProps) {
   const scheduleScrollToLatest = () => {
     if (
       !messageList ||
+      props.settings?.["auto-scroll"] === false ||
       !followsLatestOutput ||
       scrollFrameId !== undefined ||
       scrollFallbackQueued
@@ -522,7 +525,9 @@ export function ConversationView(props: ConversationViewProps) {
   };
 
   return (
-    <main class="conversation-view">
+    <main
+      class={`conversation-view${props.settings?.["message-density"] === "compact" ? " conversation-view--compact" : ""}`}
+    >
       <div class="conversation-view__body">
         <section
           aria-label={t("conversation.aria")}
@@ -548,6 +553,7 @@ export function ConversationView(props: ConversationViewProps) {
                       ).message
                     }
                     onToggleExecution={toggleMessageExecution}
+                    showExecution={props.settings?.["show-execution"] !== false}
                   />
                 }
               >

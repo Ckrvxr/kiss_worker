@@ -11,6 +11,9 @@ export interface NativeShell {
   hideWindow?: () => void;
   quitApp?: () => void;
   applyStartupWindowMode?: (mode: StartupWindowMode) => void | Promise<void>;
+  setLaunchAtLogin?: (enabled: boolean) => boolean | Promise<boolean>;
+  setTrayVisible?: (visible: boolean) => void | Promise<void>;
+  setTrayPreviewEnabled?: (enabled: boolean) => void | Promise<void>;
   openUserSkillsDirectory?: () => boolean | void | Promise<boolean | void>;
   openApplicationSkillsDirectory?: () =>
     boolean | void | Promise<boolean | void>;

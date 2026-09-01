@@ -1,5 +1,6 @@
 import {
   createMcpAdapter,
+  registerMcpServer,
   MCP_STATUS_EVENT,
   MCP_TOOL_APPROVAL_REQUEST_EVENT,
 } from "pi-mcp-adapter";
@@ -24,6 +25,20 @@ type PiExtension = {
  */
 export default function kissWorkerMcpExtension(pi: PiExtension): void {
   createMcpAdapter()(pi as never);
+  const internalUrl = process.env.KISS_WORKER_INTERNAL_MCP_URL;
+  const internalToken = process.env.KISS_WORKER_INTERNAL_MCP_TOKEN;
+  const internalRegistration =
+    internalUrl && internalToken
+      ? registerMcpServer({
+          pi: pi as never,
+          name: "kiss_worker_internal",
+          definition: {
+            url: internalUrl,
+            headers: { Authorization: `Bearer ${internalToken}` },
+            lifecycle: "keep-alive",
+          },
+        })
+      : undefined;
   const unsubscribeStatus = pi.events.on(MCP_STATUS_EVENT, (snapshot) => {
     pi.events.emit(KISS_MCP_STATUS_EVENT, snapshot);
   });
@@ -37,6 +52,7 @@ export default function kissWorkerMcpExtension(pi: PiExtension): void {
   // cleanup also keeps old bridge instances harmless if an older Pi runtime
   // does not track event-bus subscriptions for extension factories.
   pi.on("session_shutdown", () => {
+    void internalRegistration?.dispose();
     unsubscribeStatus();
     unsubscribeApproval();
   });

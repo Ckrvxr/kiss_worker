@@ -12,14 +12,25 @@ import type {
   AgentSettings,
   ContextSnapshot,
   ContextPromptModuleId,
+  EnvironmentMaintenanceStatus,
   McpAuthStartResult,
   McpServerConfig,
   McpSnapshot,
   McpToolExposure,
+  ReverseProxyStatus,
+  RemotePairingResponse,
+  RemoteStatus,
+  ScheduledExecution,
+  ScheduledTask,
+  ScheduledTaskSchedule,
+  ScheduledTaskStatus,
+  ScheduledTasksResponse,
   EnvironmentIntegrityResponse,
   SkillCatalog,
+  StorageInfoResponse,
   StatisticsResponse,
   ThinkingLevel,
+  UpdateStatus,
 } from "./agent-contract";
 import { resolveNativeShell } from "../native/native-shell";
 import {
@@ -28,17 +39,26 @@ import {
   AppSnapshotSchema,
   CommandReceiptSchema,
   ContextSnapshotSchema,
+  EnvironmentMaintenanceStatusSchema,
   EnvironmentIntegrityResponseSchema,
   FolderSuggestionSchema,
   RecentEventsResponseSchema,
+  ReverseProxyStatusSchema,
+  RemotePairingResponseSchema,
+  RemoteStatusSchema,
   McpSnapshotSchema,
   ServerEventSchema,
   SessionIdSchema,
   SessionQueueUpdatedPayloadSchema,
   SessionPromptDispatchSchema,
   SkillCatalogSchema,
+  ScheduledExecutionSchema,
+  ScheduledTaskSchema,
+  ScheduledTasksResponseSchema,
+  StorageInfoResponseSchema,
   StatisticsResponseSchema,
   TurnIdSchema,
+  UpdateStatusSchema,
 } from "@kiss-worker/protocol";
 import { Value } from "typebox/value";
 import type {
@@ -62,6 +82,7 @@ export class NetworkAgentClient implements AgentClient {
     (update: AgentSessionQueueUpdate) => void
   >();
   private readonly baseUrl: string;
+  private readonly pairingToken: string;
   private ws: WebSocket | null = null;
   private serverInstanceId: string = "";
   private sessionToken: string = "";
@@ -79,12 +100,54 @@ export class NetworkAgentClient implements AgentClient {
     } else {
       this.baseUrl = "http://127.0.0.1:4173";
     }
+    const fragment =
+      typeof window !== "undefined" && window.location.hash.startsWith("#")
+        ? new URLSearchParams(window.location.hash.slice(1))
+        : null;
+    this.pairingToken =
+      typeof window !== "undefined" &&
+      window.location.pathname.startsWith("/pair")
+        ? (fragment?.get("token")?.trim() ?? "")
+        : "";
   }
 
   async initialize(): Promise<void> {
-    await this.authenticate();
+    if (this.pairingToken) await this.exchangeRemotePairing();
+    else await this.authenticate();
     this.connectWebSocket();
     await this.fetchSnapshot();
+  }
+
+  private async exchangeRemotePairing(): Promise<void> {
+    const response = await fetch(
+      `${this.baseUrl}/api/remote/pairing/exchange`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        credentials: "include",
+        body: JSON.stringify({
+          token: this.pairingToken,
+          deviceName:
+            typeof navigator !== "undefined"
+              ? navigator.userAgent.slice(0, 96)
+              : "PWA",
+          platform: "pwa",
+        }),
+      },
+    );
+    if (!response.ok) {
+      throw new Error(`Remote pairing failed: HTTP ${response.status}`);
+    }
+    const body = (await response.json()) as { sessionToken?: unknown };
+    if (typeof body.sessionToken === "string" && body.sessionToken) {
+      this.sessionToken = body.sessionToken;
+    }
+    if (typeof window !== "undefined") {
+      window.history.replaceState({}, "", "/");
+    }
   }
 
   private async authenticate(): Promise<void> {
@@ -158,10 +221,7 @@ export class NetworkAgentClient implements AgentClient {
 
     const wsProtocol = this.baseUrl.startsWith("https") ? "wss" : "ws";
     const host = this.baseUrl.replace(/^https?:\/\//, "");
-    const tokenParam = this.sessionToken
-      ? `?token=${encodeURIComponent(this.sessionToken)}`
-      : "";
-    const wsUrl = `${wsProtocol}://${host}/api/events${tokenParam}`;
+    const wsUrl = `${wsProtocol}://${host}/api/events`;
 
     try {
       this.ws = new WebSocket(wsUrl);
@@ -234,6 +294,12 @@ export class NetworkAgentClient implements AgentClient {
   private readonly mcpSnapshotListeners = new Set<
     (snapshot: McpSnapshot) => void
   >();
+  private readonly scheduledTaskListeners = new Set<
+    (snapshot: ScheduledTasksResponse) => void
+  >();
+  private readonly scheduledExecutionListeners = new Set<
+    (execution: ScheduledExecution) => void
+  >();
 
   private dispatchServerEvent(serverEvent: ServerEvent): void {
     if (serverEvent.type === "session.updated") {
@@ -267,6 +333,19 @@ export class NetworkAgentClient implements AgentClient {
     } else if (serverEvent.type === "mcp.updated") {
       const snapshot = Value.Parse(McpSnapshotSchema, serverEvent.payload);
       for (const listener of this.mcpSnapshotListeners) listener(snapshot);
+    } else if (serverEvent.type === "scheduled.updated") {
+      const snapshot = Value.Parse(
+        ScheduledTasksResponseSchema,
+        serverEvent.payload,
+      );
+      for (const listener of this.scheduledTaskListeners) listener(snapshot);
+    } else if (serverEvent.type === "scheduled.execution.updated") {
+      const execution = Value.Parse(
+        ScheduledExecutionSchema,
+        serverEvent.payload,
+      );
+      for (const listener of this.scheduledExecutionListeners)
+        listener(execution);
     }
   }
 
@@ -579,6 +658,178 @@ export class NetworkAgentClient implements AgentClient {
       EnvironmentIntegrityResponseSchema,
       await this.get<unknown>("/api/environment/integrity"),
     );
+  }
+
+  async getStorageInfo(): Promise<StorageInfoResponse> {
+    return Value.Parse(
+      StorageInfoResponseSchema,
+      await this.get<unknown>("/api/environment/storage"),
+    );
+  }
+
+  async getUpdateStatus(): Promise<UpdateStatus> {
+    return Value.Parse(
+      UpdateStatusSchema,
+      await this.get<unknown>("/api/update/status"),
+    );
+  }
+
+  async getEnvironmentMaintenance(): Promise<EnvironmentMaintenanceStatus> {
+    return Value.Parse(
+      EnvironmentMaintenanceStatusSchema,
+      await this.get<unknown>("/api/environment/maintenance"),
+    );
+  }
+
+  async repairEnvironment(): Promise<EnvironmentMaintenanceStatus> {
+    return Value.Parse(
+      EnvironmentMaintenanceStatusSchema,
+      await this.post<unknown>("/api/environment/maintenance/repair", {}),
+    );
+  }
+
+  async getReverseProxyStatus(): Promise<ReverseProxyStatus> {
+    return Value.Parse(
+      ReverseProxyStatusSchema,
+      await this.get<unknown>("/api/reverse-proxy/status"),
+    );
+  }
+
+  async getRemoteStatus(): Promise<RemoteStatus> {
+    return Value.Parse(
+      RemoteStatusSchema,
+      await this.get<unknown>("/api/remote/status"),
+    );
+  }
+
+  async createRemotePairing(): Promise<RemotePairingResponse> {
+    return Value.Parse(
+      RemotePairingResponseSchema,
+      await this.post<unknown>("/api/remote/pairing", {}),
+    );
+  }
+
+  async renameRemoteDevice(input: {
+    deviceId: string;
+    name: string;
+  }): Promise<RemoteStatus> {
+    return Value.Parse(
+      RemoteStatusSchema,
+      await this.command({
+        type: "remote.device.rename",
+        deviceId: input.deviceId as never,
+        name: input.name,
+      }),
+    );
+  }
+
+  async revokeRemoteDevice(deviceId: string): Promise<RemoteStatus> {
+    return Value.Parse(
+      RemoteStatusSchema,
+      await this.command({
+        type: "remote.device.revoke",
+        deviceId: deviceId as never,
+      }),
+    );
+  }
+
+  async getScheduledTasks(): Promise<ScheduledTasksResponse> {
+    return Value.Parse(
+      ScheduledTasksResponseSchema,
+      await this.get<unknown>("/api/scheduled-tasks"),
+    );
+  }
+
+  async createScheduledTask(input: {
+    taskId?: string;
+    title: string;
+    instruction: string;
+    cwd: string;
+    schedule: ScheduledTaskSchedule;
+  }): Promise<ScheduledTask> {
+    const { taskId, ...payload } = input;
+    return Value.Parse(
+      ScheduledTaskSchema,
+      await this.command({
+        type: "scheduled-task.create",
+        ...payload,
+        ...(taskId ? { taskId: taskId as never } : {}),
+      }),
+    );
+  }
+
+  async updateScheduledTask(input: {
+    taskId: string;
+    title: string;
+    instruction: string;
+    cwd: string;
+    schedule: ScheduledTaskSchedule;
+  }): Promise<ScheduledTask> {
+    const { taskId, ...payload } = input;
+    return Value.Parse(
+      ScheduledTaskSchema,
+      await this.command({
+        type: "scheduled-task.update",
+        ...payload,
+        taskId: taskId as never,
+      }),
+    );
+  }
+
+  async setScheduledTaskStatus(input: {
+    taskId: string;
+    status: Extract<ScheduledTaskStatus, "active" | "paused">;
+  }): Promise<ScheduledTask> {
+    return Value.Parse(
+      ScheduledTaskSchema,
+      await this.command({
+        type: "scheduled-task.set-status",
+        taskId: input.taskId as never,
+        status: input.status,
+      }),
+    );
+  }
+
+  async deleteScheduledTask(taskId: string): Promise<void> {
+    await this.command({
+      type: "scheduled-task.delete",
+      taskId: taskId as never,
+    });
+  }
+
+  async runScheduledTask(taskId: string): Promise<ScheduledExecution> {
+    return Value.Parse(
+      ScheduledExecutionSchema,
+      await this.command({
+        type: "scheduled-task.run-now",
+        taskId: taskId as never,
+      }),
+    );
+  }
+
+  async triggerScheduledTasks(trigger: string): Promise<ScheduledExecution[]> {
+    const result = await this.command({
+      type: "scheduled-task.trigger",
+      trigger,
+    });
+    if (!Array.isArray(result)) throw new Error("Invalid trigger result");
+    return result.map((execution) =>
+      Value.Parse(ScheduledExecutionSchema, execution),
+    );
+  }
+
+  subscribeScheduledTasks(
+    listener: (snapshot: ScheduledTasksResponse) => void,
+  ): () => void {
+    this.scheduledTaskListeners.add(listener);
+    return () => this.scheduledTaskListeners.delete(listener);
+  }
+
+  subscribeScheduledExecutions(
+    listener: (execution: ScheduledExecution) => void,
+  ): () => void {
+    this.scheduledExecutionListeners.add(listener);
+    return () => this.scheduledExecutionListeners.delete(listener);
   }
 
   async getSkillCatalog(): Promise<SkillCatalog> {

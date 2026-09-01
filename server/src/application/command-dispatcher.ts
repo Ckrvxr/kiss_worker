@@ -9,6 +9,12 @@ import type {
   McpCommandPort,
   SettingsCommand,
   SettingsCommandPort,
+  ScheduledCommand,
+  ScheduledCommandPort,
+  RemoteCommand,
+  RemoteCommandPort,
+  SystemCommand,
+  SystemCommandPort,
   SessionCommand,
   SessionCommandPort,
 } from "./command-ports.js";
@@ -16,6 +22,9 @@ import type {
 export class CommandDispatcher implements CommandDispatchPort {
   readonly #sessionCommands: SessionCommandPort;
   readonly #settingsCommands: SettingsCommandPort;
+  readonly #scheduledCommands: ScheduledCommandPort | undefined;
+  readonly #systemCommands: SystemCommandPort | undefined;
+  readonly #remoteCommands: RemoteCommandPort | undefined;
   readonly #modelCommands: ModelCommandPort;
   readonly #mcpCommands: McpCommandPort | undefined;
   readonly #contextCommands: ContextCommandPort | undefined;
@@ -26,12 +35,18 @@ export class CommandDispatcher implements CommandDispatchPort {
     modelCommands: ModelCommandPort,
     mcpCommands?: McpCommandPort,
     contextCommands?: ContextCommandPort,
+    scheduledCommands?: ScheduledCommandPort,
+    systemCommands?: SystemCommandPort,
+    remoteCommands?: RemoteCommandPort,
   ) {
     this.#sessionCommands = sessionCommands;
     this.#settingsCommands = settingsCommands;
     this.#modelCommands = modelCommands;
     this.#mcpCommands = mcpCommands;
     this.#contextCommands = contextCommands;
+    this.#scheduledCommands = scheduledCommands;
+    this.#systemCommands = systemCommands;
+    this.#remoteCommands = remoteCommands;
   }
 
   dispatch(command: OfficialCommand): Promise<unknown> {
@@ -46,6 +61,21 @@ export class CommandDispatcher implements CommandDispatchPort {
     }
     if (command.type.startsWith("model.")) {
       return this.#modelCommands.dispatch(command as ModelCommand);
+    }
+    if (command.type.startsWith("scheduled-task.")) {
+      if (!this.#scheduledCommands)
+        throw new Error("Scheduled task management unavailable");
+      return this.#scheduledCommands.dispatch(command as ScheduledCommand);
+    }
+    if (command.type.startsWith("system.")) {
+      if (!this.#systemCommands)
+        throw new Error("System operations unavailable");
+      return this.#systemCommands.dispatch(command as SystemCommand);
+    }
+    if (command.type.startsWith("remote.")) {
+      if (!this.#remoteCommands)
+        throw new Error("Remote device management unavailable");
+      return this.#remoteCommands.dispatch(command as RemoteCommand);
     }
     if (command.type.startsWith("mcp.")) {
       if (!this.#mcpCommands) throw new Error("MCP management unavailable");

@@ -26,8 +26,13 @@ export type SettingsEntry = {
   description: string;
   group: SettingsGroupId;
   controls: readonly SettingsControl[];
-  status?: "development";
-  panel?: "app-update";
+  panel?:
+    | "app-update"
+    | "storage"
+    | "migration-repair"
+    | "feedback"
+    | "reverse-proxy"
+    | "remote-control";
   children?: readonly SettingsEntry[];
   sections?: readonly SettingsSection[];
 };
@@ -39,11 +44,11 @@ export type SettingsGroup = {
 };
 
 const settingsControls = {
-  action(id: string, label: string, actionLabel = "查看演示") {
+  action(id: string, label: string, actionLabel = "执行") {
     return {
       id,
       label,
-      description: "仅用于展示交互反馈，不会执行真实操作。",
+      description: "执行真实操作，并显示 Node Core 返回的结果。",
       kind: "action" as const,
       actionLabel,
     };
@@ -111,12 +116,7 @@ export const settingsGroups: readonly SettingsGroup[] = [
             ["restore-last", "default"],
             "default",
           ),
-          settingsControls.select(
-            "startup-session",
-            "启动时默认会话",
-            ["new-session", "last-session"],
-            "new-session",
-          ),
+          settingsControls.toggle("launch-at-login", "登录时自动启动"),
         ],
         panel: "app-update",
       },
@@ -125,8 +125,10 @@ export const settingsGroups: readonly SettingsGroup[] = [
         label: "行为",
         description: "调整应用在日常操作中的响应方式。",
         group: "ui",
-        controls: [],
-        status: "development",
+        controls: [
+          settingsControls.toggle("smart-suggestions", "显示智能建议", true),
+          settingsControls.toggle("animations", "启用短动效", true),
+        ],
       },
       {
         id: "appearance",
@@ -134,21 +136,37 @@ export const settingsGroups: readonly SettingsGroup[] = [
         description: "管理主题和引导提示。",
         group: "ui",
         controls: [
-          settingsControls.select("theme", "主题", ["奶油绿", "跟随系统"]),
+          settingsControls.select("theme", "主题", ["creamGreen", "system"]),
           settingsControls.toggle("show-tips", "显示操作提示", true),
         ],
         sections: [
           {
             id: "home",
             label: "主页",
-            description: "设置打开应用时的起始页面。",
-            controls: [],
+            description: "设置应用启动后打开主页还是最近会话。",
+            controls: [
+              settingsControls.select(
+                "start-page",
+                "启动后打开",
+                ["home", "last-session"],
+                "home",
+              ),
+              settingsControls.toggle("welcome-message", "显示欢迎语", true),
+            ],
           },
           {
             id: "sidebar",
             label: "侧栏",
-            description: "预览侧栏显示和导航偏好。",
-            controls: [],
+            description: "调整侧栏宽度和会话搜索入口。",
+            controls: [
+              settingsControls.select(
+                "sidebar-width",
+                "默认宽度",
+                ["compact", "default", "wide"],
+                "default",
+              ),
+              settingsControls.toggle("sidebar-search", "显示搜索入口", true),
+            ],
           },
           {
             id: "conversation",
@@ -156,9 +174,11 @@ export const settingsGroups: readonly SettingsGroup[] = [
             description: "调整消息流和执行过程的展示方式。",
             controls: [
               settingsControls.select("message-density", "消息密度", [
-                "舒适",
-                "紧凑",
+                "comfortable",
+                "compact",
               ]),
+              settingsControls.toggle("auto-scroll", "自动滚动", true),
+              settingsControls.toggle("show-execution", "显示执行过程", true),
             ],
           },
         ],
@@ -166,10 +186,12 @@ export const settingsGroups: readonly SettingsGroup[] = [
       {
         id: "tray",
         label: "托盘",
-        description: "预览桌面托盘入口的显示方式。",
+        description: "控制 macOS 托盘入口和运行状态预览。",
         group: "ui",
-        controls: [],
-        status: "development",
+        controls: [
+          settingsControls.toggle("tray-icon", "显示托盘图标", true),
+          settingsControls.toggle("tray-preview", "显示运行状态预览", true),
+        ],
       },
     ],
   },
@@ -188,10 +210,17 @@ export const settingsGroups: readonly SettingsGroup[] = [
       {
         id: "reverse-proxy",
         label: "反向代理",
-        description: "预览 OpenAI-compatible 反向代理入口。",
+        description: "提供给兼容 OpenAI API 客户端的本机入口。",
         group: "model",
-        controls: [],
-        status: "development",
+        controls: [
+          settingsControls.text(
+            "proxy-url",
+            "代理地址",
+            "http://127.0.0.1:4010",
+          ),
+          settingsControls.toggle("proxy-enabled", "启用反向代理", false),
+        ],
+        panel: "reverse-proxy",
       },
     ],
   },
@@ -202,10 +231,10 @@ export const settingsGroups: readonly SettingsGroup[] = [
       {
         id: "storage",
         label: "存储",
-        description: "预览应用私有存储和 session 管理说明。",
+        description: "查看应用私有存储位置、容量和文件数量。",
         group: "environment",
         controls: [],
-        status: "development",
+        panel: "storage",
       },
       {
         id: "integrity",
@@ -217,28 +246,49 @@ export const settingsGroups: readonly SettingsGroup[] = [
       {
         id: "migration-repair",
         label: "迁移与修复",
-        description: "预览配置迁移和运行环境修复入口。",
+        description: "检查当前版本数据状态并提供可解释的修复结果。",
         group: "environment",
         controls: [],
-        status: "development",
+        panel: "migration-repair",
+      },
+      {
+        id: "remote-control",
+        label: "远程控制",
+        description: "通过 EasyTier 和一次性二维码安全连接移动设备。",
+        group: "environment",
+        controls: [
+          settingsControls.toggle("remote-enabled", "启用远程控制", false),
+          settingsControls.text("easytier-ip", "EasyTier 虚拟 IP", ""),
+          settingsControls.text(
+            "easytier-network-name",
+            "EasyTier 网络名称",
+            "",
+          ),
+          settingsControls.text("easytier-peers", "EasyTier 引导节点", ""),
+          settingsControls.text("remote-port", "远程服务端口", "4011"),
+        ],
+        panel: "remote-control",
       },
       {
         id: "debug",
         label: "调试",
-        description: "预览开发调试选项。",
+        description: "控制本地日志详细程度，不会把凭据和完整提示词写入日志。",
         group: "environment",
         controls: [
-          settingsControls.select("log-level", "日志级别", ["标准", "详细"]),
+          settingsControls.select("log-level", "日志级别", [
+            "standard",
+            "verbose",
+          ]),
           settingsControls.toggle("debug-mode", "启用调试模式"),
         ],
       },
       {
         id: "feedback",
         label: "反馈",
-        description: "预览反馈入口和问题描述。",
+        description: "生成可复制的本地诊断摘要，内容会自动去除敏感值。",
         group: "environment",
         controls: [],
-        status: "development",
+        panel: "feedback",
       },
     ],
   },
@@ -248,8 +298,6 @@ export const defaultSettingsEntryId = "general";
 
 const optionKeyByValue: Record<string, string> = {
   简体中文: "zh",
-  需要确认: "confirm",
-  直接执行: "direct",
   奶油绿: "creamGreen",
   跟随系统: "followSystem",
   舒适: "comfortable",
@@ -257,23 +305,27 @@ const optionKeyByValue: Record<string, string> = {
   Home: "home",
   上次会话: "lastSession",
   标准: "standard",
+  standard: "standard",
   宽: "wide",
   "restore-last": "restoreLast",
   default: "default",
+  system: "followSystem",
+  creamGreen: "creamGreen",
+  comfortable: "comfortable",
+  compact: "compact",
+  home: "home",
+  wide: "wide",
   "new-session": "newSession",
   "last-session": "lastSession",
   未配置: "unconfigured",
-  演示在线: "demoOnline",
-  演示可用: "demoAvailable",
   low: "low",
   medium: "medium",
   high: "high",
-  演示正常: "demoNormal",
   尚未检查: "notChecked",
-  演示通过: "demoPassed",
   无需迁移: "noMigration",
   待处理: "pending",
   详细: "verbose",
+  verbose: "verbose",
 };
 
 function localizeControl(
@@ -281,10 +333,14 @@ function localizeControl(
   t: Translate,
 ): SettingsControl {
   const optionLabels = control.options?.map((option) => {
+    const optionKey =
+      control.id === "sidebar-width" && option === "default"
+        ? "sidebarDefault"
+        : (optionKeyByValue[option] ?? option);
     const key =
       control.id === "language"
         ? `settings.option.language.${option}`
-        : `settings.option.${optionKeyByValue[option] ?? option}`;
+        : `settings.option.${optionKey}`;
     return t(key, undefined, option);
   });
   const defaultDescription = t(

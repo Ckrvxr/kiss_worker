@@ -13,7 +13,7 @@ import {
   resolveStartupRoute,
 } from "../features/settings/settings-state";
 import { SettingsView } from "../features/settings/SettingsView";
-import { DevelopmentView } from "../features/shell/DevelopmentView";
+import { ScheduledView } from "../features/scheduled/ScheduledView";
 import { CapabilitiesView } from "../features/capabilities/CapabilitiesView";
 import { StatisticsView } from "../features/statistics/StatisticsView";
 import { createAppRouter } from "./app-router";
@@ -63,6 +63,9 @@ export function App(props: AppProps) {
     DEFAULT_PROJECT_FOLDER,
   );
   const [storageError, setStorageError] = createSignal<string>();
+  const [settings, setSettings] = createSignal<AgentSettings>(
+    props.initialSettings ?? {},
+  );
   const [modelCatalog, setModelCatalog] = createSignal<AgentModelCatalog>({
     providers: [],
     providerPresets: [],
@@ -459,9 +462,41 @@ export function App(props: AppProps) {
 
   const capabilitiesPage = () => router.route().name === "capabilities";
 
+  const themePreference = () => {
+    const value = settings().theme;
+    if (value === "system" || value === "跟随系统") return "system";
+    return "creamGreen";
+  };
+
+  const animationsEnabled = () => settings().animations !== false;
+  const settingsChanged = (next: AgentSettings) => {
+    setSettings({ ...next });
+    void window.nativeShell?.setLaunchAtLogin?.(
+      next["launch-at-login"] === true,
+    );
+    void window.nativeShell?.setTrayVisible?.(next["tray-icon"] !== false);
+    void window.nativeShell?.setTrayPreviewEnabled?.(
+      next["tray-preview"] !== false,
+    );
+  };
+
+  onMount(() => {
+    if (
+      props.initialSettings !== undefined ||
+      !props.agentBridge.loadSettings
+    ) {
+      return;
+    }
+    void props.agentBridge
+      .loadSettings()
+      .then((loaded) => setSettings(loaded))
+      .catch(() => undefined);
+  });
+
   return (
     <div
-      class={`app-shell${isMacOSPlatform() ? " app-shell--macos" : ""}`}
+      class={`app-shell${isMacOSPlatform() ? " app-shell--macos" : ""}${animationsEnabled() ? "" : " app-shell--no-animations"}`}
+      data-theme={themePreference()}
       onContextMenu={suppressUnboundContextMenu}
       onPointerDown={beginWindowMove}
     >
@@ -471,6 +506,7 @@ export function App(props: AppProps) {
         activePage={activePage()}
         onSessionSelect={openPersistedSession}
         onSessionDelete={deleteSession}
+        settings={settings()}
         onNewChat={goHome}
         onScheduled={() => openDevelopmentPage("scheduled")}
         onCapabilities={openCapabilities}
@@ -492,6 +528,9 @@ export function App(props: AppProps) {
             picker={props.folderPicker}
             selectedModel={selectedModel()}
             thinkingLevel={thinkingLevel()}
+            showTips={settings()["show-tips"] !== false}
+            showSmartSuggestions={settings()["smart-suggestions"] !== false}
+            showWelcomeMessage={settings()["welcome-message"] !== false}
             onModelChange={chooseModel}
             onThinkingChange={setThinkingLevel}
             onSessionCreated={openSession}
@@ -503,16 +542,20 @@ export function App(props: AppProps) {
             agentBridge={props.agentBridge}
             onModelCatalogChange={applyModelCatalog}
             onEntrySelect={openSettingsEntry}
+            onSettingsChange={settingsChanged}
           />
         </Show>
         <Show when={capabilitiesPage()}>
           <CapabilitiesView agentBridge={props.agentBridge} />
         </Show>
         <Show when={developmentPage() === "scheduled"}>
-          <DevelopmentView page="scheduled" />
+          <ScheduledView agentBridge={props.agentBridge} />
         </Show>
         <Show when={developmentPage() === "statistics"}>
-          <StatisticsView agentBridge={props.agentBridge} />
+          <StatisticsView
+            agentBridge={props.agentBridge}
+            settings={settings()}
+          />
         </Show>
         <Show when={activeConversationSessionId()} keyed>
           {(sessionId) => {
@@ -527,6 +570,7 @@ export function App(props: AppProps) {
                 providers={modelCatalog().providers}
                 selectedModel={selectedModel()}
                 thinkingLevel={thinkingLevel()}
+                settings={settings()}
                 onModelChange={chooseModel}
                 onThinkingChange={setThinkingLevel}
                 onOpenFailed={handleStartupSessionUnavailable}

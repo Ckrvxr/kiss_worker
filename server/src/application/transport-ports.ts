@@ -5,7 +5,15 @@ import type {
   PaginatedSessionSummary,
   ServerEvent,
   SkillCatalog,
+  StorageInfoResponse,
+  ScheduledTasksResponse,
   StatisticsResponse,
+  EnvironmentMaintenanceStatus,
+  ReverseProxyStatus,
+  UpdateStatus,
+  SystemDirectoryResponse,
+  SystemFileResponse,
+  SystemStatus,
 } from "@kiss-worker/protocol";
 
 import type { SessionApplicationPort } from "./session-ports.js";
@@ -40,6 +48,44 @@ export interface EnvironmentIntegrityPort {
   check(): Promise<EnvironmentIntegrityResponse>;
 }
 
+export interface StorageInfoPort {
+  getInfo(): Promise<StorageInfoResponse>;
+}
+
+export interface ScheduledTaskManagementPort {
+  snapshot(): ScheduledTasksResponse;
+}
+
+export interface UpdateStatusPort {
+  check(): Promise<UpdateStatus>;
+}
+
+export interface EnvironmentMaintenancePort {
+  check(): EnvironmentMaintenanceStatus;
+  repair(): EnvironmentMaintenanceStatus;
+}
+
+export interface ReverseProxyStatusPort {
+  status(): ReverseProxyStatus;
+}
+
+export interface SystemOperationsPort {
+  status(): SystemStatus;
+  listDirectory(path: string, limit?: number): Promise<SystemDirectoryResponse>;
+  readFile(path: string, maxBytes?: number): Promise<SystemFileResponse>;
+  execute(input: {
+    executable: string;
+    args: readonly string[];
+    cwd?: string;
+    timeoutMs?: number;
+    maxOutputBytes?: number;
+  }): Promise<import("@kiss-worker/protocol").SystemCommandResult>;
+  writeFile(path: string, content: string): Promise<void>;
+  open(
+    target: string,
+  ): Promise<import("@kiss-worker/protocol").SystemCommandResult>;
+}
+
 export interface McpManagementPort {
   snapshot(): Promise<McpSnapshot>;
 }
@@ -55,6 +101,12 @@ export interface EventStreamPort extends CommandRevisionSource {
 export interface HttpServerApplicationPorts {
   readonly commands: CommandExecutionPort;
   readonly environment: EnvironmentIntegrityPort;
+  readonly storage: StorageInfoPort;
+  readonly scheduled: ScheduledTaskManagementPort;
+  readonly updates: UpdateStatusPort;
+  readonly maintenance: EnvironmentMaintenancePort;
+  readonly reverseProxy: ReverseProxyStatusPort;
+  readonly system: SystemOperationsPort;
   readonly events: EventStreamPort;
   readonly sessions: SessionApplicationPort;
   readonly sessionQuery: SessionQueryPort;

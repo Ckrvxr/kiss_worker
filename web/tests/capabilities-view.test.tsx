@@ -36,15 +36,14 @@ describe("CapabilitiesView", () => {
       "分析",
     ]);
     expect(tabs[0]?.getAttribute("aria-selected")).toBe("true");
-    expect(screen.getByRole("heading", { name: "连招即将推出" })).toBeTruthy();
-    expect(screen.getByText("即将推出")).toBeTruthy();
-    expect(
-      screen.getByText(/工具、MCP、系统软件、Skills 与上下文/),
-    ).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "启用工作方式" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "启用资料研究" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "启用项目开发" })).toBeTruthy();
+    expect(screen.getByText(/按工作目标一次性配置 Pi 的内置工具/)).toBeTruthy();
     expect(document.querySelector(".settings-view")).toBeNull();
   });
 
-  it("shows context management and development states in their respective tabs", async () => {
+  it("shows context management and an honest analysis state in their respective tabs", async () => {
     renderCapabilities();
 
     await fireEvent.click(screen.getByRole("tab", { name: "上下文" }));
@@ -53,7 +52,27 @@ describe("CapabilitiesView", () => {
 
     await fireEvent.click(screen.getByRole("tab", { name: "分析" }));
     expect(screen.getByRole("heading", { name: "分析" })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "开发中" })).toBeTruthy();
+    expect(screen.getByText("分析数据暂不可用。")).toBeTruthy();
+  });
+
+  it("applies a capability pack through the shared settings bridge", async () => {
+    const bridge = createExplicitTestBridge();
+    renderCapabilities(bridge);
+
+    await fireEvent.click(screen.getByRole("button", { name: "启用资料研究" }));
+
+    await waitFor(() =>
+      expect(bridge.saveSettings).toHaveBeenCalledWith(
+        expect.objectContaining({
+          "capability-pack": "research",
+          "pi-tool-read": true,
+          "pi-tool-bash": false,
+        }),
+      ),
+    );
+    expect(
+      screen.getByRole("status", { name: "能力反馈" }).textContent,
+    ).toContain("资料研究已启用");
   });
 
   it("supports keyboard navigation across the horizontal tabs", async () => {

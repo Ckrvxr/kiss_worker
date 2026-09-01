@@ -22,6 +22,15 @@ void bridgePromise
     const startupWindowMode = getStartupWindowModePreference(persistedSettings);
     try {
       await window.nativeShell?.applyStartupWindowMode?.(startupWindowMode);
+      await window.nativeShell?.setLaunchAtLogin?.(
+        persistedSettings?.["launch-at-login"] === true,
+      );
+      await window.nativeShell?.setTrayVisible?.(
+        persistedSettings?.["tray-icon"] !== false,
+      );
+      await window.nativeShell?.setTrayPreviewEnabled?.(
+        persistedSettings?.["tray-preview"] !== false,
+      );
     } catch {
       // A web-only or older native host can ignore the window preference.
     }
@@ -54,3 +63,7 @@ void bridgePromise
     root.setAttribute("role", "alert");
     console.error(error);
   });
+
+if ("serviceWorker" in navigator) {
+  void navigator.serviceWorker.register("/sw.js").catch(() => undefined);
+}

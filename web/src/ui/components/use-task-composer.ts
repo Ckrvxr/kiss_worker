@@ -38,6 +38,7 @@ export type TaskComposerProps = {
   thinkingLevel?: ThinkingLevel;
   onModelChange?: (model: AgentModel) => void;
   onThinkingChange?: (level: ThinkingLevel) => void;
+  suggestions?: readonly string[];
 };
 
 type DirectoryHandle = {
@@ -258,6 +259,16 @@ export function useTaskComposer(props: TaskComposerProps) {
     resizePrompt();
   };
 
+  const applySuggestion = (value: string) => {
+    if (props.disabled) return;
+    setPrompt(value);
+    if (promptInput) {
+      promptInput.value = value;
+      resizePrompt();
+      promptInput.focus();
+    }
+  };
+
   const submit = (event: SubmitEvent) => {
     event.preventDefault();
     if (!canSubmit()) return;
@@ -279,6 +290,7 @@ export function useTaskComposer(props: TaskComposerProps) {
 
   return {
     canSubmit,
+    applySuggestion,
     chooseCapability,
     chooseFolder,
     closeTools,

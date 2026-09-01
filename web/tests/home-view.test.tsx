@@ -28,6 +28,36 @@ describe("HomeView", () => {
     );
   });
 
+  it("lets users start from a real smart suggestion and hides it when disabled", async () => {
+    const onSessionCreated = vi.fn();
+    const { unmount } = render(() => (
+      <HomeView
+        initialFolder="/Users/me/kiss-worker"
+        onSessionCreated={onSessionCreated}
+      />
+    ));
+
+    await fireEvent.click(
+      screen.getByRole("button", { name: "阅读资料并提炼结论" }),
+    );
+    expect(
+      (screen.getByRole("textbox", { name: "任务提示" }) as HTMLTextAreaElement)
+        .value,
+    ).toBe("阅读资料并提炼结论");
+
+    unmount();
+    render(() => (
+      <HomeView
+        initialFolder="/Users/me/kiss-worker"
+        onSessionCreated={onSessionCreated}
+        showSmartSuggestions={false}
+      />
+    ));
+    expect(
+      screen.queryByRole("button", { name: "阅读资料并提炼结论" }),
+    ).toBeNull();
+  });
+
   it("guides a user from choosing a folder to creating a task", async () => {
     const onSessionCreated = vi.fn();
     const picker = {

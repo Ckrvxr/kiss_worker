@@ -1,16 +1,21 @@
 import { createResource, createSignal, Show } from "solid-js";
 import { useI18n } from "../../../i18n/i18n";
-import type { AgentClient } from "../../../client/agent-contract";
+import type {
+  AgentClient,
+  AgentSettings,
+} from "../../../client/agent-contract";
 import type { StatisticsResponse } from "@kiss-worker/protocol";
 import { StatisticsActivityCard } from "./StatisticsActivityCard";
 import { StatisticsModelCard } from "./StatisticsModelCard";
 import { StatisticsSummary } from "./StatisticsSummary";
 import { StatisticsTrendCard } from "./StatisticsTrendCard";
+import { StatisticsPlanPanel } from "./StatisticsPlanPanel";
 import type { ActivityGrouping, TrendRange } from "./statistics-data";
 
 type StatisticsViewProps = {
-  agentBridge?: Pick<AgentClient, "getStatistics">;
+  agentBridge?: Pick<AgentClient, "getStatistics" | "loadSettings">;
   data?: StatisticsResponse | null;
+  settings?: AgentSettings;
 };
 
 export function StatisticsView(props: StatisticsViewProps = {}) {
@@ -18,6 +23,7 @@ export function StatisticsView(props: StatisticsViewProps = {}) {
   const [activityGrouping, setActivityGrouping] =
     createSignal<ActivityGrouping>("weekly");
   const [trendRange, setTrendRange] = createSignal<TrendRange>("7");
+  const [activeView, setActiveView] = createSignal<"usage" | "plan">("usage");
   const [remoteData] = createResource(
     () =>
       props.data === undefined && props.agentBridge?.getStatistics
@@ -40,16 +46,24 @@ export function StatisticsView(props: StatisticsViewProps = {}) {
               class="statistics-view__tabs"
             >
               <button
-                aria-pressed="true"
-                class="statistics-view__tab statistics-view__tab--active"
+                aria-pressed={activeView() === "usage"}
+                class="statistics-view__tab"
+                classList={{
+                  "statistics-view__tab--active": activeView() === "usage",
+                }}
                 type="button"
+                onClick={() => setActiveView("usage")}
               >
                 {t("statistics.usageTab")}
               </button>
               <button
-                aria-pressed="false"
+                aria-pressed={activeView() === "plan"}
                 class="statistics-view__tab"
+                classList={{
+                  "statistics-view__tab--active": activeView() === "plan",
+                }}
                 type="button"
+                onClick={() => setActiveView("plan")}
               >
                 {t("statistics.planTab")}
               </button>
@@ -58,30 +72,40 @@ export function StatisticsView(props: StatisticsViewProps = {}) {
         </header>
 
         <Show
-          when={!remoteData.loading}
+          when={activeView() === "usage"}
           fallback={
-            <p class="statistics-page-status" role="status">
-              {t("statistics.loading")}
-            </p>
+            <StatisticsPlanPanel
+              agentBridge={props.agentBridge}
+              settings={props.settings}
+            />
           }
         >
-          <Show when={data() === null}>
-            <p class="statistics-page-status" role="status">
-              {t("statistics.empty")}
-            </p>
+          <Show
+            when={!remoteData.loading}
+            fallback={
+              <p class="statistics-page-status" role="status">
+                {t("statistics.loading")}
+              </p>
+            }
+          >
+            <Show when={data() === null}>
+              <p class="statistics-page-status" role="status">
+                {t("statistics.empty")}
+              </p>
+            </Show>
+            <StatisticsSummary data={data()} />
+            <StatisticsActivityCard
+              data={data()}
+              grouping={activityGrouping}
+              onGroupingChange={setActivityGrouping}
+            />
+            <StatisticsTrendCard
+              data={data()}
+              range={trendRange}
+              onRangeChange={setTrendRange}
+            />
+            <StatisticsModelCard data={data()} />
           </Show>
-          <StatisticsSummary data={data()} />
-          <StatisticsActivityCard
-            data={data()}
-            grouping={activityGrouping}
-            onGroupingChange={setActivityGrouping}
-          />
-          <StatisticsTrendCard
-            data={data()}
-            range={trendRange}
-            onRangeChange={setTrendRange}
-          />
-          <StatisticsModelCard data={data()} />
         </Show>
       </div>
     </main>

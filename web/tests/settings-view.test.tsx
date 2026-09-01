@@ -47,7 +47,7 @@ describe("SettingsView", () => {
       Array.from(
         screen.getByRole("region", { name: "环境" }).querySelectorAll("button"),
       ).map((button) => button.textContent),
-    ).toEqual(["存储", "环境完整性", "迁移与修复", "调试", "反馈"]);
+    ).toEqual(["存储", "环境完整性", "迁移与修复", "远程控制", "调试", "反馈"]);
     expect(screen.queryByRole("button", { name: "提示词" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Browser Use" })).toBeNull();
     expect(screen.getByRole("searchbox", { name: "搜索设置" })).toBeTruthy();
@@ -91,32 +91,27 @@ describe("SettingsView", () => {
     expect(
       screen.getByRole("combobox", { name: "启动时窗口形态" }),
     ).toBeTruthy();
-    expect(
-      screen.getByRole("combobox", { name: "启动时默认会话" }),
-    ).toBeTruthy();
     expect(screen.getByRole("heading", { name: "应用更新" })).toBeTruthy();
     expect(screen.getByText("当前版本 v0.1.0")).toBeTruthy();
     await fireEvent.click(screen.getByRole("button", { name: "检查更新" }));
     await waitFor(() =>
       expect(screen.getByRole("status").textContent).toContain(
-        "更新检查服务暂未接入",
+        "尚未配置更新源",
       ),
     );
     expect(screen.queryByRole("checkbox", { name: "显示操作提示" })).toBeNull();
 
     renderSettings("appearance");
     expect(screen.getByRole("checkbox", { name: "显示操作提示" })).toBeTruthy();
-    for (const label of [
-      "内容密度",
-      "启用短动效",
-      "启动页",
-      "显示欢迎语",
-      "默认宽度",
-      "显示搜索入口",
-      "自动滚动",
-    ]) {
-      expect(screen.queryByText(label)).toBeNull();
+    for (const label of ["消息密度", "启动后打开", "默认宽度"]) {
+      expect(screen.getByRole("combobox", { name: label })).toBeTruthy();
     }
+    expect(screen.getByRole("checkbox", { name: "自动滚动" })).toBeTruthy();
+    expect(screen.getByRole("checkbox", { name: "显示搜索入口" })).toBeTruthy();
+    expect(screen.getByRole("checkbox", { name: "显示欢迎语" })).toBeTruthy();
+
+    renderSettings("behavior");
+    expect(screen.getByRole("checkbox", { name: "启用短动效" })).toBeTruthy();
   });
 
   it("keeps capability management out of settings", () => {
@@ -127,24 +122,22 @@ describe("SettingsView", () => {
     expect(screen.queryByRole("heading", { name: "用户技能" })).toBeNull();
   });
 
-  it("shows deferred pages as being in development without their old controls", () => {
-    for (const entryId of [
-      "behavior",
-      "tray",
-      "reverse-proxy",
-      "storage",
-      "migration-repair",
-      "feedback",
-    ]) {
+  it("renders the real panels for environment and runtime settings", () => {
+    for (const [entryId, heading] of [
+      ["behavior", "行为"],
+      ["tray", "托盘"],
+      ["reverse-proxy", "反向代理状态"],
+      ["storage", "应用存储"],
+      ["migration-repair", "数据状态"],
+      ["feedback", "本地诊断摘要"],
+    ] as const) {
       const view = renderSettings(entryId);
       expect(
-        within(view.container).getByRole("heading", { name: "开发中" }),
+        within(view.container).getByRole("heading", { name: heading }),
       ).toBeTruthy();
       expect(
-        within(view.container).getByText(
-          "该设置页面正在开发中，当前没有可用设置。",
-        ),
-      ).toBeTruthy();
+        within(view.container).queryByRole("heading", { name: "开发中" }),
+      ).toBeNull();
       view.unmount();
     }
   });
@@ -179,7 +172,7 @@ describe("SettingsView", () => {
     ).toContain("没有匹配的设置");
   });
 
-  it("reports entry selection and gives immediate mock feedback for controls", async () => {
+  it("reports entry selection and persists real control changes", async () => {
     const onEntrySelect = vi.fn();
     renderSettings("appearance", onEntrySelect);
 
@@ -214,6 +207,18 @@ describe("SettingsView", () => {
     expect(
       screen.getByRole("status", { name: "设置反馈" }).textContent,
     ).toContain("语言：简体中文");
+  });
+
+  it("keeps context-specific option labels distinct", async () => {
+    renderSettings("appearance");
+
+    const width = screen.getByRole("combobox", { name: "默认宽度" });
+    await fireEvent.click(width);
+
+    expect(screen.getByRole("option", { name: "默认" })).toBeTruthy();
+    expect(
+      screen.queryByRole("option", { name: "使用默认窗口状态" }),
+    ).toBeNull();
   });
 
   it("supports keyboard navigation and escape for custom listboxes", async () => {
@@ -256,7 +261,7 @@ describe("SettingsView", () => {
   it("restores saved controls and keeps them after the settings page remounts", async () => {
     class StatefulSettingsBridge {
       savedSettings: AgentSettings = {
-        theme: "奶油绿",
+        theme: "creamGreen",
         "browser-use": true,
       };
 
@@ -281,7 +286,7 @@ describe("SettingsView", () => {
     await fireEvent.click(screen.getByRole("option", { name: "跟随系统" }));
     await waitFor(() =>
       expect(saveSettings).toHaveBeenCalledWith(
-        expect.objectContaining({ theme: "跟随系统" }),
+        expect.objectContaining({ theme: "system" }),
       ),
     );
     firstView.unmount();
@@ -294,5 +299,30 @@ describe("SettingsView", () => {
     );
 
     expect(loadSettings).toHaveBeenCalled();
+  });
+
+  it("rolls back a control when Node Core rejects the save", async () => {
+    const saveSettings = vi.fn(async () => {
+      throw new Error("settings unavailable");
+    });
+    const bridge = {
+      loadSettings: vi.fn(async () => ({ theme: "creamGreen" })),
+      saveSettings,
+    } as unknown as AgentClient;
+    renderSettings("appearance", vi.fn(), bridge);
+
+    const theme = screen.getByRole("combobox", { name: "主题" });
+    await fireEvent.click(theme);
+    await fireEvent.click(screen.getByRole("option", { name: "跟随系统" }));
+
+    await waitFor(() =>
+      expect(screen.getByRole("status", { name: "设置反馈" }).textContent).toBe(
+        "设置保存失败，请稍后重试。",
+      ),
+    );
+    expect(theme.textContent).toContain("奶油绿");
+    expect(saveSettings).toHaveBeenCalledWith(
+      expect.objectContaining({ theme: "system" }),
+    );
   });
 });

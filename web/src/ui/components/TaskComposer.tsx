@@ -1,4 +1,4 @@
-import { Show, createSignal, onCleanup, onMount } from "solid-js";
+import { For, Show, createSignal, onCleanup, onMount } from "solid-js";
 import { ComposerToolbar } from "./ComposerToolbar";
 import {
   useTaskComposer,
@@ -201,6 +201,27 @@ export function TaskComposer(props: TaskComposerProps) {
             disabled={props.disabled}
             onInput={composer.handlePromptInput}
           />
+
+          <Show when={props.suggestions?.length}>
+            <div
+              aria-label={t("composer.smartSuggestions")}
+              class="task-composer__suggestions"
+              role="list"
+            >
+              <For each={props.suggestions ?? []}>
+                {(suggestion) => (
+                  <button
+                    class="task-composer__suggestion"
+                    disabled={props.disabled}
+                    type="button"
+                    onClick={() => composer.applySuggestion(suggestion)}
+                  >
+                    {suggestion}
+                  </button>
+                )}
+              </For>
+            </div>
+          </Show>
 
           <div class="task-composer__footer">
             <div aria-live="polite" class="composer-hints">

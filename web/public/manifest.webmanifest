@@ -1,0 +1,19 @@
+{
+  "name": "Kiss Worker",
+  "short_name": "Kiss Worker",
+  "description": "Personal AI workbench for conversation, research, automation, and remote control.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#fff8eb",
+  "background_color": "#fff8eb",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

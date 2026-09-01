@@ -38,13 +38,16 @@ function fallbackTurnItems(
 export function ConversationMessageCard(props: {
   message: ConversationMessage;
   onToggleExecution: (messageId: string, activityId?: string) => void;
+  showExecution?: boolean;
 }) {
   const { t } = useI18n();
   const turnItems = () =>
     props.message.turnItems ?? fallbackTurnItems(props.message);
   const visibleTurnItems = () =>
     turnItems().filter(
-      (item) => item.type !== "activity" || item.execution.steps.length > 0,
+      (item) =>
+        (item.type !== "activity" || item.execution.steps.length > 0) &&
+        (props.showExecution !== false || item.type !== "activity"),
     );
 
   return (

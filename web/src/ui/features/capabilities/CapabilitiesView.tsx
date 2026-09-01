@@ -2,7 +2,7 @@ import { For, Match, Switch, createSignal } from "solid-js";
 import type { AgentClient } from "../../../client/agent-contract";
 import { useI18n } from "../../../i18n/i18n";
 import { Icon } from "../../components/Icon";
-import { CapabilityDevelopmentPanel } from "./CapabilityDevelopmentPanel";
+import { CapabilityAnalysisPanel } from "./CapabilityAnalysisPanel";
 import { CapabilityEmptyState } from "./CapabilityEmptyState";
 import { capabilityTabs, type CapabilityTab } from "./capabilities-data";
 import { ToolManagementWorkspace } from "./ToolManagementWorkspace";
@@ -87,7 +87,7 @@ export function CapabilitiesView(props: CapabilitiesViewProps) {
       >
         <Switch>
           <Match when={activeTab() === "combos"}>
-            <CapabilityEmptyState />
+            <CapabilityEmptyState agentBridge={props.agentBridge} />
           </Match>
           <Match when={activeTab() === "tools"}>
             <ToolManagementWorkspace agentBridge={props.agentBridge} />
@@ -121,7 +121,7 @@ export function CapabilitiesView(props: CapabilitiesViewProps) {
             <ContextManagementPanel agentBridge={props.agentBridge} />
           </Match>
           <Match when={activeTab() === "analysis"}>
-            <CapabilityDevelopmentPanel page="analysis" />
+            <CapabilityAnalysisPanel agentBridge={props.agentBridge} />
           </Match>
         </Switch>
       </section>

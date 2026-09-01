@@ -1,3 +1,4 @@
+#include <QGuiApplication>
 #include <QTest>
 #include <QWidget>
 
@@ -25,6 +26,10 @@ class NativeShellTest : public QObject {
   }
 
   void testWindowActions() {
+    if (!hasDesktopWindowing()) {
+      QSKIP("Window actions require a display server");
+    }
+
     QWidget widget;
     NativeShell shell(QStringLiteral("token"), &widget);
     widget.show();
@@ -38,10 +43,32 @@ class NativeShellTest : public QObject {
     QVERIFY(NativeShell::staticMetaObject.indexOfMethod(
                 "applyStartupWindowMode(QString)") >= 0);
     QVERIFY(NativeShell::staticMetaObject.indexOfMethod(
+                "setLaunchAtLogin(bool)") >= 0);
+    QVERIFY(NativeShell::staticMetaObject.indexOfMethod(
                 "saveWindowState()") >= 0);
+    QVERIFY(NativeShell::staticMetaObject.indexOfMethod(
+                "setTrayVisible(bool)") >= 0);
+    QVERIFY(NativeShell::staticMetaObject.indexOfMethod(
+                "setTrayPreviewEnabled(bool)") >= 0);
+  }
+
+  void testTrayPreferencesAreObservable() {
+    QWidget widget;
+    NativeShell shell(QStringLiteral("token"), &widget);
+
+    QVERIFY(shell.trayVisible());
+    QVERIFY(shell.trayPreviewEnabled());
+    shell.setTrayVisible(false);
+    shell.setTrayPreviewEnabled(false);
+    QVERIFY(!shell.trayVisible());
+    QVERIFY(!shell.trayPreviewEnabled());
   }
 
   void testMacOSWindowChromeUsesNativeTitleBar() {
+    if (!hasDesktopWindowing()) {
+      QSKIP("Native window chrome requires a display server");
+    }
+
     QWidget widget;
     NativeShell shell(QStringLiteral("token"), &widget);
 
@@ -70,6 +97,12 @@ class NativeShellTest : public QObject {
     QCOMPARE(NativeShell::staticMetaObject.indexOfMethod(
                  "openApplicationSkillsDirectory(QJSValue)"),
              -1);
+  }
+
+ private:
+  static bool hasDesktopWindowing() {
+    return !QGuiApplication::screens().isEmpty() &&
+           QGuiApplication::platformName() != QStringLiteral("offscreen");
   }
 };
 

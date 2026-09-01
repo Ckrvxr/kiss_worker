@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { EnvironmentIntegrityResponse } from "@kiss-worker/protocol";
+import type {
+  EnvironmentIntegrityResponse,
+  StorageInfoResponse,
+} from "@kiss-worker/protocol";
 import type { ServerInstanceId } from "@kiss-worker/protocol";
 
 import { createBootstrapAuthority } from "../src/transport/auth.js";
@@ -7,6 +10,7 @@ import { CommandDispatcher } from "../src/application/command-dispatcher.js";
 import { CommandService } from "../src/application/command-service.js";
 import { EventBroadcaster } from "../src/application/event-broadcaster.js";
 import type { EnvironmentIntegrityService } from "../src/application/environment-integrity-service.js";
+import type { StorageInfoPort } from "../src/application/transport-ports.js";
 import { ModelCommandHandler } from "../src/application/model-command-handler.js";
 import { SessionCommandHandler } from "../src/application/session-command-handler.js";
 import { SessionService } from "../src/application/session-service.js";
@@ -238,5 +242,87 @@ describe("Node Core app", () => {
       ],
     });
     expect(service.check).toHaveBeenCalledOnce();
+  });
+
+  it("protects the storage endpoint and returns live storage metadata", async () => {
+    const unauthenticatedApp = await createTestServer({ logger: false });
+    apps.push(unauthenticatedApp);
+
+    const unauthorized = await unauthenticatedApp.inject({
+      method: "GET",
+      url: "/api/environment/storage",
+      headers: { host: "127.0.0.1:4173" },
+    });
+    expect(unauthorized.statusCode).toBe(401);
+
+    const credential = createBootstrapAuthority();
+    const storageResult: StorageInfoResponse = {
+      checkedAt: "2026-09-01T00:00:00.000Z",
+      locations: [
+        {
+          kind: "database",
+          path: "/tmp/app.sqlite3",
+          exists: true,
+          sizeBytes: 12,
+          fileCount: 1,
+          directoryCount: 0,
+        },
+        {
+          kind: "pi-agent",
+          path: "/tmp/pi",
+          exists: true,
+          sizeBytes: 0,
+          fileCount: 0,
+          directoryCount: 1,
+        },
+        {
+          kind: "sessions",
+          path: "/tmp/sessions",
+          exists: false,
+          sizeBytes: 0,
+          fileCount: 0,
+          directoryCount: 0,
+        },
+        {
+          kind: "context",
+          path: "/tmp/context",
+          exists: false,
+          sizeBytes: 0,
+          fileCount: 0,
+          directoryCount: 0,
+        },
+      ],
+    };
+    const service: StorageInfoPort = {
+      getInfo: vi.fn(async () => storageResult),
+    };
+    const app = await createTestServer({
+      bootstrapAuthority: credential.authority,
+      storageInfoService: service,
+      logger: false,
+    });
+    apps.push(app);
+
+    const exchange = await app.inject({
+      method: "POST",
+      url: "/api/auth/bootstrap",
+      headers: {
+        host: "127.0.0.1:4173",
+        origin: "http://127.0.0.1:4173",
+        "content-type": "application/json",
+      },
+      payload: { token: credential.token },
+    });
+    const cookie = String(exchange.headers["set-cookie"]).split(";", 1)[0];
+
+    const response = await app.inject({
+      method: "GET",
+      url: "/api/environment/storage",
+      headers: { host: "127.0.0.1:4173", cookie },
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual(storageResult);
+    expect(service.getInfo).toHaveBeenCalledOnce();
   });
 });

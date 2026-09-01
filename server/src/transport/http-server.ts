@@ -6,6 +6,7 @@ import {
   CommandEnvelopeSchema,
   CommandReceiptSchema,
   ContextSnapshotSchema,
+  EnvironmentMaintenanceStatusSchema,
   ErrorEnvelopeSchema,
   EnvironmentIntegrityResponseSchema,
   FolderSuggestionSchema,
@@ -13,12 +14,19 @@ import {
   McpSnapshotSchema,
   PaginatedSessionSummarySchema,
   RecentEventsResponseSchema,
+  ReverseProxyStatusSchema,
+  RemotePairingResponseSchema,
+  RemoteStatusSchema,
   RequestIdSchema,
   ServerInstanceIdSchema,
   SessionIdSchema,
   SessionSnapshotSchema,
   SkillCatalogSchema,
   StatisticsResponseSchema,
+  StorageInfoResponseSchema,
+  ScheduledTasksResponseSchema,
+  SystemStatusSchema,
+  UpdateStatusSchema,
   type ErrorEnvelope,
   type HealthResponse,
   type SessionId,
@@ -30,8 +38,16 @@ import Fastify, {
 import { Type } from "typebox";
 import { Value } from "typebox/value";
 
-import { registerLocalAuth, type BootstrapAuthority } from "./auth.js";
+import {
+  registerLocalAuth,
+  registerRemoteAuth,
+  type BootstrapAuthority,
+} from "./auth.js";
 import { InvalidCursorError } from "../errors.js";
+import type {
+  RemoteAuthAuthority,
+  RemoteControlPort,
+} from "../application/remote-device-service.js";
 import type {
   HttpServerApplicationPorts,
   SessionListQuery,
@@ -39,6 +55,8 @@ import type {
 
 export interface HttpServerDependencies extends HttpServerApplicationPorts {
   readonly auth: BootstrapAuthority;
+  readonly remoteAuth?: RemoteAuthAuthority;
+  readonly remote?: RemoteControlPort;
 }
 
 export interface HttpServerOptions {
@@ -74,7 +92,9 @@ export async function createHttpServer(
     reply.header("x-request-id", request.id);
   });
 
-  const auth = await registerLocalAuth(app, dependencies.auth);
+  const auth = dependencies.remoteAuth
+    ? await registerRemoteAuth(app, dependencies.remoteAuth)
+    : await registerLocalAuth(app, dependencies.auth);
 
   app.addHook("onClose", async () => {
     await options.shutdown?.();
@@ -175,6 +195,90 @@ export async function createHttpServer(
       schema: { response: { 200: EnvironmentIntegrityResponseSchema } },
     },
     async () => dependencies.environment.check(),
+  );
+
+  app.get(
+    "/api/environment/storage",
+    {
+      preHandler: auth.requireSession,
+      schema: { response: { 200: StorageInfoResponseSchema } },
+    },
+    async () => dependencies.storage.getInfo(),
+  );
+
+  app.get(
+    "/api/scheduled-tasks",
+    {
+      preHandler: auth.requireSession,
+      schema: { response: { 200: ScheduledTasksResponseSchema } },
+    },
+    async () => dependencies.scheduled.snapshot(),
+  );
+
+  app.get(
+    "/api/update/status",
+    {
+      preHandler: auth.requireSession,
+      schema: { response: { 200: UpdateStatusSchema } },
+    },
+    async () => dependencies.updates.check(),
+  );
+
+  app.get(
+    "/api/environment/maintenance",
+    {
+      preHandler: auth.requireSession,
+      schema: { response: { 200: EnvironmentMaintenanceStatusSchema } },
+    },
+    async () => dependencies.maintenance.check(),
+  );
+
+  app.post(
+    "/api/environment/maintenance/repair",
+    {
+      preHandler: auth.requireSession,
+      schema: { response: { 200: EnvironmentMaintenanceStatusSchema } },
+    },
+    async () => dependencies.maintenance.repair(),
+  );
+
+  app.get(
+    "/api/reverse-proxy/status",
+    {
+      preHandler: auth.requireSession,
+      schema: { response: { 200: ReverseProxyStatusSchema } },
+    },
+    async () => dependencies.reverseProxy.status(),
+  );
+
+  if (dependencies.remote) {
+    app.get(
+      "/api/remote/status",
+      {
+        preHandler: auth.requireSession,
+        schema: { response: { 200: RemoteStatusSchema } },
+      },
+      async () => dependencies.remote!.status(),
+    );
+    if (!dependencies.remoteAuth) {
+      app.post(
+        "/api/remote/pairing",
+        {
+          preHandler: auth.requireSession,
+          schema: { response: { 200: RemotePairingResponseSchema } },
+        },
+        async () => dependencies.remote!.createPairing(),
+      );
+    }
+  }
+
+  app.get(
+    "/api/system/status",
+    {
+      preHandler: auth.requireSession,
+      schema: { response: { 200: SystemStatusSchema } },
+    },
+    async () => dependencies.system.status(),
   );
 
   app.get(
@@ -288,6 +392,12 @@ export async function createHttpServer(
       wildcard: false,
     });
     app.get("/", async (_request, reply) =>
+      reply.type("text/html").sendFile("index.html"),
+    );
+    app.get("/pair", async (_request, reply) =>
+      reply.type("text/html").sendFile("index.html"),
+    );
+    app.get("/pair/*", async (_request, reply) =>
       reply.type("text/html").sendFile("index.html"),
     );
     app.get("/conversation/*", async (_request, reply) =>

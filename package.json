@@ -15,7 +15,7 @@
     "lint": "npm run lint --workspaces --if-present",
     "format": "npm run format --workspaces --if-present && prettier --write '*.md' 'docs/**/*.md'",
     "format:check": "npm run format:check --workspaces --if-present && prettier --check '*.md' 'docs/**/*.md'",
-    "deps:audit": "npm audit"
+    "deps:audit": "npm_config_allow_scripts= npm audit --ignore-scripts"
   },
   "devDependencies": {
     "@types/node": "26.4.0",

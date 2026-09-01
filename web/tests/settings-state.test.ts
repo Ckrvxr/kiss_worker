@@ -30,6 +30,7 @@ describe("settings data", () => {
         "storage",
         "integrity",
         "migration-repair",
+        "remote-control",
         "debug",
         "feedback",
       ]),
@@ -91,7 +92,7 @@ describe("settings data", () => {
     expect(general?.controls.map((control) => control.id)).toEqual([
       "language",
       "startup-window-mode",
-      "startup-session",
+      "launch-at-login",
     ]);
     expect(general?.panel).toBe("app-update");
     expect(appearance?.controls.map((control) => control.id)).toEqual([
@@ -102,11 +103,19 @@ describe("settings data", () => {
       appearance?.sections?.flatMap((section) =>
         section.controls.map((control) => control.id),
       ),
-    ).toEqual(["message-density"]);
+    ).toEqual([
+      "start-page",
+      "welcome-message",
+      "sidebar-width",
+      "sidebar-search",
+      "message-density",
+      "auto-scroll",
+      "show-execution",
+    ]);
   });
 
-  it("marks deferred settings entries as development placeholders", () => {
-    const deferredIds = [
+  it("keeps formerly deferred settings entries as real settings or status panels", () => {
+    const completedIds = [
       "behavior",
       "tray",
       "reverse-proxy",
@@ -114,10 +123,8 @@ describe("settings data", () => {
       "feedback",
     ];
 
-    for (const id of deferredIds) {
-      expect(findSettingsEntry(id)).toEqual(
-        expect.objectContaining({ status: "development" }),
-      );
+    for (const id of completedIds) {
+      expect(findSettingsEntry(id)).toBeTruthy();
     }
   });
 
@@ -159,7 +166,7 @@ describe("settings data", () => {
 
     expect(defaults["show-tips"]).toBe(true);
     expect(values["show-tips"]).toBe(false);
-    expect(values.theme).toBe("奶油绿");
+    expect(values.theme).toBe("creamGreen");
     expect(values["browser-use"]).toBeUndefined();
     expect(values["unknown-setting"]).toBeUndefined();
     expect(values["debug-mode"]).toBe(false);
@@ -178,7 +185,7 @@ describe("settings data", () => {
     const defaults = createDefaultSettingsValues(settingsGroups);
 
     expect(defaults["startup-window-mode"]).toBe("default");
-    expect(defaults["startup-session"]).toBe("new-session");
+    expect(defaults["start-page"]).toBe("home");
     expect(getStartupWindowModePreference(defaults)).toBe("default");
     expect(getStartupWindowModePreference({})).toBe("default");
     expect(
@@ -187,6 +194,9 @@ describe("settings data", () => {
     expect(
       getStartupSessionPreference({ "startup-session": "last-session" }),
     ).toBe("last-session");
+    expect(getStartupSessionPreference({ "start-page": "last-session" })).toBe(
+      "last-session",
+    );
     expect(getStartupSessionPreference({})).toBe("new-session");
 
     expect(

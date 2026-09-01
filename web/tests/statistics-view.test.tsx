@@ -93,6 +93,24 @@ describe("StatisticsView", () => {
     expect(screen.getByRole("button", { name: "个人套餐" })).toBeTruthy();
   });
 
+  it("opens the local cache and consumption plan", async () => {
+    renderStatistics();
+
+    await fireEvent.click(screen.getByRole("button", { name: "个人套餐" }));
+
+    expect(
+      screen.getByRole("heading", { name: "消耗与缓存计划" }),
+    ).toBeTruthy();
+    expect(screen.getByText("仅基于本地配置")).toBeTruthy();
+    expect(screen.getByText("由 Pi Agent 管理")).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Token 活动" })).toBeNull();
+    expect(
+      screen
+        .getByRole("button", { name: "个人套餐" })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+  });
+
   it("shows an honest empty state when statistics are unavailable", () => {
     renderStatistics(null);
 

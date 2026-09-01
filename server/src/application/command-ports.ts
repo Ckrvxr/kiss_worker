@@ -16,6 +16,21 @@ export type SettingsCommand = Extract<
   { type: "settings.update" | "skill.set-enabled" }
 >;
 
+export type ScheduledCommand = Extract<
+  OfficialCommand,
+  { type: `scheduled-task.${string}` }
+>;
+
+export type SystemCommand = Extract<
+  OfficialCommand,
+  { type: `system.${string}` }
+>;
+
+export type RemoteCommand = Extract<
+  OfficialCommand,
+  { type: `remote.${string}` }
+>;
+
 export type ContextCommand = Extract<
   OfficialCommand,
   { type: `context.${string}` }
@@ -63,6 +78,18 @@ export interface SessionCommandPort {
 
 export interface SettingsCommandPort {
   dispatch(command: SettingsCommand): Promise<unknown>;
+}
+
+export interface ScheduledCommandPort {
+  dispatch(command: ScheduledCommand): Promise<unknown>;
+}
+
+export interface SystemCommandPort {
+  dispatch(command: SystemCommand): Promise<unknown>;
+}
+
+export interface RemoteCommandPort {
+  dispatch(command: RemoteCommand): Promise<unknown>;
 }
 
 export interface ContextCommandPort {

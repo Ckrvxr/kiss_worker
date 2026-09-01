@@ -2,13 +2,17 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 
 import {
   AuthSessionResponseSchema,
+  RemotePairingExchangeRequestSchema,
+  RemotePairingExchangeResponseSchema,
   RequestIdSchema,
   type AuthSessionResponse,
   type ErrorEnvelope,
+  type RemotePairingExchangeRequest,
 } from "@kiss-worker/protocol";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { Type, type Static } from "typebox";
 import { Value } from "typebox/value";
+import type { RemoteAuthAuthority } from "../application/remote-device-service.js";
 
 const BOOTSTRAP_TOKEN_BYTES = 32;
 const SESSION_TOKEN_BYTES = 32;
@@ -171,8 +175,9 @@ function hasMatchingOrigin(request: FastifyRequest): boolean {
   }
 }
 
-function readSessionCookie(
+function readCookieToken(
   cookieHeader: string | undefined,
+  cookieName: string,
 ): string | undefined {
   if (cookieHeader === undefined || cookieHeader.length > 4_096)
     return undefined;
@@ -181,8 +186,8 @@ function readSessionCookie(
     .map((part) => part.trim())
     .filter(
       (part) =>
-        part.startsWith(`${SESSION_COOKIE_NAME}=`) ||
-        part.startsWith(`__Host-${SESSION_COOKIE_NAME}=`),
+        part.startsWith(`${cookieName}=`) ||
+        part.startsWith(`__Host-${cookieName}=`),
     );
   if (matches.length !== 1) return undefined;
   const match = matches[0]!;
@@ -194,7 +199,10 @@ function readSessionCookie(
 }
 
 function readSessionToken(request: FastifyRequest): string | undefined {
-  const cookieToken = readSessionCookie(request.headers.cookie);
+  const cookieToken = readCookieToken(
+    request.headers.cookie,
+    SESSION_COOKIE_NAME,
+  );
   if (cookieToken) return cookieToken;
 
   const authHeader = request.headers.authorization;
@@ -203,11 +211,6 @@ function readSessionToken(request: FastifyRequest): string | undefined {
     if (/^[A-Za-z0-9_-]{43}$/.test(candidate)) {
       return candidate;
     }
-  }
-
-  const query = request.query as Record<string, string> | undefined;
-  if (query?.token && /^[A-Za-z0-9_-]{43}$/.test(query.token)) {
-    return query.token;
   }
 
   return undefined;
@@ -320,6 +323,181 @@ export async function registerLocalAuth(
         401,
         "UNAUTHORIZED",
         "Authentication required",
+      );
+    }
+  };
+
+  app.get(
+    "/api/auth/session",
+    {
+      preHandler: requireSession,
+      schema: { response: { 200: AuthSessionResponseSchema } },
+    },
+    async () => ({ authenticated: true }) satisfies AuthSessionResponse,
+  );
+
+  return { requireSession };
+}
+
+function normalizeHost(hostname: string): string {
+  return hostname.replace(/^\[/u, "").replace(/\]$/u, "").toLowerCase();
+}
+
+function isAllowedRemoteHost(
+  hostHeader: string | undefined,
+  allowedHosts: readonly string[],
+): boolean {
+  if (hostHeader === undefined || hostHeader.length > 300) return false;
+  try {
+    const hostname = normalizeHost(new URL(`http://${hostHeader}`).hostname);
+    return allowedHosts.some((allowed) => normalizeHost(allowed) === hostname);
+  } catch {
+    return false;
+  }
+}
+
+function hasMatchingRemoteOrigin(
+  request: FastifyRequest,
+  allowedHosts: readonly string[],
+): boolean {
+  const origin = request.headers.origin;
+  const host = request.headers.host;
+  if (origin === undefined || host === undefined || Array.isArray(origin)) {
+    return false;
+  }
+  try {
+    const parsed = new URL(origin);
+    return (
+      (parsed.protocol === "http:" || parsed.protocol === "https:") &&
+      parsed.host.toLowerCase() === host.toLowerCase() &&
+      isAllowedRemoteHost(parsed.host, allowedHosts)
+    );
+  } catch {
+    return false;
+  }
+}
+
+function readRemoteToken(request: FastifyRequest): string | undefined {
+  const cookieToken = readCookieToken(
+    request.headers.cookie,
+    "kiss_worker_remote_session",
+  );
+  if (cookieToken) return cookieToken;
+  const authHeader = request.headers.authorization;
+  if (authHeader?.startsWith("Bearer ")) {
+    const candidate = authHeader.slice(7).trim();
+    if (/^[A-Za-z0-9_-]{43}$/u.test(candidate)) return candidate;
+  }
+  return undefined;
+}
+
+export async function registerRemoteAuth(
+  app: FastifyInstance,
+  authority: RemoteAuthAuthority,
+): Promise<LocalAuthGuard> {
+  app.addHook("onRequest", async (request, reply) => {
+    reply
+      .header(
+        "content-security-policy",
+        "default-src 'self'; base-uri 'none'; connect-src 'self'; font-src 'self'; frame-ancestors 'none'; img-src 'self' data:; object-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'",
+      )
+      .header("x-content-type-options", "nosniff")
+      .header("x-frame-options", "DENY")
+      .header("referrer-policy", "no-referrer")
+      .header("permissions-policy", "camera=(), microphone=(), geolocation=()");
+
+    const allowedHosts = authority.allowedHosts();
+    if (!isAllowedRemoteHost(request.headers.host, allowedHosts)) {
+      return publicError(
+        request,
+        reply,
+        401,
+        "UNAUTHORIZED",
+        "Remote authentication required",
+      );
+    }
+    if (
+      request.headers.origin !== undefined &&
+      !hasMatchingRemoteOrigin(request, allowedHosts)
+    ) {
+      return publicError(
+        request,
+        reply,
+        401,
+        "UNAUTHORIZED",
+        "Remote authentication required",
+      );
+    }
+
+    const isPairingExchange =
+      request.method === "POST" &&
+      request.url === "/api/remote/pairing/exchange";
+    if (isPairingExchange) return;
+
+    const isPublicAsset =
+      (request.method === "GET" || request.method === "HEAD") &&
+      !request.url.startsWith("/api/");
+    if (isPublicAsset || request.method === "OPTIONS") return;
+
+    if (
+      request.method !== "GET" &&
+      request.method !== "HEAD" &&
+      request.method !== "OPTIONS" &&
+      !hasMatchingRemoteOrigin(request, allowedHosts)
+    ) {
+      return publicError(
+        request,
+        reply,
+        401,
+        "UNAUTHORIZED",
+        "Remote authentication required",
+      );
+    }
+  });
+
+  app.post<{ Body: RemotePairingExchangeRequest }>(
+    "/api/remote/pairing/exchange",
+    {
+      schema: {
+        body: RemotePairingExchangeRequestSchema,
+        response: { 200: RemotePairingExchangeResponseSchema },
+      },
+    },
+    async (request, reply) => {
+      try {
+        const result = authority.exchangePairing(request.body);
+        const isSecure =
+          request.protocol === "https" ||
+          request.headers["x-forwarded-proto"] === "https";
+        reply.header(
+          "set-cookie",
+          `kiss_worker_remote_session=${result.sessionToken}; Path=/; HttpOnly; ${isSecure ? "Secure; " : ""}SameSite=Lax; Max-Age=${result.sessionTtlSeconds}`,
+        );
+        return result;
+      } catch {
+        return publicError(
+          request,
+          reply,
+          401,
+          "UNAUTHORIZED",
+          "Pairing token is invalid or expired",
+        );
+      }
+    },
+  );
+
+  const requireSession = async (
+    request: FastifyRequest,
+    reply: FastifyReply,
+  ) => {
+    const token = readRemoteToken(request);
+    if (token === undefined || !authority.authenticateRemote(token)) {
+      return publicError(
+        request,
+        reply,
+        401,
+        "UNAUTHORIZED",
+        "Remote authentication required",
       );
     }
   };

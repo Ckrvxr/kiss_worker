@@ -22,18 +22,22 @@
 │   └── app.sqlite3             # Kiss Worker 应用元数据
 └── pi/
     └── sessions/                # Pi 原生 Session、缓存和运行数据
+
+SQLite 还保存计划任务/执行记录、远程设备、设备撤销时间和一次性配对 token 的哈希；不会保存配对明文 token、远程 session 明文 token 或 EasyTier 网络密钥。
 ```
 
-| 类型       | 固定路径                                         | 当前职责                                      |
-| ---------- | ------------------------------------------------ | --------------------------------------------- |
-| 应用数据库 | `~/.local/share/kiss_worker_beta/ui/app.sqlite3` | 会话索引、设置、运行态投影和命令回执          |
-| Pi 配置    | `~/.config/kiss_worker_beta/pi`                  | Pi 的 `models.json`、认证和模型配置           |
-| MCP 配置   | `~/.config/kiss_worker_beta/pi/mcp.json`         | 应用专属 MCP Server 配置                      |
-| MCP 缓存   | `~/.config/kiss_worker_beta/pi/mcp-cache.json`   | Server 工具/资源元数据缓存                    |
-| Pi 数据    | `~/.local/share/kiss_worker_beta/pi/sessions`    | Pi 原生 Session 文件                          |
-| 全局上下文 | `~/.config/kiss_worker/AGENTS.md`                | 所有工作目录共享的 AGENTS.md 规则             |
-| 上下文模块 | SQLite 设置表中的 `context.prompt.*`             | identity、documentation、append 覆盖          |
-| 自定义基础 | SQLite 设置表中的 `context.system-prompt`        | Pi `SYSTEM.md` 分支覆盖；不保存完整拼装提示词 |
+| 类型       | 固定路径                                          | 当前职责                                      |
+| ---------- | ------------------------------------------------- | --------------------------------------------- |
+| 应用数据库 | `~/.local/share/kiss_worker_beta/ui/app.sqlite3`  | 会话索引、设置、运行态投影和命令回执          |
+| Pi 配置    | `~/.config/kiss_worker_beta/pi`                   | Pi 的 `models.json`、认证和模型配置           |
+| MCP 配置   | `~/.config/kiss_worker_beta/pi/mcp.json`          | 应用专属 MCP Server 配置                      |
+| MCP 缓存   | `~/.config/kiss_worker_beta/pi/mcp-cache.json`    | Server 工具/资源元数据缓存                    |
+| Pi 数据    | `~/.local/share/kiss_worker_beta/pi/sessions`     | Pi 原生 Session 文件                          |
+| 全局上下文 | `~/.config/kiss_worker/AGENTS.md`                 | 所有工作目录共享的 AGENTS.md 规则             |
+| 上下文模块 | SQLite 设置表中的 `context.prompt.*`              | identity、documentation、append 覆盖          |
+| 自定义基础 | SQLite 设置表中的 `context.system-prompt`         | Pi `SYSTEM.md` 分支覆盖；不保存完整拼装提示词 |
+| 计划任务   | SQLite `scheduled_tasks` / `scheduled_executions` | 时间计划、命名触发、执行历史                  |
+| 远程设备   | SQLite `remote_devices` / `remote_pairings`       | 设备名称、哈希 token、过期/撤销/在线状态      |
 
 Node Core 使用上述目录并在同一进程加载 Pi SDK；全局上下文目录在首次保存时创建：
 
@@ -46,11 +50,12 @@ Node Core 使用上述目录并在同一进程加载 Pi SDK；全局上下文目
 - 上下文模块使用 SQLite 专用设置项 `context.prompt.identity`、`context.prompt.documentation` 和 `context.prompt.append`；`context.system-prompt` 仅表示 Pi 的自定义基础提示词分支。Pi 内置模块始终按固定顺序参与组装，不提供关闭开关。`/api/context` 返回由 Pi 按当前工具、技能和上下文动态构建的模块化 `promptAssembly`，不返回也不持久化完整拼装后的 system prompt。清空单个覆盖或点击全部还原会恢复 Pi 默认内容，长文本不复制到通用 AgentSettings snapshot、命令回执或事件。
 - `kiss-model-access.json` 与 `models.json` 位于 Pi 配置目录；API Key/OAuth 仍只写入 Pi 的原生凭据存储。
 - MCP 配置和缓存位于同一应用专属 Pi 配置根目录；MCP bearer token、OAuth secret 和 header secret 由系统 keyring 管理，配置文件只保存非敏感配置。
+- EasyTier 的虚拟 IP、网络名称、引导节点和服务端口使用设置项；网络密钥只从 `KISS_WORKER_EASYTIER_NETWORK_SECRET` 进程环境读取，不进入 SQLite、Web Storage、日志、快照或二维码展示文本。内置 MCP 端口和 bearer token 只在 Node 进程启动时生成并通过进程环境交给 Pi extension。
 
 ## SQLite 写入规则
 
 - SQLite 是会话摘要、设置、运行态投影和命令回执的唯一权威存储；Pi 历史不复制进 SQLite。
-- 应用数据库 schema 版本不匹配时直接拒绝启动。当前版本不做迁移，旧文件保留不覆盖。
+- 应用数据库 `app_schema` 版本不匹配时直接拒绝启动。当前版本不转换旧数据；如果同一版本数据库缺少已知的新增功能表，启动时只补齐空表和索引，旧文件中的会话、设置和历史数据保持不变。
 - 命令回执通过唯一 `client_command_id` 和 payload hash 实现幂等；冲突命令不会执行。
 - 数据库目录使用 owner-only 权限，API Key/OAuth token 和 MCP secret 不进入 SQLite、Web 存储、普通日志、事件快照或 Session 文本。
 - Pi 配置和 Pi 数据继续遵循 Pi 原生格式，不能为了统一扩展名而改写为 JSONC。

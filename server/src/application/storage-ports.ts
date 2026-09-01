@@ -4,6 +4,9 @@ import type {
   SessionLiveTurn,
   SessionPromptMode,
   SessionPromptQueueItem,
+  ScheduledExecution,
+  ScheduledExecutionStatus,
+  ScheduledTask,
 } from "@kiss-worker/protocol";
 
 export interface TaskRecord {
@@ -129,4 +132,59 @@ export interface SkillPreferenceStore {
     enabled: boolean,
     updatedAt: string,
   ): void;
+}
+
+export interface ScheduledTaskStore {
+  getScheduledTask(id: string): ScheduledTask | undefined;
+  listScheduledTasks(): ScheduledTask[];
+  upsertScheduledTask(task: ScheduledTask): void;
+  deleteScheduledTask(id: string): boolean;
+  claimScheduledTask(
+    id: string,
+    expectedNextRunAt: string,
+    now: string,
+    nextRunAt: string | null,
+  ): boolean;
+  claimTriggeredScheduledTask(id: string, now: string): boolean;
+  recoverScheduledExecutions(now: string): number;
+  addScheduledExecution(execution: ScheduledExecution): void;
+  finishScheduledExecution(
+    id: string,
+    status: Exclude<ScheduledExecutionStatus, "running">,
+    finishedAt: string,
+    error?: string,
+    sessionId?: string,
+    completeTask?: boolean,
+  ): boolean;
+  listScheduledExecutions(taskId: string, limit?: number): ScheduledExecution[];
+}
+
+export type RemoteDeviceRecord = {
+  id: string;
+  name: string;
+  platform: string;
+  tokenHash: string;
+  sessionExpiresAt: string;
+  createdAt: string;
+  lastSeenAt: string | null;
+  revokedAt: string | null;
+};
+
+export type RemotePairingRecord = {
+  tokenHash: string;
+  createdAt: string;
+  expiresAt: string;
+  consumedAt: string | null;
+  revokedAt: string | null;
+};
+
+export interface RemoteDeviceStore {
+  listRemoteDevices(): RemoteDeviceRecord[];
+  getRemoteDevice(id: string): RemoteDeviceRecord | undefined;
+  getRemoteDeviceByTokenHash(tokenHash: string): RemoteDeviceRecord | undefined;
+  upsertRemoteDevice(device: RemoteDeviceRecord): void;
+  touchRemoteDevice(id: string, lastSeenAt: string): boolean;
+  revokeRemoteDevice(id: string, revokedAt: string): boolean;
+  createRemotePairing(pairing: RemotePairingRecord): void;
+  consumeRemotePairing(tokenHash: string, now: string): boolean;
 }

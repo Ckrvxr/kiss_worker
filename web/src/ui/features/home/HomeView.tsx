@@ -27,6 +27,9 @@ export type HomeViewProps = {
   thinkingLevel?: ThinkingLevel;
   onModelChange?: (model: AgentModel) => void;
   onThinkingChange?: (level: ThinkingLevel) => void;
+  showTips?: boolean;
+  showWelcomeMessage?: boolean;
+  showSmartSuggestions?: boolean;
 };
 
 export function HomeView(props: HomeViewProps) {
@@ -59,9 +62,11 @@ export function HomeView(props: HomeViewProps) {
           <span class="welcome-mark__leaf welcome-mark__leaf--one" />
           <span class="welcome-mark__leaf welcome-mark__leaf--two" />
         </div>
-        <p class="eyebrow">{t("home.eyebrow")}</p>
-        <h1>{t("home.greeting")}</h1>
-        <p class="home-view__subtitle">{t("home.subtitle")}</p>
+        <Show when={props.showWelcomeMessage !== false}>
+          <p class="eyebrow">{t("home.eyebrow")}</p>
+          <h1>{t("home.greeting")}</h1>
+          <p class="home-view__subtitle">{t("home.subtitle")}</p>
+        </Show>
 
         <TaskComposer
           initialFolder={props.initialFolder}
@@ -71,9 +76,24 @@ export function HomeView(props: HomeViewProps) {
           onModelChange={props.onModelChange}
           onThinkingChange={props.onThinkingChange}
           selectedModel={props.selectedModel}
+          suggestions={
+            props.showSmartSuggestions === false
+              ? []
+              : [
+                  t("home.suggestion.research"),
+                  t("home.suggestion.development"),
+                  t("home.suggestion.system"),
+                ]
+          }
           thinkingLevel={props.thinkingLevel}
           onSubmit={submitSession}
         />
+
+        <Show when={props.showTips !== false}>
+          <p class="home-view__tip" role="note">
+            {t("home.tip")}
+          </p>
+        </Show>
 
         <Show when={createdSession()}>
           {(task) => (

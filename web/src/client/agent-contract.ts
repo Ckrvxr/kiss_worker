@@ -3,6 +3,7 @@ import type {
   EnvironmentCheckId,
   EnvironmentCheckResult,
   EnvironmentIntegrityResponse,
+  EnvironmentMaintenanceStatus,
   ContextSnapshot,
   ContextPromptModuleId,
   McpAuthMode,
@@ -14,6 +15,10 @@ import type {
   McpSnapshot,
   McpTool,
   McpToolExposure,
+  ReverseProxyStatus,
+  RemoteDevice,
+  RemotePairingResponse,
+  RemoteStatus,
   SessionAttentionState,
   SessionExecutionState,
   SessionPromptDispatch,
@@ -22,8 +27,17 @@ import type {
   SessionPromptQueueItem,
   SessionSelectedModel,
   SessionTimelineItem,
+  ScheduledExecution,
+  ScheduledTask,
+  ScheduledTaskSchedule,
+  ScheduledTaskStatus,
+  ScheduledTasksResponse,
   SkillCatalog,
+  StorageLocation,
+  StorageLocationKind,
+  StorageInfoResponse,
   StatisticsResponse,
+  UpdateStatus,
 } from "@kiss-worker/protocol";
 
 export type {
@@ -31,6 +45,7 @@ export type {
   EnvironmentCheckId,
   EnvironmentCheckResult,
   EnvironmentIntegrityResponse,
+  EnvironmentMaintenanceStatus,
   ContextSnapshot,
   ContextPromptModuleId,
   McpAuthMode,
@@ -42,6 +57,10 @@ export type {
   McpSnapshot,
   McpTool,
   McpToolExposure,
+  ReverseProxyStatus,
+  RemoteDevice,
+  RemotePairingResponse,
+  RemoteStatus,
   SessionAttentionState,
   SessionExecutionState,
   SessionPromptDispatch,
@@ -50,8 +69,17 @@ export type {
   SessionPromptQueueItem,
   SessionSelectedModel,
   SessionTimelineItem,
+  ScheduledExecution,
+  ScheduledTask,
+  ScheduledTaskSchedule,
+  ScheduledTaskStatus,
+  ScheduledTasksResponse,
   SkillCatalog,
+  StorageLocation,
+  StorageLocationKind,
+  StorageInfoResponse,
   StatisticsResponse,
+  UpdateStatus,
 };
 
 export type AgentSessionState = "ready" | "running" | "stopped" | "error";
@@ -339,6 +367,46 @@ export interface AgentClient {
   ): Promise<ContextSnapshot>;
   restoreAllPromptModules?(): Promise<ContextSnapshot>;
   getEnvironmentIntegrity?(): Promise<EnvironmentIntegrityResponse>;
+  getStorageInfo?(): Promise<StorageInfoResponse>;
+  getUpdateStatus?(): Promise<UpdateStatus>;
+  getEnvironmentMaintenance?(): Promise<EnvironmentMaintenanceStatus>;
+  repairEnvironment?(): Promise<EnvironmentMaintenanceStatus>;
+  getReverseProxyStatus?(): Promise<ReverseProxyStatus>;
+  getRemoteStatus?(): Promise<RemoteStatus>;
+  createRemotePairing?(): Promise<RemotePairingResponse>;
+  renameRemoteDevice?(input: {
+    deviceId: string;
+    name: string;
+  }): Promise<RemoteStatus>;
+  revokeRemoteDevice?(deviceId: string): Promise<RemoteStatus>;
+  getScheduledTasks?(): Promise<ScheduledTasksResponse>;
+  createScheduledTask?(input: {
+    taskId?: string;
+    title: string;
+    instruction: string;
+    cwd: string;
+    schedule: ScheduledTaskSchedule;
+  }): Promise<ScheduledTask>;
+  updateScheduledTask?(input: {
+    taskId: string;
+    title: string;
+    instruction: string;
+    cwd: string;
+    schedule: ScheduledTaskSchedule;
+  }): Promise<ScheduledTask>;
+  setScheduledTaskStatus?(input: {
+    taskId: string;
+    status: Extract<ScheduledTaskStatus, "active" | "paused">;
+  }): Promise<ScheduledTask>;
+  deleteScheduledTask?(taskId: string): Promise<void>;
+  runScheduledTask?(taskId: string): Promise<ScheduledExecution>;
+  triggerScheduledTasks?(trigger: string): Promise<ScheduledExecution[]>;
+  subscribeScheduledTasks?(
+    listener: (snapshot: ScheduledTasksResponse) => void,
+  ): () => void;
+  subscribeScheduledExecutions?(
+    listener: (execution: ScheduledExecution) => void,
+  ): () => void;
   getSkillCatalog?(): Promise<SkillCatalog>;
   getMcpSnapshot?(): Promise<McpSnapshot>;
   replaceMcpServerJson?(input: {

@@ -7,6 +7,66 @@ describe("NetworkAgentClient", () => {
     vi.restoreAllMocks();
   });
 
+  it("exchanges a pairing token from the URL fragment", async () => {
+    const originalUrl = window.location.href;
+    window.history.pushState({}, "", "/pair#token=pairing-token");
+    const requests: Array<{ url: string; init?: RequestInit }> = [];
+    globalThis.fetch = vi.fn(
+      async (url: RequestInfo | URL, init?: RequestInit) => {
+        requests.push({ url: String(url), init });
+        if (String(url).includes("/api/remote/pairing/exchange")) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              authenticated: true,
+              deviceId: "device-test",
+              sessionToken: "a".repeat(43),
+              sessionTtlSeconds: 3600,
+            }),
+          };
+        }
+        if (String(url).includes("/api/snapshot")) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              serverInstanceId: "srv-pair",
+              stateRevision: 0,
+              eventSequence: 0,
+              recentSessions: { items: [], nextCursor: null },
+              settings: {},
+              modelCatalog: {
+                providers: [],
+                providerPresets: [],
+                models: [],
+                availableModels: [],
+              },
+              runtime: { activeSessionIds: [] },
+            }),
+          };
+        }
+        return { ok: false, status: 404, json: async () => ({}) };
+      },
+    ) as unknown as typeof fetch;
+
+    try {
+      const client = new NetworkAgentClient("http://10.144.144.1:4011");
+      await client.initialize();
+      const exchange = requests.find((request) =>
+        request.url.includes("/api/remote/pairing/exchange"),
+      );
+      expect(JSON.parse(String(exchange?.init?.body))).toMatchObject({
+        token: "pairing-token",
+      });
+      expect(exchange?.url).not.toContain("token=pairing-token");
+      expect(window.location.pathname).toBe("/");
+      expect(window.location.hash).toBe("");
+    } finally {
+      window.history.replaceState({}, "", originalUrl);
+    }
+  });
+
   it("initializes, loads snapshot, and issues commands", async () => {
     let postedSessionCommand: Record<string, unknown> | undefined;
     const fetchMock = vi

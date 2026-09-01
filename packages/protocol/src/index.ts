@@ -12,6 +12,7 @@ export type TurnId = Brand<string, "TurnId">;
 export type MessageId = Brand<string, "MessageId">;
 export type EventId = Brand<string, "EventId">;
 export type RequestId = Brand<string, "RequestId">;
+export type RemoteDeviceId = Brand<string, "RemoteDeviceId">;
 
 const identifier = <Identifier extends string>() =>
   Type.Unsafe<Brand<string, Identifier>>(
@@ -28,6 +29,7 @@ export const TurnIdSchema = identifier<"TurnId">();
 export const MessageIdSchema = identifier<"MessageId">();
 export const EventIdSchema = identifier<"EventId">();
 export const RequestIdSchema = identifier<"RequestId">();
+export const RemoteDeviceIdSchema = identifier<"RemoteDeviceId">();
 
 const revision = () =>
   Type.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER });
@@ -259,6 +261,174 @@ export const EnvironmentIntegrityResponseSchema = strictObject({
   }),
 });
 
+export const StorageLocationKindSchema = Type.Union([
+  Type.Literal("database"),
+  Type.Literal("pi-agent"),
+  Type.Literal("sessions"),
+  Type.Literal("context"),
+]);
+
+export const StorageLocationSchema = strictObject({
+  kind: StorageLocationKindSchema,
+  path: Type.String({ minLength: 1, maxLength: 4096 }),
+  exists: Type.Boolean(),
+  sizeBytes: Type.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER }),
+  fileCount: Type.Integer({ minimum: 0, maximum: 100_000 }),
+  directoryCount: Type.Integer({ minimum: 0, maximum: 10_000 }),
+  error: Type.Optional(Type.String({ maxLength: 512 })),
+});
+
+export const StorageInfoResponseSchema = strictObject({
+  checkedAt: Type.String({ minLength: 1, maxLength: 64 }),
+  locations: Type.Array(StorageLocationSchema, { minItems: 4, maxItems: 4 }),
+});
+
+export const UpdateStatusSchema = strictObject({
+  currentVersion: Type.String({ minLength: 1, maxLength: 64 }),
+  status: Type.Union([
+    Type.Literal("unconfigured"),
+    Type.Literal("up-to-date"),
+    Type.Literal("available"),
+    Type.Literal("error"),
+  ]),
+  checkedAt: Type.String({ minLength: 1, maxLength: 64 }),
+  latestVersion: Type.Optional(Type.String({ minLength: 1, maxLength: 64 })),
+  releaseUrl: Type.Optional(Type.String({ minLength: 1, maxLength: 2048 })),
+  message: Type.Optional(Type.String({ maxLength: 512 })),
+});
+
+export const EnvironmentMaintenanceStatusSchema = strictObject({
+  checkedAt: Type.String({ minLength: 1, maxLength: 64 }),
+  status: Type.Union([Type.Literal("ready"), Type.Literal("error")]),
+  schemaVersion: Type.Integer({ minimum: 0 }),
+  expectedSchemaVersion: Type.Integer({ minimum: 0 }),
+  integrity: Type.Union([Type.Literal("ok"), Type.Literal("error")]),
+  message: Type.Optional(Type.String({ maxLength: 512 })),
+});
+
+export const ReverseProxyStatusSchema = strictObject({
+  checkedAt: Type.String({ minLength: 1, maxLength: 64 }),
+  enabled: Type.Boolean(),
+  configured: Type.Boolean(),
+  listening: Type.Boolean(),
+  url: Type.String({ minLength: 1, maxLength: 2048 }),
+  message: Type.Optional(Type.String({ maxLength: 512 })),
+});
+
+export const SystemCommandResultSchema = strictObject({
+  exitCode: Type.Union([Type.Integer(), Type.Null()]),
+  signal: Type.Optional(Type.String({ maxLength: 64 })),
+  stdout: Type.String({ maxLength: 1_000_000 }),
+  stderr: Type.String({ maxLength: 1_000_000 }),
+  truncated: Type.Boolean(),
+  timedOut: Type.Boolean(),
+  durationMs: Type.Integer({ minimum: 0, maximum: 86_400_000 }),
+});
+
+export const SystemDirectoryEntrySchema = strictObject({
+  name: Type.String({ minLength: 1, maxLength: 1024 }),
+  type: Type.Union([
+    Type.Literal("file"),
+    Type.Literal("directory"),
+    Type.Literal("symlink"),
+    Type.Literal("other"),
+  ]),
+  sizeBytes: Type.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER }),
+});
+
+export const SystemDirectoryResponseSchema = strictObject({
+  path: Type.String({ minLength: 1, maxLength: 4096 }),
+  entries: Type.Array(SystemDirectoryEntrySchema, { maxItems: 2000 }),
+  truncated: Type.Boolean(),
+});
+
+export const SystemFileResponseSchema = strictObject({
+  path: Type.String({ minLength: 1, maxLength: 4096 }),
+  content: Type.String({ maxLength: 1_000_000 }),
+  truncated: Type.Boolean(),
+});
+
+export const SystemStatusSchema = strictObject({
+  platform: Type.String({ minLength: 1, maxLength: 64 }),
+  release: Type.String({ maxLength: 256 }),
+  arch: Type.String({ minLength: 1, maxLength: 64 }),
+  hostname: Type.String({ minLength: 1, maxLength: 256 }),
+  nodeVersion: Type.String({ minLength: 1, maxLength: 64 }),
+  homeDirectory: Type.String({ minLength: 1, maxLength: 4096 }),
+  uptimeSeconds: Type.Number({ minimum: 0 }),
+  cpuCount: Type.Integer({ minimum: 1, maximum: 4096 }),
+  memoryBytes: Type.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER }),
+  freeMemoryBytes: Type.Integer({
+    minimum: 0,
+    maximum: Number.MAX_SAFE_INTEGER,
+  }),
+});
+
+export const RemoteNetworkStateSchema = Type.Union([
+  Type.Literal("disabled"),
+  Type.Literal("starting"),
+  Type.Literal("online"),
+  Type.Literal("offline"),
+  Type.Literal("unavailable"),
+  Type.Literal("error"),
+]);
+
+export const RemoteDeviceSchema = strictObject({
+  id: RemoteDeviceIdSchema,
+  name: Type.String({ minLength: 1, maxLength: 128 }),
+  platform: Type.String({ minLength: 1, maxLength: 64 }),
+  status: Type.Union([
+    Type.Literal("online"),
+    Type.Literal("offline"),
+    Type.Literal("revoked"),
+  ]),
+  createdAt: Type.String({ minLength: 1, maxLength: 64 }),
+  lastSeenAt: Type.Optional(Type.String({ minLength: 1, maxLength: 64 })),
+});
+
+export const RemoteStatusSchema = strictObject({
+  enabled: Type.Boolean(),
+  state: RemoteNetworkStateSchema,
+  easytierAvailable: Type.Boolean(),
+  configured: Type.Boolean(),
+  virtualIp: Type.Optional(Type.String({ minLength: 1, maxLength: 64 })),
+  port: Type.Integer({ minimum: 1, maximum: 65535 }),
+  endpoint: Type.Optional(Type.String({ minLength: 1, maxLength: 2048 })),
+  pairingAvailable: Type.Boolean(),
+  checkedAt: Type.String({ minLength: 1, maxLength: 64 }),
+  message: Type.Optional(Type.String({ maxLength: 512 })),
+  devices: Type.Array(RemoteDeviceSchema, { maxItems: 1000 }),
+});
+
+export const RemotePairingResponseSchema = strictObject({
+  pairingUrl: Type.String({ minLength: 1, maxLength: 4096 }),
+  token: Type.String({ minLength: 43, maxLength: 128 }),
+  expiresAt: Type.String({ minLength: 1, maxLength: 64 }),
+  endpoint: Type.String({ minLength: 1, maxLength: 2048 }),
+  virtualIp: Type.String({ minLength: 1, maxLength: 64 }),
+  networkName: Type.String({ minLength: 1, maxLength: 128 }),
+  peers: Type.Array(Type.String({ minLength: 1, maxLength: 2048 }), {
+    maxItems: 64,
+  }),
+});
+
+export const RemotePairingExchangeRequestSchema = strictObject({
+  token: Type.String({ minLength: 43, maxLength: 128 }),
+  deviceName: Type.Optional(Type.String({ minLength: 1, maxLength: 128 })),
+  platform: Type.Optional(Type.String({ minLength: 1, maxLength: 64 })),
+});
+
+export const RemotePairingExchangeResponseSchema = strictObject({
+  authenticated: Type.Literal(true),
+  deviceId: RemoteDeviceIdSchema,
+  sessionToken: Type.String({ minLength: 43, maxLength: 128 }),
+  sessionTtlSeconds: Type.Integer({ minimum: 60, maximum: 31_536_000 }),
+});
+
+export const RemoteDevicesResponseSchema = strictObject({
+  devices: Type.Array(RemoteDeviceSchema, { maxItems: 1000 }),
+});
+
 export const PI_BUILTIN_TOOLS = [
   { name: "read", settingKey: "pi-tool-read", defaultEnabled: true },
   { name: "bash", settingKey: "pi-tool-bash", defaultEnabled: true },
@@ -388,6 +558,84 @@ export const AgentModelCatalogSchema = strictObject({
 
 export const RuntimeSnapshotSchema = strictObject({
   activeSessionIds: Type.Array(SessionIdSchema, { uniqueItems: true }),
+});
+
+export const ScheduledTaskIdSchema = identifier<"ScheduledTaskId">();
+
+export const ScheduledTaskScheduleKindSchema = Type.Union([
+  Type.Literal("once"),
+  Type.Literal("interval"),
+  Type.Literal("daily"),
+  Type.Literal("weekly"),
+  Type.Literal("trigger"),
+]);
+
+export const ScheduledTaskScheduleSchema = strictObject({
+  kind: ScheduledTaskScheduleKindSchema,
+  runAt: Type.Optional(Type.String({ minLength: 1, maxLength: 64 })),
+  intervalMinutes: Type.Optional(
+    Type.Integer({ minimum: 1, maximum: 525_600 }),
+  ),
+  timeOfDay: Type.Optional(
+    Type.String({ pattern: "^([01]\\d|2[0-3]):[0-5]\\d$" }),
+  ),
+  weekday: Type.Optional(Type.Integer({ minimum: 0, maximum: 6 })),
+  trigger: Type.Optional(Type.String({ minLength: 1, maxLength: 256 })),
+  timeZone: Type.String({ minLength: 1, maxLength: 128 }),
+});
+
+export const ScheduledTaskStatusSchema = Type.Union([
+  Type.Literal("active"),
+  Type.Literal("paused"),
+  Type.Literal("completed"),
+  Type.Literal("error"),
+]);
+
+export const ScheduledExecutionStatusSchema = Type.Union([
+  Type.Literal("running"),
+  Type.Literal("succeeded"),
+  Type.Literal("failed"),
+  Type.Literal("skipped"),
+  Type.Literal("unknown"),
+]);
+
+export const ScheduledTaskSchema = strictObject({
+  id: ScheduledTaskIdSchema,
+  title: Type.String({ minLength: 1, maxLength: 500 }),
+  instruction: Type.String({ minLength: 1, maxLength: 1_000_000 }),
+  cwd: Type.String({ minLength: 1, maxLength: 4096 }),
+  schedule: ScheduledTaskScheduleSchema,
+  status: ScheduledTaskStatusSchema,
+  nextRunAt: Type.Union([
+    Type.String({ minLength: 1, maxLength: 64 }),
+    Type.Null(),
+  ]),
+  lastRunAt: Type.Union([
+    Type.String({ minLength: 1, maxLength: 64 }),
+    Type.Null(),
+  ]),
+  lastExecutionStatus: Type.Optional(ScheduledExecutionStatusSchema),
+  lastError: Type.Optional(Type.String({ maxLength: 4096 })),
+  createdAt: Type.String({ minLength: 1, maxLength: 64 }),
+  updatedAt: Type.String({ minLength: 1, maxLength: 64 }),
+});
+
+export const ScheduledExecutionSchema = strictObject({
+  id: identifier<"ScheduledExecutionId">(),
+  taskId: ScheduledTaskIdSchema,
+  status: ScheduledExecutionStatusSchema,
+  startedAt: Type.String({ minLength: 1, maxLength: 64 }),
+  finishedAt: Type.Optional(Type.String({ minLength: 1, maxLength: 64 })),
+  sessionId: Type.Optional(SessionIdSchema),
+  error: Type.Optional(Type.String({ maxLength: 4096 })),
+});
+
+export const ScheduledTasksResponseSchema = strictObject({
+  tasks: Type.Array(ScheduledTaskSchema, { maxItems: 1000 }),
+  executions: Type.Record(
+    ScheduledTaskIdSchema,
+    Type.Array(ScheduledExecutionSchema, { maxItems: 100 }),
+  ),
 });
 
 export const McpServerNameSchema = Type.String({
@@ -908,6 +1156,16 @@ export const ServerEventSchema = Type.Union([
   }),
   strictObject({
     ...eventMetadata,
+    type: Type.Literal("scheduled.updated"),
+    payload: ScheduledTasksResponseSchema,
+  }),
+  strictObject({
+    ...eventMetadata,
+    type: Type.Literal("scheduled.execution.updated"),
+    payload: ScheduledExecutionSchema,
+  }),
+  strictObject({
+    ...eventMetadata,
     type: Type.Literal("model.auth_prompt"),
     payload: strictObject({
       requestId: Type.String({ minLength: 1, maxLength: 128 }),
@@ -997,6 +1255,69 @@ export const OfficialCommandSchema = Type.Union([
   strictObject({
     type: Type.Literal("settings.update"),
     settings: AgentSettingsSchema,
+  }),
+  strictObject({
+    type: Type.Literal("scheduled-task.create"),
+    taskId: Type.Optional(ScheduledTaskIdSchema),
+    title: Type.String({ minLength: 1, maxLength: 500 }),
+    instruction: Type.String({ minLength: 1, maxLength: 1_000_000 }),
+    cwd: Type.String({ minLength: 1, maxLength: 4096 }),
+    schedule: ScheduledTaskScheduleSchema,
+  }),
+  strictObject({
+    type: Type.Literal("scheduled-task.update"),
+    taskId: ScheduledTaskIdSchema,
+    title: Type.String({ minLength: 1, maxLength: 500 }),
+    instruction: Type.String({ minLength: 1, maxLength: 1_000_000 }),
+    cwd: Type.String({ minLength: 1, maxLength: 4096 }),
+    schedule: ScheduledTaskScheduleSchema,
+  }),
+  strictObject({
+    type: Type.Literal("scheduled-task.set-status"),
+    taskId: ScheduledTaskIdSchema,
+    status: Type.Union([Type.Literal("active"), Type.Literal("paused")]),
+  }),
+  strictObject({
+    type: Type.Literal("scheduled-task.delete"),
+    taskId: ScheduledTaskIdSchema,
+  }),
+  strictObject({
+    type: Type.Literal("scheduled-task.run-now"),
+    taskId: ScheduledTaskIdSchema,
+  }),
+  strictObject({
+    type: Type.Literal("scheduled-task.trigger"),
+    trigger: Type.String({ minLength: 1, maxLength: 256 }),
+  }),
+  strictObject({
+    type: Type.Literal("system.execute"),
+    executable: Type.String({ minLength: 1, maxLength: 2048 }),
+    args: Type.Array(Type.String({ maxLength: 4096 }), { maxItems: 256 }),
+    cwd: Type.Optional(Type.String({ minLength: 1, maxLength: 4096 })),
+    timeoutMs: Type.Optional(
+      Type.Integer({ minimum: 100, maximum: 86_400_000 }),
+    ),
+    maxOutputBytes: Type.Optional(
+      Type.Integer({ minimum: 1024, maximum: 4_000_000 }),
+    ),
+  }),
+  strictObject({
+    type: Type.Literal("system.write-file"),
+    path: Type.String({ minLength: 1, maxLength: 4096 }),
+    content: Type.String({ maxLength: 10_000_000 }),
+  }),
+  strictObject({
+    type: Type.Literal("system.open"),
+    target: Type.String({ minLength: 1, maxLength: 4096 }),
+  }),
+  strictObject({
+    type: Type.Literal("remote.device.rename"),
+    deviceId: RemoteDeviceIdSchema,
+    name: Type.String({ minLength: 1, maxLength: 128 }),
+  }),
+  strictObject({
+    type: Type.Literal("remote.device.revoke"),
+    deviceId: RemoteDeviceIdSchema,
   }),
   strictObject({
     type: Type.Literal("context.update-agents"),
@@ -1270,6 +1591,32 @@ export type EnvironmentCheckResult = Static<
 export type EnvironmentIntegrityResponse = Static<
   typeof EnvironmentIntegrityResponseSchema
 >;
+export type StorageLocationKind = Static<typeof StorageLocationKindSchema>;
+export type StorageLocation = Static<typeof StorageLocationSchema>;
+export type StorageInfoResponse = Static<typeof StorageInfoResponseSchema>;
+export type UpdateStatus = Static<typeof UpdateStatusSchema>;
+export type EnvironmentMaintenanceStatus = Static<
+  typeof EnvironmentMaintenanceStatusSchema
+>;
+export type ReverseProxyStatus = Static<typeof ReverseProxyStatusSchema>;
+export type SystemCommandResult = Static<typeof SystemCommandResultSchema>;
+export type SystemDirectoryEntry = Static<typeof SystemDirectoryEntrySchema>;
+export type SystemDirectoryResponse = Static<
+  typeof SystemDirectoryResponseSchema
+>;
+export type SystemFileResponse = Static<typeof SystemFileResponseSchema>;
+export type SystemStatus = Static<typeof SystemStatusSchema>;
+export type RemoteNetworkState = Static<typeof RemoteNetworkStateSchema>;
+export type RemoteDevice = Static<typeof RemoteDeviceSchema>;
+export type RemoteStatus = Static<typeof RemoteStatusSchema>;
+export type RemotePairingResponse = Static<typeof RemotePairingResponseSchema>;
+export type RemotePairingExchangeRequest = Static<
+  typeof RemotePairingExchangeRequestSchema
+>;
+export type RemotePairingExchangeResponse = Static<
+  typeof RemotePairingExchangeResponseSchema
+>;
+export type RemoteDevicesResponse = Static<typeof RemoteDevicesResponseSchema>;
 export type AgentProviderAuth = Static<typeof AgentProviderAuthSchema>;
 export type AgentProviderConfig = Static<typeof AgentProviderConfigSchema>;
 export type AgentProviderPreset = Static<typeof AgentProviderPresetSchema>;
@@ -1279,6 +1626,20 @@ export type ModelOrderMode = Static<typeof ModelOrderModeSchema>;
 export type AgentModelOrder = Static<typeof AgentModelOrderSchema>;
 export type AgentModelCatalog = Static<typeof AgentModelCatalogSchema>;
 export type RuntimeSnapshot = Static<typeof RuntimeSnapshotSchema>;
+export type ScheduledTaskId = Static<typeof ScheduledTaskIdSchema>;
+export type ScheduledTaskScheduleKind = Static<
+  typeof ScheduledTaskScheduleKindSchema
+>;
+export type ScheduledTaskSchedule = Static<typeof ScheduledTaskScheduleSchema>;
+export type ScheduledTaskStatus = Static<typeof ScheduledTaskStatusSchema>;
+export type ScheduledExecutionStatus = Static<
+  typeof ScheduledExecutionStatusSchema
+>;
+export type ScheduledTask = Static<typeof ScheduledTaskSchema>;
+export type ScheduledExecution = Static<typeof ScheduledExecutionSchema>;
+export type ScheduledTasksResponse = Static<
+  typeof ScheduledTasksResponseSchema
+>;
 export type AuthSessionResponse = Static<typeof AuthSessionResponseSchema>;
 export type McpTransport = Static<typeof McpTransportSchema>;
 export type McpLifecycle = Static<typeof McpLifecycleSchema>;

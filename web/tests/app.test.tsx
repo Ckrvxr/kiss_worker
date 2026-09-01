@@ -216,7 +216,7 @@ describe("Kiss Worker app shell", () => {
     render(() => (
       <App
         agentBridge={bridge}
-        initialSettings={{ "startup-session": "last-session" }}
+        initialSettings={{ "start-page": "last-session" }}
       />
     ));
 
@@ -233,10 +233,7 @@ describe("Kiss Worker app shell", () => {
   it("keeps cold-start new session on Home without fabricating a session", async () => {
     const bridge = createExplicitTestBridge({ sessions: [persistedSession] });
     render(() => (
-      <App
-        agentBridge={bridge}
-        initialSettings={{ "startup-session": "new-session" }}
-      />
+      <App agentBridge={bridge} initialSettings={{ "start-page": "home" }} />
     ));
 
     await waitFor(() =>
@@ -255,7 +252,7 @@ describe("Kiss Worker app shell", () => {
     render(() => (
       <App
         agentBridge={bridge}
-        initialSettings={{ "startup-session": "last-session" }}
+        initialSettings={{ "start-page": "last-session" }}
       />
     ));
 
@@ -419,15 +416,15 @@ describe("Kiss Worker app shell", () => {
     expect(screen.getByRole("heading", { name: "外观" })).toBeTruthy();
   });
 
-  it("opens development pages for scheduled tasks and the capabilities workspace", async () => {
+  it("opens scheduled tasks and the capabilities workspace", async () => {
     const bridge = createExplicitTestBridge();
     render(() => <App agentBridge={bridge} />);
 
     await fireEvent.click(screen.getByRole("button", { name: "计划" }));
 
     expect(window.location.pathname).toBe("/scheduled");
-    expect(screen.getByRole("heading", { name: "计划" })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "开发中" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "计划任务" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "新建计划任务" })).toBeTruthy();
     expect(
       screen.getByRole("button", { name: "计划" }).getAttribute("aria-current"),
     ).toBe("page");
@@ -437,7 +434,7 @@ describe("Kiss Worker app shell", () => {
     expect(window.location.pathname).toBe("/capabilities");
     expect(screen.getByRole("heading", { name: "能力" })).toBeTruthy();
     expect(screen.getByRole("tablist", { name: "能力分类" })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "连招即将推出" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "启用工作方式" })).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "开发中" })).toBeNull();
     expect(
       screen.getByRole("tab", { name: "连招" }).getAttribute("aria-selected"),

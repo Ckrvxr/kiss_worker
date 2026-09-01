@@ -20,6 +20,11 @@ import type {
 } from "../../src/application/command-ports.js";
 import { CommandService } from "../../src/application/command-service.js";
 import { EnvironmentIntegrityService } from "../../src/application/environment-integrity-service.js";
+import { StorageInfoService } from "../../src/application/storage-info-service.js";
+import { ScheduledTaskService } from "../../src/application/scheduled-task-service.js";
+import { EnvironmentMaintenanceService } from "../../src/application/environment-maintenance-service.js";
+import { UpdateStatusService } from "../../src/application/update-status-service.js";
+import { ReverseProxyStatusService } from "../../src/application/reverse-proxy-status-service.js";
 import { EventBroadcaster } from "../../src/application/event-broadcaster.js";
 import { ModelCommandHandler } from "../../src/application/model-command-handler.js";
 import type { ModelManagementPort } from "../../src/application/model-management-port.js";
@@ -36,9 +41,21 @@ import { createHttpServer } from "../../src/transport/http-server.js";
 import type { SessionRegistryPort } from "../../src/pi/session-registry.js";
 import { SessionRegistry } from "../../src/pi/session-registry.js";
 import { AppDatabase } from "../../src/storage/database.js";
-import type { McpManagementPort } from "../../src/application/transport-ports.js";
+import type {
+  McpManagementPort,
+  EnvironmentMaintenancePort,
+  ReverseProxyStatusPort,
+  StorageInfoPort,
+  UpdateStatusPort,
+} from "../../src/application/transport-ports.js";
+import type {
+  RemoteAuthAuthority,
+  RemoteControlPort,
+} from "../../src/application/remote-device-service.js";
 import type { McpCommandPort } from "../../src/application/command-ports.js";
 import { ContextCommandHandler } from "../../src/application/context-command-handler.js";
+import { SystemOperationsService } from "../../src/application/system-operations-service.js";
+import { MacosSystemOperations } from "../../src/platform/macos-system-operations.js";
 import {
   ContextService,
   type ContextManagementPort,
@@ -63,6 +80,11 @@ export interface TestServerOptions extends HttpServerOptions {
   commandService?: CommandExecutionPort;
   database?: AppDatabase;
   environmentIntegrityService?: Pick<EnvironmentIntegrityService, "check">;
+  storageInfoService?: StorageInfoPort;
+  updateStatusService?: UpdateStatusPort;
+  environmentMaintenanceService?: EnvironmentMaintenancePort;
+  reverseProxyStatusService?: ReverseProxyStatusPort;
+  systemOperationsService?: SystemOperationsService;
   modelController?: ModelManagementPort;
   mcpManagement?: McpManagementPort;
   mcpCommands?: McpCommandPort;
@@ -75,6 +97,9 @@ export interface TestServerOptions extends HttpServerOptions {
   sessionStateService?: SessionStateService;
   skillCatalogService?: SkillCatalogService;
   statisticsService?: StatisticsService;
+  scheduledTaskService?: ScheduledTaskService;
+  remoteControlService?: RemoteControlPort;
+  remoteAuth?: RemoteAuthAuthority;
   snapshotService?: SnapshotService;
   serverInstanceId?: string;
 }
@@ -120,6 +145,16 @@ export async function createTestServer(
       broadcaster,
       sessionStateService,
     );
+  const scheduledTaskService =
+    options.scheduledTaskService ??
+    new ScheduledTaskService({
+      store: database,
+      sessions: sessionService,
+      broadcaster,
+    });
+  const systemOperationsService =
+    options.systemOperationsService ??
+    new SystemOperationsService(new MacosSystemOperations());
   const contextService =
     options.contextManagement ??
     new ContextService(
@@ -157,6 +192,9 @@ export async function createTestServer(
       new ModelCommandHandler(options.modelController, broadcaster),
       options.mcpCommands,
       new ContextCommandHandler(contextService),
+      scheduledTaskService,
+      systemOperationsService,
+      options.remoteControlService,
     );
   const commandService =
     options.commandService ??
@@ -174,7 +212,24 @@ export async function createTestServer(
     );
   const statisticsService =
     options.statisticsService ?? new StatisticsService(database);
-
+  const storageInfoService =
+    options.storageInfoService ??
+    new StorageInfoService({
+      databasePath: ":memory:",
+      piAgentDirectory: join(tmpdir(), "kiss-worker-test-pi"),
+      piSessionDirectory: join(tmpdir(), "kiss-worker-test-sessions"),
+      contextDirectory:
+        options.contextDirectory ?? join(tmpdir(), "kiss-worker-test-context"),
+    });
+  const updateStatusService =
+    options.updateStatusService ??
+    new UpdateStatusService({ currentVersion: options.version ?? "0.1.0" });
+  const environmentMaintenanceService =
+    options.environmentMaintenanceService ??
+    new EnvironmentMaintenanceService(database);
+  const reverseProxyStatusService =
+    options.reverseProxyStatusService ??
+    new ReverseProxyStatusService({ settings: database });
   const { serverInstanceId: _serverInstanceId, ...httpOptions } = options;
   return createHttpServer(
     {
@@ -183,6 +238,12 @@ export async function createTestServer(
       environment:
         options.environmentIntegrityService ??
         new EnvironmentIntegrityService(),
+      storage: storageInfoService,
+      scheduled: scheduledTaskService,
+      updates: updateStatusService,
+      maintenance: environmentMaintenanceService,
+      reverseProxy: reverseProxyStatusService,
+      system: systemOperationsService,
       events: broadcaster,
       sessions: sessionService,
       sessionQuery: sessionQueryService,
@@ -191,6 +252,10 @@ export async function createTestServer(
       snapshot: snapshotService,
       context: contextService,
       ...(options.mcpManagement ? { mcp: options.mcpManagement } : {}),
+      ...(options.remoteControlService
+        ? { remote: options.remoteControlService }
+        : {}),
+      ...(options.remoteAuth ? { remoteAuth: options.remoteAuth } : {}),
     },
     {
       ...httpOptions,

@@ -114,4 +114,24 @@ describe("application storage boundaries", () => {
     expect(store.getAllSettings()).toEqual({ theme: "dark" });
     expect(updateBuiltinTools).toHaveBeenCalledWith({ theme: "dark" });
   });
+
+  it("does not overwrite a known setting with an invalid value", async () => {
+    const store = createStore();
+    const broadcaster = new EventBroadcaster(
+      "server-boundary" as ServerInstanceId,
+    );
+    const handler = new SettingsCommandHandler(
+      store,
+      { updateBuiltinTools: vi.fn(), reloadSkills: async () => undefined },
+      broadcaster,
+    );
+
+    store.setSetting("theme", "creamGreen", "2026-08-31T00:00:00.000Z");
+    await handler.dispatch({
+      type: "settings.update",
+      settings: { theme: "not-a-theme" },
+    });
+
+    expect(store.getAllSettings()).toEqual({ theme: "creamGreen" });
+  });
 });

@@ -28,7 +28,14 @@ export function getStartupSessionPreference(
   values: unknown,
 ): StartupSessionPreference {
   if (values && typeof values === "object" && !Array.isArray(values)) {
-    const preference = (values as Record<string, unknown>)["startup-session"];
+    const settings = values as Record<string, unknown>;
+    const startPage = settings["start-page"];
+    if (startPage === "home") return "new-session";
+    if (startPage === "last-session") return "last-session";
+
+    // Accept the former key when opening a profile written by an earlier
+    // build. The UI now exposes one startup choice so it cannot drift.
+    const preference = settings["startup-session"];
     if (preference === "new-session" || preference === "last-session") {
       return preference;
     }

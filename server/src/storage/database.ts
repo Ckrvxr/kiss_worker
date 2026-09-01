@@ -12,6 +12,9 @@ import type {
   SessionPromptMode,
   SessionPromptQueueItem,
   SessionPromptQueueStatus,
+  ScheduledExecution,
+  ScheduledExecutionStatus,
+  ScheduledTask,
 } from "@kiss-worker/protocol";
 import type {
   CommandClaimResult,
@@ -31,6 +34,10 @@ import type {
   TaskPageQuery,
   TaskRecord,
   ContextSettingsStore,
+  ScheduledTaskStore,
+  RemoteDeviceRecord,
+  RemotePairingRecord,
+  RemoteDeviceStore,
 } from "../application/storage-ports.js";
 import {
   CONTEXT_PROMPT_APPEND_SETTING_KEY,
@@ -46,7 +53,7 @@ export type {
 } from "../application/storage-ports.js";
 import { InvalidCursorError } from "../errors.js";
 
-const SCHEMA_VERSION = 2;
+export const APPLICATION_SCHEMA_VERSION = 2;
 const DATABASE_TIMEOUT_MS = 5_000;
 const REQUIRED_TABLES = [
   "app_schema",
@@ -55,6 +62,10 @@ const REQUIRED_TABLES = [
   "session_runtime",
   "session_prompt_queue",
   "tasks",
+  "scheduled_tasks",
+  "scheduled_executions",
+  "remote_devices",
+  "remote_pairings",
 ] as const;
 const SENSITIVE_SETTING_KEY =
   /(?:api.?key|credential|oauth|password|secret|token)/i;
@@ -100,6 +111,54 @@ function taskFromRow(row: Record<string, unknown>): TaskRecord {
     piSessionFile: optionalString(row, "pi_session_file"),
     createdAt: requiredString(row, "created_at"),
     updatedAt: requiredString(row, "updated_at"),
+  };
+}
+
+function scheduledTaskFromRow(row: Record<string, unknown>): ScheduledTask {
+  const lastExecutionStatus = optionalString(row, "last_execution_status");
+  const lastError = optionalString(row, "last_error");
+  return {
+    id: requiredString(row, "id") as ScheduledTask["id"],
+    title: requiredString(row, "title"),
+    instruction: requiredString(row, "instruction"),
+    cwd: requiredString(row, "cwd"),
+    schedule: JSON.parse(
+      requiredString(row, "schedule_json"),
+    ) as ScheduledTask["schedule"],
+    status: requiredString(row, "status") as ScheduledTask["status"],
+    nextRunAt: optionalString(row, "next_run_at"),
+    lastRunAt: optionalString(row, "last_run_at"),
+    ...(lastExecutionStatus
+      ? {
+          lastExecutionStatus: lastExecutionStatus as NonNullable<
+            ScheduledTask["lastExecutionStatus"]
+          >,
+        }
+      : {}),
+    ...(lastError ? { lastError } : {}),
+    createdAt: requiredString(row, "created_at"),
+    updatedAt: requiredString(row, "updated_at"),
+  };
+}
+
+function scheduledExecutionFromRow(
+  row: Record<string, unknown>,
+): ScheduledExecution {
+  const finishedAt = optionalString(row, "finished_at");
+  const sessionId = optionalString(row, "session_id");
+  const error = optionalString(row, "error_message");
+  return {
+    id: requiredString(row, "id") as ScheduledExecution["id"],
+    taskId: requiredString(row, "task_id") as ScheduledExecution["taskId"],
+    status: requiredString(row, "status") as ScheduledExecution["status"],
+    startedAt: requiredString(row, "started_at"),
+    ...(finishedAt ? { finishedAt } : {}),
+    ...(sessionId
+      ? {
+          sessionId: sessionId as NonNullable<ScheduledExecution["sessionId"]>,
+        }
+      : {}),
+    ...(error ? { error } : {}),
   };
 }
 
@@ -161,9 +220,11 @@ export class AppDatabase
     SessionDeletionStore,
     SessionRuntimeStore,
     SessionPromptQueueStore,
+    ScheduledTaskStore,
     SettingsStore,
     ContextSettingsStore,
-    SkillPreferenceStore
+    SkillPreferenceStore,
+    RemoteDeviceStore
 {
   readonly #database: DatabaseSync;
   #closed = false;
@@ -252,6 +313,360 @@ export class AppDatabase
       )
       .all()
       .map((row) => taskFromRow(row));
+  }
+
+  getScheduledTask(id: string): ScheduledTask | undefined {
+    this.#assertOpen();
+    const row = this.#database
+      .prepare(
+        `SELECT id, title, instruction, cwd, schedule_json, status,
+                next_run_at, last_run_at, last_execution_status, last_error,
+                created_at, updated_at
+         FROM scheduled_tasks WHERE id = ?`,
+      )
+      .get(id);
+    return row === undefined ? undefined : scheduledTaskFromRow(row);
+  }
+
+  listScheduledTasks(): ScheduledTask[] {
+    this.#assertOpen();
+    return this.#database
+      .prepare(
+        `SELECT id, title, instruction, cwd, schedule_json, status,
+                next_run_at, last_run_at, last_execution_status, last_error,
+                created_at, updated_at
+         FROM scheduled_tasks
+         ORDER BY CASE status WHEN 'active' THEN 0 ELSE 1 END,
+                  next_run_at IS NULL, next_run_at ASC, updated_at DESC, id ASC`,
+      )
+      .all()
+      .map((row) => scheduledTaskFromRow(row));
+  }
+
+  upsertScheduledTask(task: ScheduledTask): void {
+    this.#assertOpen();
+    this.#database
+      .prepare(
+        `INSERT INTO scheduled_tasks (
+           id, title, instruction, cwd, schedule_json, status, next_run_at,
+           last_run_at, last_execution_status, last_error, created_at, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           title = excluded.title,
+           instruction = excluded.instruction,
+           cwd = excluded.cwd,
+           schedule_json = excluded.schedule_json,
+           status = excluded.status,
+           next_run_at = excluded.next_run_at,
+           last_run_at = excluded.last_run_at,
+           last_execution_status = excluded.last_execution_status,
+           last_error = excluded.last_error,
+           updated_at = excluded.updated_at`,
+      )
+      .run(
+        task.id,
+        task.title,
+        task.instruction,
+        task.cwd,
+        JSON.stringify(task.schedule),
+        task.status,
+        task.nextRunAt,
+        task.lastRunAt,
+        task.lastExecutionStatus ?? null,
+        task.lastError ?? null,
+        task.createdAt,
+        task.updatedAt,
+      );
+  }
+
+  deleteScheduledTask(id: string): boolean {
+    this.#assertOpen();
+    return changedOne(
+      this.#database.prepare("DELETE FROM scheduled_tasks WHERE id = ?"),
+      id,
+    );
+  }
+
+  claimScheduledTask(
+    id: string,
+    expectedNextRunAt: string,
+    now: string,
+    nextRunAt: string | null,
+  ): boolean {
+    this.#assertOpen();
+    return changedOne(
+      this.#database.prepare(
+        `UPDATE scheduled_tasks
+         SET last_run_at = ?, next_run_at = ?, last_execution_status = 'running',
+             last_error = NULL, updated_at = ?
+         WHERE id = ? AND status = 'active' AND next_run_at = ?`,
+      ),
+      now,
+      nextRunAt,
+      now,
+      id,
+      expectedNextRunAt,
+    );
+  }
+
+  claimTriggeredScheduledTask(id: string, now: string): boolean {
+    this.#assertOpen();
+    return changedOne(
+      this.#database.prepare(
+        `UPDATE scheduled_tasks
+         SET last_run_at = ?, last_execution_status = 'running',
+             last_error = NULL, updated_at = ?
+         WHERE id = ? AND status = 'active' AND next_run_at IS NULL
+           AND (last_execution_status IS NULL OR last_execution_status <> 'running')`,
+      ),
+      now,
+      now,
+      id,
+    );
+  }
+
+  recoverScheduledExecutions(now: string): number {
+    this.#assertOpen();
+    const recoveryMessage = "Execution interrupted by process restart";
+    return this.transaction(() => {
+      const runningTasks = this.#database
+        .prepare(
+          `SELECT id, status, schedule_json
+           FROM scheduled_tasks WHERE last_execution_status = 'running'`,
+        )
+        .all();
+      const executionResult = this.#database
+        .prepare(
+          `UPDATE scheduled_executions
+           SET status = 'unknown', finished_at = ?, error_message = ?
+           WHERE status = 'running'`,
+        )
+        .run(now, recoveryMessage);
+      const updateTask = this.#database.prepare(
+        `UPDATE scheduled_tasks
+         SET last_execution_status = 'unknown', last_error = ?,
+             status = ?, updated_at = ?
+         WHERE id = ? AND last_execution_status = 'running'`,
+      );
+      for (const row of runningTasks) {
+        const schedule = JSON.parse(
+          requiredString(row as Record<string, unknown>, "schedule_json"),
+        ) as ScheduledTask["schedule"];
+        const previousStatus = requiredString(
+          row as Record<string, unknown>,
+          "status",
+        ) as ScheduledTask["status"];
+        updateTask.run(
+          recoveryMessage,
+          schedule.kind === "once" ? "error" : previousStatus,
+          now,
+          requiredString(row as Record<string, unknown>, "id"),
+        );
+      }
+      const executionChanges = Number(executionResult.changes);
+      return Math.max(executionChanges, runningTasks.length);
+    });
+  }
+
+  addScheduledExecution(execution: ScheduledExecution): void {
+    this.#assertOpen();
+    this.#database
+      .prepare(
+        `INSERT INTO scheduled_executions (
+           id, task_id, status, started_at, finished_at, session_id, error_message
+         ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        execution.id,
+        execution.taskId,
+        execution.status,
+        execution.startedAt,
+        execution.finishedAt ?? null,
+        execution.sessionId ?? null,
+        execution.error ?? null,
+      );
+  }
+
+  finishScheduledExecution(
+    id: string,
+    status: Exclude<ScheduledExecutionStatus, "running">,
+    finishedAt: string,
+    error?: string,
+    sessionId?: string,
+    completeTask = true,
+  ): boolean {
+    this.#assertOpen();
+    return this.transaction(() => {
+      const row = this.#database
+        .prepare("SELECT task_id FROM scheduled_executions WHERE id = ?")
+        .get(id);
+      if (row === undefined) return false;
+      const taskId = requiredString(row, "task_id");
+      const updated = changedOne(
+        this.#database.prepare(
+          `UPDATE scheduled_executions
+           SET status = ?, finished_at = ?, session_id = COALESCE(?, session_id),
+               error_message = ?
+           WHERE id = ? AND status = 'running'`,
+        ),
+        status,
+        finishedAt,
+        sessionId ?? null,
+        error ?? null,
+        id,
+      );
+      if (!updated) return false;
+      this.#database
+        .prepare(
+          `UPDATE scheduled_tasks
+           SET last_execution_status = ?, last_error = ?,
+               status = CASE
+                 WHEN status = 'active' AND next_run_at IS NULL AND ? = 1 THEN 'completed'
+                 ELSE status
+               END,
+               updated_at = ?
+           WHERE id = ?`,
+        )
+        .run(status, error ?? null, completeTask ? 1 : 0, finishedAt, taskId);
+      return true;
+    });
+  }
+
+  listScheduledExecutions(taskId: string, limit = 20): ScheduledExecution[] {
+    this.#assertOpen();
+    const boundedLimit = Math.min(100, Math.max(1, Math.floor(limit)));
+    return this.#database
+      .prepare(
+        `SELECT id, task_id, status, started_at, finished_at, session_id, error_message
+         FROM scheduled_executions
+         WHERE task_id = ?
+         ORDER BY started_at DESC, id DESC
+         LIMIT ?`,
+      )
+      .all(taskId, boundedLimit)
+      .map((row) => scheduledExecutionFromRow(row));
+  }
+
+  listRemoteDevices(): RemoteDeviceRecord[] {
+    this.#assertOpen();
+    return this.#database
+      .prepare(
+        `SELECT id, name, platform, token_hash, session_expires_at,
+                created_at, last_seen_at, revoked_at
+         FROM remote_devices ORDER BY created_at ASC, id ASC`,
+      )
+      .all()
+      .map((row) => this.#remoteDeviceFromRow(row));
+  }
+
+  getRemoteDevice(id: string): RemoteDeviceRecord | undefined {
+    this.#assertOpen();
+    const row = this.#database
+      .prepare(
+        `SELECT id, name, platform, token_hash, session_expires_at,
+                created_at, last_seen_at, revoked_at
+         FROM remote_devices WHERE id = ?`,
+      )
+      .get(id);
+    return row === undefined ? undefined : this.#remoteDeviceFromRow(row);
+  }
+
+  getRemoteDeviceByTokenHash(
+    tokenHash: string,
+  ): RemoteDeviceRecord | undefined {
+    this.#assertOpen();
+    const row = this.#database
+      .prepare(
+        `SELECT id, name, platform, token_hash, session_expires_at,
+                created_at, last_seen_at, revoked_at
+         FROM remote_devices WHERE token_hash = ?`,
+      )
+      .get(tokenHash);
+    return row === undefined ? undefined : this.#remoteDeviceFromRow(row);
+  }
+
+  upsertRemoteDevice(device: RemoteDeviceRecord): void {
+    this.#assertOpen();
+    this.#database
+      .prepare(
+        `INSERT INTO remote_devices (
+           id, name, platform, token_hash, session_expires_at, created_at,
+           last_seen_at, revoked_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           name = excluded.name,
+           platform = excluded.platform,
+           token_hash = excluded.token_hash,
+           session_expires_at = excluded.session_expires_at,
+           last_seen_at = excluded.last_seen_at,
+           revoked_at = excluded.revoked_at`,
+      )
+      .run(
+        device.id,
+        device.name,
+        device.platform,
+        device.tokenHash,
+        device.sessionExpiresAt,
+        device.createdAt,
+        device.lastSeenAt,
+        device.revokedAt,
+      );
+  }
+
+  touchRemoteDevice(id: string, lastSeenAt: string): boolean {
+    this.#assertOpen();
+    return changedOne(
+      this.#database.prepare(
+        `UPDATE remote_devices SET last_seen_at = ?
+         WHERE id = ? AND revoked_at IS NULL`,
+      ),
+      lastSeenAt,
+      id,
+    );
+  }
+
+  revokeRemoteDevice(id: string, revokedAt: string): boolean {
+    this.#assertOpen();
+    return changedOne(
+      this.#database.prepare(
+        `UPDATE remote_devices SET revoked_at = ?
+         WHERE id = ? AND revoked_at IS NULL`,
+      ),
+      revokedAt,
+      id,
+    );
+  }
+
+  createRemotePairing(pairing: RemotePairingRecord): void {
+    this.#assertOpen();
+    this.#database
+      .prepare(
+        `INSERT INTO remote_pairings (
+           token_hash, created_at, expires_at, consumed_at, revoked_at
+         ) VALUES (?, ?, ?, ?, ?)`,
+      )
+      .run(
+        pairing.tokenHash,
+        pairing.createdAt,
+        pairing.expiresAt,
+        pairing.consumedAt,
+        pairing.revokedAt,
+      );
+  }
+
+  consumeRemotePairing(tokenHash: string, now: string): boolean {
+    this.#assertOpen();
+    return changedOne(
+      this.#database.prepare(
+        `UPDATE remote_pairings
+         SET consumed_at = ?
+         WHERE token_hash = ? AND consumed_at IS NULL AND revoked_at IS NULL
+           AND expires_at > ?`,
+      ),
+      now,
+      tokenHash,
+      now,
+    );
   }
 
   listTaskPage(query: TaskPageQuery): TaskPage {
@@ -721,8 +1136,57 @@ export class AppDatabase
     return { kind: "duplicate", status };
   }
 
+  #remoteDeviceFromRow(row: Record<string, unknown>): RemoteDeviceRecord {
+    return {
+      id: requiredString(row, "id"),
+      name: requiredString(row, "name"),
+      platform: requiredString(row, "platform"),
+      tokenHash: requiredString(row, "token_hash"),
+      sessionExpiresAt: requiredString(row, "session_expires_at"),
+      createdAt: requiredString(row, "created_at"),
+      lastSeenAt: optionalString(row, "last_seen_at"),
+      revokedAt: optionalString(row, "revoked_at"),
+    };
+  }
+
   #assertOpen(): void {
     if (this.#closed) throw new Error("Application database is closed");
+  }
+
+  getDatabaseHealth(): {
+    schemaVersion: number;
+    expectedSchemaVersion: number;
+    integrity: "ok" | "error";
+  } {
+    this.#assertOpen();
+    const versionRow = this.#database
+      .prepare("SELECT version FROM app_schema WHERE singleton = 1")
+      .get();
+    const schemaVersion =
+      typeof versionRow?.version === "number" &&
+      Number.isInteger(versionRow.version)
+        ? versionRow.version
+        : 0;
+    const integrityRow = this.#database.prepare("PRAGMA integrity_check").get();
+    const integrityValue =
+      integrityRow && typeof integrityRow === "object"
+        ? Object.values(integrityRow)[0]
+        : undefined;
+    return {
+      schemaVersion,
+      expectedSchemaVersion: APPLICATION_SCHEMA_VERSION,
+      integrity: integrityValue === "ok" ? "ok" : "error",
+    };
+  }
+
+  repairDatabase(): {
+    schemaVersion: number;
+    expectedSchemaVersion: number;
+    integrity: "ok" | "error";
+  } {
+    this.#assertOpen();
+    this.#database.exec("PRAGMA optimize");
+    return this.getDatabaseHealth();
   }
 
   #initializeOrValidateSchema(): void {
@@ -739,7 +1203,7 @@ export class AppDatabase
           singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
           version INTEGER NOT NULL
         ) STRICT;
-        INSERT INTO app_schema (singleton, version) VALUES (1, ${SCHEMA_VERSION});
+        INSERT INTO app_schema (singleton, version) VALUES (1, ${APPLICATION_SCHEMA_VERSION});
 
         CREATE TABLE tasks (
           id TEXT PRIMARY KEY,
@@ -796,6 +1260,63 @@ export class AppDatabase
         ) STRICT;
         CREATE INDEX session_prompt_queue_order
           ON session_prompt_queue (session_id, status, priority, sequence);
+
+        CREATE TABLE scheduled_tasks (
+          id TEXT PRIMARY KEY,
+          title TEXT NOT NULL,
+          instruction TEXT NOT NULL,
+          cwd TEXT NOT NULL,
+          schedule_json TEXT NOT NULL,
+          status TEXT NOT NULL CHECK (status IN ('active', 'paused', 'completed', 'error')),
+          next_run_at TEXT,
+          last_run_at TEXT,
+          last_execution_status TEXT CHECK (
+            last_execution_status IS NULL OR
+            last_execution_status IN ('running', 'succeeded', 'failed', 'skipped', 'unknown')
+          ),
+          last_error TEXT,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        ) STRICT;
+
+        CREATE TABLE scheduled_executions (
+          id TEXT PRIMARY KEY,
+          task_id TEXT NOT NULL REFERENCES scheduled_tasks(id) ON DELETE CASCADE,
+          status TEXT NOT NULL CHECK (
+            status IN ('running', 'succeeded', 'failed', 'skipped', 'unknown')
+          ),
+          started_at TEXT NOT NULL,
+          finished_at TEXT,
+          session_id TEXT,
+          error_message TEXT
+        ) STRICT;
+        CREATE INDEX scheduled_tasks_due
+          ON scheduled_tasks (status, next_run_at);
+        CREATE INDEX scheduled_executions_task
+          ON scheduled_executions (task_id, started_at DESC);
+
+        CREATE TABLE remote_devices (
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          platform TEXT NOT NULL,
+          token_hash TEXT NOT NULL UNIQUE,
+          session_expires_at TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          last_seen_at TEXT,
+          revoked_at TEXT
+        ) STRICT;
+
+        CREATE TABLE remote_pairings (
+          token_hash TEXT PRIMARY KEY,
+          created_at TEXT NOT NULL,
+          expires_at TEXT NOT NULL,
+          consumed_at TEXT,
+          revoked_at TEXT
+        ) STRICT;
+        CREATE INDEX remote_devices_status
+          ON remote_devices (revoked_at, last_seen_at);
+        CREATE INDEX remote_pairings_expiry
+          ON remote_pairings (expires_at, consumed_at, revoked_at);
         COMMIT;
       `);
       return;
@@ -808,7 +1329,7 @@ export class AppDatabase
     if (typeof version !== "number" || !Number.isInteger(version)) {
       throw new Error("Invalid application database schema version");
     }
-    if (version !== SCHEMA_VERSION) {
+    if (version !== APPLICATION_SCHEMA_VERSION) {
       throw new Error(
         `Unsupported application database schema version: ${version}`,
       );
@@ -833,6 +1354,61 @@ export class AppDatabase
       ) STRICT;
       CREATE INDEX IF NOT EXISTS session_prompt_queue_order
         ON session_prompt_queue (session_id, status, priority, sequence);
+
+      CREATE TABLE IF NOT EXISTS scheduled_tasks (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        instruction TEXT NOT NULL,
+        cwd TEXT NOT NULL,
+        schedule_json TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('active', 'paused', 'completed', 'error')),
+        next_run_at TEXT,
+        last_run_at TEXT,
+        last_execution_status TEXT CHECK (
+          last_execution_status IS NULL OR
+          last_execution_status IN ('running', 'succeeded', 'failed', 'skipped', 'unknown')
+        ),
+        last_error TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS scheduled_executions (
+        id TEXT PRIMARY KEY,
+        task_id TEXT NOT NULL REFERENCES scheduled_tasks(id) ON DELETE CASCADE,
+        status TEXT NOT NULL CHECK (
+          status IN ('running', 'succeeded', 'failed', 'skipped', 'unknown')
+        ),
+        started_at TEXT NOT NULL,
+        finished_at TEXT,
+        session_id TEXT,
+        error_message TEXT
+      ) STRICT;
+      CREATE INDEX IF NOT EXISTS scheduled_tasks_due
+        ON scheduled_tasks (status, next_run_at);
+      CREATE INDEX IF NOT EXISTS scheduled_executions_task
+        ON scheduled_executions (task_id, started_at DESC);
+
+      CREATE TABLE IF NOT EXISTS remote_devices (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        platform TEXT NOT NULL,
+        token_hash TEXT NOT NULL UNIQUE,
+        session_expires_at TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        last_seen_at TEXT,
+        revoked_at TEXT
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS remote_pairings (
+        token_hash TEXT PRIMARY KEY,
+        created_at TEXT NOT NULL,
+        expires_at TEXT NOT NULL,
+        consumed_at TEXT,
+        revoked_at TEXT
+      ) STRICT;
+      CREATE INDEX IF NOT EXISTS remote_devices_status
+        ON remote_devices (revoked_at, last_seen_at);
+      CREATE INDEX IF NOT EXISTS remote_pairings_expiry
+        ON remote_pairings (expires_at, consumed_at, revoked_at);
     `);
 
     const rows = this.#database

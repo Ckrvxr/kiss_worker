@@ -18,7 +18,8 @@ Official Web UI ── HTTP JSON + WebSocket ── Node Core
                                                 ├─ command/query/event boundaries
                                                 ├─ SQLite application state
                                                 ├─ Pi SDK adapter ── Pi SDK
-                                                └─ MCP adapter extension
+                                                ├─ loopback internal MCP ── Pi extension
+                                                └─ EasyTier runtime ── remote HTTP/WS
 ```
 
 Node Core 是会话、设置、模型、技能、上下文、队列、MCP 和事件状态的唯一业务权威。Web UI 负责展示和短期交互状态；Qt 不转发业务请求，也不读写 SQLite、项目文件、Pi 文件或 MCP 配置。
@@ -30,10 +31,12 @@ Node Core 是会话、设置、模型、技能、上下文、队列、MCP 和事
 | Qt host          | Node 生命周期、窗口、托盘、文件夹选择和启动参数                 | 会话、模型、设置、Pi、SQLite 业务  |
 | Web UI           | Home、Conversation、Settings、Capabilities，以及 HTTP/WS 客户端 | 直接访问文件系统、数据库或系统凭据 |
 | Shared protocol  | TypeBox schema、命令、快照、事件和错误边界                      | 业务状态存储                       |
-| Node application | 会话、模型、设置、技能、上下文、提示队列和 MCP 编排             | 界面渲染                           |
-| SQLite           | 会话索引、设置、运行态投影、队列和命令回执                      | Pi 历史、API key、OAuth token      |
+| Node application | 会话、模型、设置、技能、上下文、提示队列、计划、系统和远程编排  | 界面渲染                           |
+| SQLite           | 会话索引、设置、运行态投影、队列、计划、设备和命令回执          | Pi 历史、API key、OAuth token      |
 | Pi adapter       | Pi SDK 会话、模型、内置工具、技能和事件映射                     | Kiss Worker 应用元数据             |
-| MCP service      | 应用专属 MCP 配置、状态、工具暴露、授权和审批                   | 读取系统或项目外部 MCP 配置        |
+| MCP service      | 外部 MCP 配置、状态、工具暴露、授权和审批；内置 MCP 系统工具    | 读取外部系统配置                   |
+| System platform  | macOS 文件、目录、命令、打开目标和主机状态                      | Web 直接访问系统                   |
+| Remote platform  | EasyTier 子进程、虚拟地址、配对设备和远程 HTTP/WS               | 云账号、中继和公网裸监听           |
 
 ## 上下文边界
 
@@ -55,10 +58,18 @@ MCP 配置写入应用专属 Pi 配置根目录的 `mcp.json`，运行时元数�
 
 MCP 通过 Pi extension 接入现有会话。Capabilities → Tools 下分为 Internal tools 和 MCP；服务端负责配置校验、Server 开关、工具 exposure、授权和 approval，适配器负责实际连接与工具调用。
 
+Node Core 还在随机 loopback 端口启动 Kiss Worker 专属 Streamable HTTP MCP。端口和高熵 bearer token 只通过当前 Node 进程环境传给 Pi extension；工具包含系统状态、目录/文件、无 shell 命令、打开目标、计划列表、创建计划和发送命名触发。该端口不监听局域网或公网。
+
+## 自动化和远程边界
+
+计划任务由 SQLite 保存，支持一次性、间隔、每日、每周和命名触发。时间任务由 Node Core runner 轮询并原子占用；命名触发由 HTTP command 或内置 MCP 精确匹配，多个任务可以绑定同一名称。每次执行创建记录并交给正常 Pi session；错过的时间默认跳过，不自动补偿或重试。
+
+远程链路是 `easytier-core → Node Core remote HTTP/WS → 官方 Web/PWA`。Node 只绑定 EasyTier 虚拟 IP；设备先使用 5 分钟一次性二维码 token 配对，再使用 30 天 session token。设备关系、撤销和最后在线时间由 SQLite 保存；手机端不复制一套业务状态。EasyTier 不可用、未配置或监听失败时，状态明确显示为不可用/离线/错误，不回退到公网监听。
+
 ## 运行模式
 
 - Qt 模式：Qt 启动 Node Core，再加载同一份官方 Web UI。
 - headless 模式：Node Core 可脱离 Qt 运行，默认只监听 loopback。
 - 浏览器开发模式：Web UI 通过 Node Core 的 HTTP/WS 连接；测试可注入 E2E client。
 
-当前架构不包含远程访问、云同步、账号、团队权限、离线写入或 CRDT。新增跨层能力必须先更新共享 protocol 和对应 ADR。
+当前架构不包含云同步、账号、团队权限、应用内细粒度权限、离线业务写入或 CRDT。用户已明确允许本地 Pi 在当前用户权限下无人值守执行系统操作；远程入口仍必须通过 EasyTier 和已配对设备认证。新增跨层能力必须先更新共享 protocol 和对应 ADR。

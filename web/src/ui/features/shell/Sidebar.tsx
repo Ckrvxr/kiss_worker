@@ -1,6 +1,7 @@
 import {
   For,
   Show,
+  createEffect,
   createSignal,
   onCleanup,
   onMount,
@@ -10,6 +11,7 @@ import { ContextMenu } from "../../components/ContextMenu";
 import { Icon, type IconName } from "../../components/Icon";
 import type { SessionRecord } from "../home/task-state";
 import { useI18n } from "../../../i18n/i18n";
+import type { AgentSettings } from "../../../client/agent-contract";
 
 type SidebarItem = {
   id: "scheduled" | "capabilities" | "statistics" | "settings";
@@ -167,6 +169,7 @@ function SidebarSection(props: {
 
 export type SidebarProps = {
   sessions?: SessionRecord[];
+  settings?: AgentSettings;
   activeSessionId?: string;
   activePage?: SidebarItem["id"];
   onNewChat?: () => void;
@@ -200,6 +203,7 @@ export function Sidebar(props: SidebarProps = {}) {
   let resizeHandle: HTMLElement | null = null;
   let sidebarElement: HTMLElement | null = null;
   let disposeResponsiveListeners: (() => void) | undefined;
+  let appliedConfiguredWidth: number | undefined;
   const sessions = () => props.sessions ?? [];
 
   const isResponsiveCollapsed = () => responsiveMode() !== "expanded";
@@ -218,6 +222,33 @@ export function Sidebar(props: SidebarProps = {}) {
   const isSectionExpanded = (sectionId: string) =>
     expandedSections()[sectionId] ?? true;
   const hasSearchResults = () => filteredSessions().length > 0;
+  const sidebarSearchEnabled = () =>
+    props.settings?.["sidebar-search"] !== false;
+
+  const configuredSidebarWidth = () => {
+    switch (props.settings?.["sidebar-width"]) {
+      case "compact":
+        return 236;
+      case "wide":
+        return 340;
+      default:
+        return SIDEBAR_DEFAULT_WIDTH;
+    }
+  };
+
+  createEffect(() => {
+    const configuredWidth = configuredSidebarWidth();
+    if (!isResizing() && configuredWidth !== appliedConfiguredWidth) {
+      appliedConfiguredWidth = configuredWidth;
+      setSidebarWidth(configuredWidth);
+    }
+  });
+  createEffect(() => {
+    if (!sidebarSearchEnabled()) {
+      setIsSearchOpen(false);
+      setSearchQuery("");
+    }
+  });
 
   const closeSearch = () => {
     setIsSearchOpen(false);
@@ -441,7 +472,7 @@ export function Sidebar(props: SidebarProps = {}) {
             </Show>
           </button>
 
-          <Show when={!isCollapsed() || isTopbar()}>
+          <Show when={sidebarSearchEnabled() && (!isCollapsed() || isTopbar())}>
             <Show
               when={isSearchOpen()}
               fallback={

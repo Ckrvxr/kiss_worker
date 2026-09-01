@@ -1,20 +1,34 @@
-import { createSignal, Show } from "solid-js";
+import { createSignal, onMount, Show } from "solid-js";
 import { useI18n } from "../../../i18n/i18n";
 import webPackage from "../../../../package.json";
+import type { AgentClient, UpdateStatus } from "../../../client/agent-contract";
 
-type UpdateCheckStatus = "idle" | "checking" | "unavailable";
+type UpdateCheckStatus = "idle" | "checking" | "ready" | "error";
 
-export function AppUpdatePanel() {
+export function AppUpdatePanel(props: { agentBridge?: AgentClient }) {
   const { t } = useI18n();
   const [status, setStatus] = createSignal<UpdateCheckStatus>("idle");
+  const [result, setResult] = createSignal<UpdateStatus>();
 
-  const checkForUpdates = () => {
+  const checkForUpdates = async () => {
     setStatus("checking");
-    // The release manifest and installer are intentionally not assumed here.
-    // Keep the interaction ready for that service without silently downloading
-    // or installing anything.
-    void Promise.resolve().then(() => setStatus("unavailable"));
+    try {
+      const update = props.agentBridge?.getUpdateStatus
+        ? await props.agentBridge.getUpdateStatus()
+        : {
+            currentVersion: webPackage.version,
+            status: "unconfigured" as const,
+            checkedAt: new Date().toISOString(),
+            message: t("settings.update.notConfigured"),
+          };
+      setResult(update);
+      setStatus("ready");
+    } catch {
+      setStatus("error");
+    }
   };
+
+  onMount(() => void checkForUpdates());
 
   return (
     <section aria-labelledby="settings-update-title" class="settings-update">
@@ -22,14 +36,43 @@ export function AppUpdatePanel() {
         <h3 id="settings-update-title">{t("settings.update.title")}</h3>
         <p>
           {t("settings.update.currentVersion", {
-            version: webPackage.version,
+            version: result()?.currentVersion ?? webPackage.version,
           })}
         </p>
         <p class="settings-update__note">{t("settings.update.manualOnly")}</p>
-        <Show when={status() === "unavailable"}>
+        <Show when={status() === "checking"}>
           <p aria-live="polite" class="settings-update__status" role="status">
-            {t("settings.update.unavailable")}
+            {t("settings.update.checking")}
           </p>
+        </Show>
+        <Show when={status() === "error"}>
+          <p
+            aria-live="polite"
+            class="settings-update__status settings-update__status--error"
+            role="alert"
+          >
+            {t("settings.update.requestFailed")}
+          </p>
+        </Show>
+        <Show when={status() === "ready" && result()}>
+          {(update) => (
+            <p aria-live="polite" class="settings-update__status" role="status">
+              {update().status === "available"
+                ? t("settings.update.available", {
+                    version: update().latestVersion ?? "",
+                  })
+                : update().status === "up-to-date"
+                  ? t("settings.update.upToDate")
+                  : t("settings.update.notConfigured")}
+              <Show when={update().releaseUrl}>
+                {(url) => (
+                  <a href={url()} rel="noreferrer" target="_blank">
+                    {t("settings.update.openRelease")}
+                  </a>
+                )}
+              </Show>
+            </p>
+          )}
         </Show>
       </div>
       <button
