@@ -35,6 +35,7 @@ task dev
 | `KISS_WORKER_DATABASE_PATH`  | `~/.local/share/kiss_worker_beta/ui/app.sqlite3` | SQLite 应用数据路径          |
 | `KISS_WORKER_PI_AGENT_DIR`   | `~/.config/kiss_worker_beta/pi`                  | Pi 配置、模型和凭据根目录    |
 | `KISS_WORKER_PI_SESSION_DIR` | `~/.local/share/kiss_worker_beta/pi/sessions`    | Pi 原生会话目录              |
+| `KISS_WORKER_CONTEXT_DIR`    | `~/.config/kiss_worker`                          | 全局 `AGENTS.md` 所在目录    |
 | `KISS_WORKER_WEB_ROOT`       | 构建后的 `web/dist`                              | Node 提供的 Web 静态资源目录 |
 
 开发脚本另使用 `KISS_WORKER_UI_URL` 指定桌面宿主要加载的本地 URL；它不改变 Node Core 的业务协议。MCP 配置使用 Pi 应用目录下的 `mcp.json`，MCP 凭据使用系统 keyring，不进入 SQLite 或 Web 存储。
@@ -107,7 +108,7 @@ task test
 ## 当前未提供
 
 - Scheduled 和 combo 页面。
-- 上下文文件和能力选择的实际执行。
+- 能力选择的实际执行；上下文管理已支持编辑全局 `~/.config/kiss_worker/AGENTS.md`、查看 Pi 内置 system prompt 和管理应用级覆盖。
 - 远程仓库、云同步、账号、团队协作和权限系统。
 - macOS bundle、签名、App Sandbox、安装和发布流程。
 

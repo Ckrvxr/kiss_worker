@@ -107,7 +107,18 @@ export interface SettingsReader {
   getAllSettings(): Record<string, string | boolean>;
 }
 
+export const CONTEXT_SYSTEM_PROMPT_SETTING_KEY = "context.system-prompt";
+export const CONTEXT_PROMPT_IDENTITY_SETTING_KEY = "context.prompt.identity";
+export const CONTEXT_PROMPT_DOCUMENTATION_SETTING_KEY =
+  "context.prompt.documentation";
+export const CONTEXT_PROMPT_APPEND_SETTING_KEY = "context.prompt.append";
+
 export interface SettingsStore extends SettingsReader {
+  setSetting(key: string, value: unknown, updatedAt: string): void;
+}
+
+export interface ContextSettingsStore {
+  getSetting(key: string): unknown;
   setSetting(key: string, value: unknown, updatedAt: string): void;
 }
 

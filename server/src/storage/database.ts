@@ -30,6 +30,13 @@ import type {
   TaskPage,
   TaskPageQuery,
   TaskRecord,
+  ContextSettingsStore,
+} from "../application/storage-ports.js";
+import {
+  CONTEXT_PROMPT_APPEND_SETTING_KEY,
+  CONTEXT_PROMPT_DOCUMENTATION_SETTING_KEY,
+  CONTEXT_PROMPT_IDENTITY_SETTING_KEY,
+  CONTEXT_SYSTEM_PROMPT_SETTING_KEY,
 } from "../application/storage-ports.js";
 export type {
   SessionRuntimeRecord,
@@ -52,6 +59,12 @@ const REQUIRED_TABLES = [
 const SENSITIVE_SETTING_KEY =
   /(?:api.?key|credential|oauth|password|secret|token)/i;
 const SKILL_PREFERENCES_SETTING_KEY = "skills.enabled";
+const PRIVATE_CONTEXT_SETTING_KEYS = new Set([
+  CONTEXT_SYSTEM_PROMPT_SETTING_KEY,
+  CONTEXT_PROMPT_IDENTITY_SETTING_KEY,
+  CONTEXT_PROMPT_DOCUMENTATION_SETTING_KEY,
+  CONTEXT_PROMPT_APPEND_SETTING_KEY,
+]);
 
 function requiredString(row: Record<string, unknown>, key: string): string {
   const value = row[key];
@@ -149,6 +162,7 @@ export class AppDatabase
     SessionRuntimeStore,
     SessionPromptQueueStore,
     SettingsStore,
+    ContextSettingsStore,
     SkillPreferenceStore
 {
   readonly #database: DatabaseSync;
@@ -623,6 +637,7 @@ export class AppDatabase
     const result: Record<string, string | boolean> = {};
     for (const row of rows) {
       const key = requiredString(row, "key");
+      if (PRIVATE_CONTEXT_SETTING_KEYS.has(key)) continue;
       const val = JSON.parse(requiredString(row, "value_json"));
       if (typeof val === "string" || typeof val === "boolean") {
         result[key] = val;

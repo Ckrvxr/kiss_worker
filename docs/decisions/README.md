@@ -13,3 +13,4 @@ ADR 是不可替代的历史记录，不等同于当前使用说明。当前实�
 | [007](ADR-007-pi-built-in-tool-settings.md)                | Pi 内置工具管理              | 已接受                          |
 | [008](ADR-008-conversation-tool-payload-and-settlement.md) | 工具数据保真和回合收敛       | 已接受                          |
 | [009](ADR-009-mcp-isolation-and-management.md)             | MCP 配置、凭据和审批边界     | 已接受，当前实现                |
+| [010](ADR-010-context-management.md)                       | Node Core 统一管理全局上下文 | 已接受，当前实现                |

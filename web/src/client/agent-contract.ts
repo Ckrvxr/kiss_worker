@@ -3,6 +3,8 @@ import type {
   EnvironmentCheckId,
   EnvironmentCheckResult,
   EnvironmentIntegrityResponse,
+  ContextSnapshot,
+  ContextPromptModuleId,
   McpAuthMode,
   McpAuthStatus,
   McpLifecycle,
@@ -21,6 +23,7 @@ import type {
   SessionSelectedModel,
   SessionTimelineItem,
   SkillCatalog,
+  StatisticsResponse,
 } from "@kiss-worker/protocol";
 
 export type {
@@ -28,6 +31,8 @@ export type {
   EnvironmentCheckId,
   EnvironmentCheckResult,
   EnvironmentIntegrityResponse,
+  ContextSnapshot,
+  ContextPromptModuleId,
   McpAuthMode,
   McpAuthStatus,
   McpLifecycle,
@@ -46,6 +51,7 @@ export type {
   SessionSelectedModel,
   SessionTimelineItem,
   SkillCatalog,
+  StatisticsResponse,
 };
 
 export type AgentSessionState = "ready" | "running" | "stopped" | "error";
@@ -321,6 +327,17 @@ export interface AgentClient {
   saveSession(session: AgentSessionRecord): Promise<void>;
   loadSettings?(): Promise<AgentSettings>;
   saveSettings?(settings: AgentSettings): Promise<void>;
+  getStatistics?(): Promise<StatisticsResponse>;
+  getContextSnapshot?(): Promise<ContextSnapshot>;
+  saveAgentsFile?(input: { content: string }): Promise<ContextSnapshot>;
+  savePromptModule?(input: {
+    moduleId: ContextPromptModuleId;
+    content: string;
+  }): Promise<ContextSnapshot>;
+  restorePromptModule?(
+    moduleId: ContextPromptModuleId,
+  ): Promise<ContextSnapshot>;
+  restoreAllPromptModules?(): Promise<ContextSnapshot>;
   getEnvironmentIntegrity?(): Promise<EnvironmentIntegrityResponse>;
   getSkillCatalog?(): Promise<SkillCatalog>;
   getMcpSnapshot?(): Promise<McpSnapshot>;

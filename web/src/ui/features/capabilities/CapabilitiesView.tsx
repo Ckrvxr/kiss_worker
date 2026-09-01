@@ -7,6 +7,7 @@ import { CapabilityEmptyState } from "./CapabilityEmptyState";
 import { capabilityTabs, type CapabilityTab } from "./capabilities-data";
 import { ToolManagementWorkspace } from "./ToolManagementWorkspace";
 import { SkillManagementPanel } from "../settings/SkillManagementPanel";
+import { ContextManagementPanel } from "./ContextManagementPanel";
 
 export type CapabilitiesViewProps = {
   agentBridge?: AgentClient;
@@ -117,7 +118,7 @@ export function CapabilitiesView(props: CapabilitiesViewProps) {
             </section>
           </Match>
           <Match when={activeTab() === "context"}>
-            <CapabilityDevelopmentPanel page="context" />
+            <ContextManagementPanel agentBridge={props.agentBridge} />
           </Match>
           <Match when={activeTab() === "analysis"}>
             <CapabilityDevelopmentPanel page="analysis" />

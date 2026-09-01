@@ -11,11 +11,18 @@ import { CommandDispatcher } from "./application/command-dispatcher.js";
 import { ModelCommandHandler } from "./application/model-command-handler.js";
 import { SessionCommandHandler } from "./application/session-command-handler.js";
 import { SettingsCommandHandler } from "./application/settings-command-handler.js";
+import { ContextCommandHandler } from "./application/context-command-handler.js";
+import {
+  ContextService,
+  DEFAULT_CONTEXT_DIRECTORY,
+  readPromptModuleConfiguration,
+} from "./application/context-service.js";
 import { EventBroadcaster } from "./application/event-broadcaster.js";
 import { SessionService } from "./application/session-service.js";
 import { SessionQueryService } from "./application/session-query-service.js";
 import { SnapshotService } from "./application/snapshot.js";
 import { SkillCatalogService } from "./application/skill-catalog-service.js";
+import { StatisticsService } from "./application/statistics-service.js";
 import { SessionStateService } from "./application/session-state-service.js";
 import { EnvironmentIntegrityService } from "./application/environment-integrity-service.js";
 import { PiSdkAdapter } from "./pi/pi-sdk-adapter.js";
@@ -106,6 +113,11 @@ async function start(): Promise<void> {
     DEFAULT_PI_SESSION_DIR,
     "KISS_WORKER_PI_SESSION_DIR",
   );
+  const contextDirectory = readAbsolutePath(
+    process.env.KISS_WORKER_CONTEXT_DIR,
+    DEFAULT_CONTEXT_DIRECTORY,
+    "KISS_WORKER_CONTEXT_DIR",
+  );
   const sessionArtifacts = new SystemTrashSessionArtifactStore(sessionDir);
   const skillCatalogService = new SkillCatalogService(database);
   // The application owns a separate Pi/MCP directory. The adapter's default
@@ -136,6 +148,8 @@ async function start(): Promise<void> {
     getInstalledSkillPaths: () => skillCatalogService.installedSkillPaths(),
     getEnabledSkillPaths: () => skillCatalogService.enabledSkillPaths(),
     getSettings: () => database.getAllSettings(),
+    getPromptConfiguration: () => readPromptModuleConfiguration(database),
+    globalAgentsFilePath: join(contextDirectory, "AGENTS.md"),
     mcpRuntime,
   });
   const sessionStateService = new SessionStateService(database, broadcaster);
@@ -144,6 +158,7 @@ async function start(): Promise<void> {
     database,
     sessionStateService,
   );
+  const statisticsService = new StatisticsService(database);
 
   const sessionRegistry = new SessionRegistry<AgentEvent>(
     piAdapter,
@@ -162,6 +177,12 @@ async function start(): Promise<void> {
     broadcaster,
     sessionStateService,
     sessionArtifacts,
+  );
+  const contextService = new ContextService(
+    database,
+    sessionService,
+    contextDirectory,
+    (configuration) => piAdapter.getPromptAssembly(configuration),
   );
   mcpRuntime.setOperations({
     reload: () => sessionRegistry.reloadSkills(),
@@ -191,6 +212,7 @@ async function start(): Promise<void> {
     ),
     new ModelCommandHandler(piAdapter.controller, broadcaster),
     mcpService,
+    new ContextCommandHandler(contextService),
   );
   const commandService = new CommandService(
     database,
@@ -216,7 +238,9 @@ async function start(): Promise<void> {
       sessions: sessionService,
       sessionQuery: sessionQueryService,
       skills: skillCatalogService,
+      statistics: statisticsService,
       snapshot: snapshotService,
+      context: contextService,
       mcp: mcpService,
     },
     {

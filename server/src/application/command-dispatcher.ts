@@ -1,6 +1,8 @@
 import type { OfficialCommand } from "@kiss-worker/protocol";
 import type {
   CommandDispatchPort,
+  ContextCommand,
+  ContextCommandPort,
   ModelCommand,
   ModelCommandPort,
   McpCommand,
@@ -16,17 +18,20 @@ export class CommandDispatcher implements CommandDispatchPort {
   readonly #settingsCommands: SettingsCommandPort;
   readonly #modelCommands: ModelCommandPort;
   readonly #mcpCommands: McpCommandPort | undefined;
+  readonly #contextCommands: ContextCommandPort | undefined;
 
   constructor(
     sessionCommands: SessionCommandPort,
     settingsCommands: SettingsCommandPort,
     modelCommands: ModelCommandPort,
     mcpCommands?: McpCommandPort,
+    contextCommands?: ContextCommandPort,
   ) {
     this.#sessionCommands = sessionCommands;
     this.#settingsCommands = settingsCommands;
     this.#modelCommands = modelCommands;
     this.#mcpCommands = mcpCommands;
+    this.#contextCommands = contextCommands;
   }
 
   dispatch(command: OfficialCommand): Promise<unknown> {
@@ -45,6 +50,11 @@ export class CommandDispatcher implements CommandDispatchPort {
     if (command.type.startsWith("mcp.")) {
       if (!this.#mcpCommands) throw new Error("MCP management unavailable");
       return this.#mcpCommands.dispatch(command as McpCommand);
+    }
+    if (command.type.startsWith("context.")) {
+      if (!this.#contextCommands)
+        throw new Error("Context management unavailable");
+      return this.#contextCommands.dispatch(command as ContextCommand);
     }
     throw new Error(`Unknown command type: ${command.type}`);
   }

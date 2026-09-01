@@ -140,6 +140,107 @@ describe("NetworkAgentClient", () => {
     expect(window.nativeShell.pickProjectDirectory).toHaveBeenCalledWith();
   });
 
+  it("uses the global context endpoint without a project path", async () => {
+    const requests: Array<{ url: string; body?: unknown }> = [];
+    const promptModuleIds = [
+      "custom-base",
+      "identity",
+      "tools",
+      "guidelines",
+      "documentation",
+      "append",
+      "project-context",
+      "skills",
+      "cwd",
+    ] as const;
+    const editablePromptModuleIds = new Set([
+      "custom-base",
+      "identity",
+      "documentation",
+      "append",
+    ]);
+    const contextSnapshot = {
+      agentsFile: {
+        path: "/Users/me/.config/kiss_worker/AGENTS.md",
+        exists: true,
+        content: "global rules",
+      },
+      promptAssembly: {
+        mode: "default",
+        modules: promptModuleIds.map((id, order) => ({
+          id,
+          order,
+          content: id === "identity" ? "Pi identity" : "",
+          defaultContent: id === "identity" ? "Pi identity" : "",
+          editable: editablePromptModuleIds.has(id),
+          generated: !editablePromptModuleIds.has(id),
+          active: id !== "custom-base",
+          included: id === "identity",
+          status:
+            id === "custom-base"
+              ? "inactive"
+              : id === "identity"
+                ? "default"
+                : "readonly",
+        })),
+      },
+    };
+    globalThis.fetch = vi.fn(
+      async (url: RequestInfo | URL, init?: RequestInit) => {
+        const urlString = String(url);
+        const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+        requests.push({ url: urlString, body });
+        if (urlString.endsWith("/api/context")) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => contextSnapshot,
+          };
+        }
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            clientCommandId: "context-command",
+            state: "succeeded",
+            acceptedRevision: 1,
+            result: { ok: true },
+          }),
+        };
+      },
+    ) as unknown as typeof fetch;
+
+    const client = new NetworkAgentClient("http://127.0.0.1:4173");
+    await client.saveAgentsFile({ content: "global rules" });
+    await client.savePromptModule({
+      moduleId: "identity",
+      content: "global prompt",
+    });
+
+    expect(requests).toEqual([
+      {
+        url: "http://127.0.0.1:4173/api/commands",
+        body: {
+          clientCommandId: expect.any(String),
+          command: { type: "context.update-agents", content: "global rules" },
+        },
+      },
+      { url: "http://127.0.0.1:4173/api/context" },
+      {
+        url: "http://127.0.0.1:4173/api/commands",
+        body: {
+          clientCommandId: expect.any(String),
+          command: {
+            type: "context.update-prompt-module",
+            moduleId: "identity",
+            content: "global prompt",
+          },
+        },
+      },
+      { url: "http://127.0.0.1:4173/api/context" },
+    ]);
+  });
+
   it("loads skills, sends a scoped toggle command, and opens fixed skill roots", async () => {
     const catalog = {
       groups: [

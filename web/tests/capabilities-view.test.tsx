@@ -44,12 +44,12 @@ describe("CapabilitiesView", () => {
     expect(document.querySelector(".settings-view")).toBeNull();
   });
 
-  it("shows development states for capability areas that are not ready yet", async () => {
+  it("shows context management and development states in their respective tabs", async () => {
     renderCapabilities();
 
     await fireEvent.click(screen.getByRole("tab", { name: "上下文" }));
-    expect(screen.getByRole("heading", { name: "上下文" })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "开发中" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "上下文管理" })).toBeTruthy();
+    expect(screen.getByText("上下文管理暂不可用。")).toBeTruthy();
 
     await fireEvent.click(screen.getByRole("tab", { name: "分析" }));
     expect(screen.getByRole("heading", { name: "分析" })).toBeTruthy();

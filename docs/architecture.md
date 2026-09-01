@@ -21,7 +21,7 @@ Official Web UI ── HTTP JSON + WebSocket ── Node Core
                                                 └─ MCP adapter extension
 ```
 
-Node Core 是会话、设置、模型、技能、队列、MCP 和事件状态的唯一业务权威。Web UI 负责展示和短期交互状态；Qt 不转发业务请求，也不读写 SQLite、Pi 文件或 MCP 配置。
+Node Core 是会话、设置、模型、技能、上下文、队列、MCP 和事件状态的唯一业务权威。Web UI 负责展示和短期交互状态；Qt 不转发业务请求，也不读写 SQLite、项目文件、Pi 文件或 MCP 配置。
 
 ## 模块职责
 
@@ -30,10 +30,14 @@ Node Core 是会话、设置、模型、技能、队列、MCP 和事件状态的
 | Qt host          | Node 生命周期、窗口、托盘、文件夹选择和启动参数                 | 会话、模型、设置、Pi、SQLite 业务  |
 | Web UI           | Home、Conversation、Settings、Capabilities，以及 HTTP/WS 客户端 | 直接访问文件系统、数据库或系统凭据 |
 | Shared protocol  | TypeBox schema、命令、快照、事件和错误边界                      | 业务状态存储                       |
-| Node application | 会话、模型、设置、技能、提示队列和 MCP 编排                     | 界面渲染                           |
+| Node application | 会话、模型、设置、技能、上下文、提示队列和 MCP 编排             | 界面渲染                           |
 | SQLite           | 会话索引、设置、运行态投影、队列和命令回执                      | Pi 历史、API key、OAuth token      |
 | Pi adapter       | Pi SDK 会话、模型、内置工具、技能和事件映射                     | Kiss Worker 应用元数据             |
 | MCP service      | 应用专属 MCP 配置、状态、工具暴露、授权和审批                   | 读取系统或项目外部 MCP 配置        |
+
+## 上下文边界
+
+Capabilities → Context 通过 Node Core 查询和修改 `~/.config/kiss_worker/AGENTS.md` 这一全局文件，并管理 Pi 提示词的模块级覆盖。全局 `AGENTS.md` 保留在 Kiss Worker 配置目录；覆盖内容使用 SQLite 专用设置项，不进入通用设置 snapshot。Node 通过 Pi SDK 动态构建并返回按 Pi 固定顺序划分的模块预览：`identity → tools → guidelines → documentation → append → project context → skills → cwd`；工具、Guidelines、项目上下文、Skills 和 cwd 仍由 Pi 运行时生成，只读展示。保存或还原后 Node 重载打开的 Pi session，Pi 的 `DefaultResourceLoader` 继续负责原生资源发现和组装，应用只在模块边界注入受控覆盖，不保存完整拼装后的 system prompt。
 
 主要实现入口：[server/src/main.ts](../server/src/main.ts)、[server/src/application/](../server/src/application/)、[server/src/transport/http-server.ts](../server/src/transport/http-server.ts)、[server/src/pi/pi-sdk-adapter.ts](../server/src/pi/pi-sdk-adapter.ts)、[web/src/client/](../web/src/client/)、[web/src/ui/](../web/src/ui/) 和 [qt/src/main.cpp](../qt/src/main.cpp)。
 

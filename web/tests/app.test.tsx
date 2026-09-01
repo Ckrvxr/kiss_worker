@@ -449,13 +449,9 @@ describe("Kiss Worker app shell", () => {
     await fireEvent.click(screen.getByRole("button", { name: "统计" }));
 
     expect(window.location.pathname).toBe("/statistics");
-    expect(screen.getByRole("heading", { name: "统计" })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "开发中" })).toBeTruthy();
-    expect(
-      document
-        .querySelector(".development-view__icon svg")
-        ?.getAttribute("data-icon"),
-    ).toBe("brand-google-analytics");
+    expect(screen.getByRole("heading", { name: "使用统计" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Token 活动" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "模型用量" })).toBeTruthy();
     expect(
       screen.getByRole("button", { name: "统计" }).getAttribute("aria-current"),
     ).toBe("page");

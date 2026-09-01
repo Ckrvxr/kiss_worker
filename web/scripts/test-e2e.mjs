@@ -179,7 +179,11 @@ try {
     throw new Error(`MCP should start empty: ${JSON.stringify(emptyMcpState)}`);
   }
   runBrowser(["find", "role", "button", "click", "--name", "Add MCP server"]);
-  runBrowser(["fill", 'input[placeholder="filesystem"]', "mcp-e2e"]);
+  runBrowser([
+    "fill",
+    "textarea.capability-mcp-json-editor",
+    '{\n  "mcp-e2e": {\n    "command": "npx",\n    "args": ["-y", "example-mcp"]\n  }\n}',
+  ]);
   runBrowser(["find", "role", "button", "click", "--name", "Save and load"]);
   runBrowser(["wait", "300"]);
   const savedMcpState = readBrowserJson(
@@ -204,16 +208,92 @@ try {
   runBrowser(["wait", "100"]);
   const editMcpState = readBrowserJson(
     `JSON.stringify({
-      name: document.querySelector('input[placeholder="filesystem"]')?.value,
-      disabled: document.querySelector('input[placeholder="filesystem"]')?.disabled,
+      json: document.querySelector('textarea.capability-mcp-json-editor')?.value,
+      editor: Boolean(document.querySelector('textarea.capability-mcp-json-editor')),
     })`,
   );
-  if (editMcpState.name !== "mcp-e2e" || editMcpState.disabled !== true) {
+  if (!editMcpState.editor || !editMcpState.json.includes('"mcp-e2e"')) {
     throw new Error(
       `MCP edit should preserve the server identity: ${JSON.stringify(editMcpState)}`,
     );
   }
   runBrowser(["find", "role", "button", "click", "--name", "Cancel"]);
+  runBrowser(["find", "role", "tab", "click", "--name", "Context"]);
+  runBrowser(["wait", "300"]);
+  const contextState = readBrowserJson(
+    `JSON.stringify({
+      heading: document.querySelector('.context-management-panel h2')?.textContent?.trim(),
+      agentsPath: document.querySelector('.context-management__modebar code')?.textContent?.trim(),
+      editors: document.querySelectorAll('.context-management__assembly textarea').length +
+        (document.querySelector('#context-agents-editor') ? 1 : 0),
+      readonlyModules: document.querySelectorAll('.context-management__module-preview').length,
+      moduleSwitches: document.querySelectorAll('.context-management__switch').length,
+      draggableModules: document.querySelectorAll('.context-management__module[draggable="true"]').length,
+      overflow: document.documentElement.scrollWidth > window.innerWidth,
+    })`,
+  );
+  if (
+    contextState.heading !== "Context management" ||
+    contextState.agentsPath !==
+      "/tmp/kiss-worker-e2e/.config/kiss_worker/AGENTS.md" ||
+    contextState.editors !== 6 ||
+    contextState.readonlyModules !== 5 ||
+    contextState.moduleSwitches !== 0 ||
+    contextState.draggableModules !== 0 ||
+    contextState.overflow
+  ) {
+    throw new Error(
+      `Context management should expose Pi's fixed prompt assembly: ${JSON.stringify(contextState)}`,
+    );
+  }
+  runBrowser([
+    "fill",
+    "#context-agents-editor",
+    "# E2E project rules\n- Keep changes focused\n",
+  ]);
+  runBrowser(["click", 'button[type="submit"]']);
+  runBrowser(["wait", "300"]);
+  runBrowser([
+    "fill",
+    "#context-module-identity",
+    "You are the focused E2E coding partner.",
+  ]);
+  runBrowser(["find", "role", "button", "click", "--name", "Save Identity"]);
+  runBrowser(["wait", "300"]);
+  const savedContextState = readBrowserJson(
+    `JSON.stringify({
+      agents: document.querySelector('#context-agents-editor')?.value,
+      identity: document.querySelector('#context-module-identity')?.value,
+      feedback: document.querySelector('.context-management-panel [role="status"]')?.textContent?.trim(),
+    })`,
+  );
+  if (
+    savedContextState.agents !==
+      "# E2E project rules\n- Keep changes focused\n" ||
+    savedContextState.identity !== "You are the focused E2E coding partner." ||
+    savedContextState.feedback !== "Module saved; open sessions were reloaded."
+  ) {
+    throw new Error(
+      `Context management should save both editors: ${JSON.stringify(savedContextState)}`,
+    );
+  }
+  runBrowser(["find", "role", "button", "click", "--name", "Restore Identity"]);
+  runBrowser(["wait", "300"]);
+  const restoredContextState = readBrowserJson(
+    `JSON.stringify({
+      identity: document.querySelector('#context-module-identity')?.value,
+      feedback: document.querySelector('.context-management-panel [role="status"]')?.textContent?.trim(),
+    })`,
+  );
+  if (
+    restoredContextState.identity !== "You are Pi's coding assistant." ||
+    restoredContextState.feedback !==
+      "Module restored; open sessions were reloaded."
+  ) {
+    throw new Error(
+      `Context management should restore the built-in prompt: ${JSON.stringify(restoredContextState)}`,
+    );
+  }
   runBrowser(["click", ".new-chat"]);
   runBrowser(["wait", ".new-chat"]);
   runBrowser(["wait", "300"]);

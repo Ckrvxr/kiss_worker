@@ -15,6 +15,7 @@ import {
 import { SettingsView } from "../features/settings/SettingsView";
 import { DevelopmentView } from "../features/shell/DevelopmentView";
 import { CapabilitiesView } from "../features/capabilities/CapabilitiesView";
+import { StatisticsView } from "../features/statistics/StatisticsView";
 import { createAppRouter } from "./app-router";
 import { useI18n } from "../../i18n/i18n";
 import type {
@@ -507,8 +508,11 @@ export function App(props: AppProps) {
         <Show when={capabilitiesPage()}>
           <CapabilitiesView agentBridge={props.agentBridge} />
         </Show>
-        <Show when={developmentPage()}>
-          {(page) => <DevelopmentView page={page()} />}
+        <Show when={developmentPage() === "scheduled"}>
+          <DevelopmentView page="scheduled" />
+        </Show>
+        <Show when={developmentPage() === "statistics"}>
+          <StatisticsView agentBridge={props.agentBridge} />
         </Show>
         <Show when={activeConversationSessionId()} keyed>
           {(sessionId) => {

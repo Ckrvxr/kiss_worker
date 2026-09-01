@@ -10,12 +10,15 @@ import type {
   AgentSessionHistory,
   AgentSessionRecord,
   AgentSettings,
+  ContextSnapshot,
+  ContextPromptModuleId,
   McpAuthStartResult,
   McpServerConfig,
   McpSnapshot,
   McpToolExposure,
   EnvironmentIntegrityResponse,
   SkillCatalog,
+  StatisticsResponse,
   ThinkingLevel,
 } from "./agent-contract";
 import { resolveNativeShell } from "../native/native-shell";
@@ -24,6 +27,7 @@ import {
   ApiFormatSchema,
   AppSnapshotSchema,
   CommandReceiptSchema,
+  ContextSnapshotSchema,
   EnvironmentIntegrityResponseSchema,
   FolderSuggestionSchema,
   RecentEventsResponseSchema,
@@ -33,6 +37,7 @@ import {
   SessionQueueUpdatedPayloadSchema,
   SessionPromptDispatchSchema,
   SkillCatalogSchema,
+  StatisticsResponseSchema,
   TurnIdSchema,
 } from "@kiss-worker/protocol";
 import { Value } from "typebox/value";
@@ -513,11 +518,60 @@ export class NetworkAgentClient implements AgentClient {
     return snapshot.settings || {};
   }
 
+  async getStatistics(): Promise<StatisticsResponse> {
+    return Value.Parse(
+      StatisticsResponseSchema,
+      await this.get<unknown>("/api/statistics"),
+    );
+  }
+
   async saveSettings(settings: AgentSettings): Promise<void> {
     await this.command({
       type: "settings.update",
       settings,
     });
+  }
+
+  async getContextSnapshot(): Promise<ContextSnapshot> {
+    return Value.Parse(
+      ContextSnapshotSchema,
+      await this.get<unknown>("/api/context"),
+    );
+  }
+
+  async saveAgentsFile(input: { content: string }): Promise<ContextSnapshot> {
+    await this.command({
+      type: "context.update-agents",
+      content: input.content,
+    });
+    return this.getContextSnapshot();
+  }
+
+  async savePromptModule(input: {
+    moduleId: ContextPromptModuleId;
+    content: string;
+  }): Promise<ContextSnapshot> {
+    await this.command({
+      type: "context.update-prompt-module",
+      moduleId: input.moduleId,
+      content: input.content,
+    });
+    return this.getContextSnapshot();
+  }
+
+  async restorePromptModule(
+    moduleId: ContextPromptModuleId,
+  ): Promise<ContextSnapshot> {
+    await this.command({
+      type: "context.restore-prompt-module",
+      moduleId,
+    });
+    return this.getContextSnapshot();
+  }
+
+  async restoreAllPromptModules(): Promise<ContextSnapshot> {
+    await this.command({ type: "context.restore-all-prompt-modules" });
+    return this.getContextSnapshot();
   }
 
   async getEnvironmentIntegrity(): Promise<EnvironmentIntegrityResponse> {

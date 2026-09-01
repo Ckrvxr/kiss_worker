@@ -16,6 +16,11 @@ export type SettingsCommand = Extract<
   { type: "settings.update" | "skill.set-enabled" }
 >;
 
+export type ContextCommand = Extract<
+  OfficialCommand,
+  { type: `context.${string}` }
+>;
+
 export type ModelCommand = Extract<
   OfficialCommand,
   { type: `model.${string}` }
@@ -58,6 +63,10 @@ export interface SessionCommandPort {
 
 export interface SettingsCommandPort {
   dispatch(command: SettingsCommand): Promise<unknown>;
+}
+
+export interface ContextCommandPort {
+  dispatch(command: ContextCommand): Promise<unknown>;
 }
 
 export interface ModelCommandPort {

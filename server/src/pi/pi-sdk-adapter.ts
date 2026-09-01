@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import {
@@ -10,7 +10,11 @@ import {
   SessionManager,
   SettingsManager,
 } from "@earendil-works/pi-coding-agent";
-import type { Skill as PiSkill } from "@earendil-works/pi-coding-agent";
+import type {
+  ExtensionAPI,
+  ExtensionFactory,
+  Skill as PiSkill,
+} from "@earendil-works/pi-coding-agent";
 import {
   getEnabledPiBuiltinTools,
   PI_BUILTIN_TOOLS,
@@ -31,6 +35,11 @@ import type {
   ThinkingLevel,
   TurnId,
 } from "@kiss-worker/protocol";
+import type { PromptModuleConfiguration } from "../application/context-service.js";
+import {
+  applyPiPromptModuleOverrides,
+  buildPiPromptAssembly,
+} from "./pi-prompt-modules.js";
 import { ModelController } from "./model-controller.js";
 import type {
   ManagedRuntime,
@@ -519,6 +528,8 @@ export interface PiRuntimeOptions {
   getInstalledSkillPaths: () => ReadonlySet<string>;
   getEnabledSkillPaths: () => ReadonlySet<string>;
   getSettings?: () => AgentSettings;
+  getPromptConfiguration?: () => PromptModuleConfiguration;
+  globalAgentsFilePath?: string;
   mcpRuntime?: PiMcpRuntimeBridge;
 }
 
@@ -569,6 +580,50 @@ export function getPiSettingsOverrides(
   settings: Readonly<Record<string, unknown>>,
 ): { defaultTools: ReturnType<typeof getEnabledPiBuiltinTools> } {
   return { defaultTools: getEnabledPiBuiltinTools(settings) };
+}
+
+export function applyPiSystemPromptOverride(
+  base: string | undefined,
+  customPrompt: string,
+): string | undefined {
+  return customPrompt.trim() ? customPrompt : base;
+}
+
+function readGlobalAgentsFile(
+  filePath: string | undefined,
+): { path: string; content: string } | undefined {
+  if (!filePath || !existsSync(filePath)) return undefined;
+  try {
+    if (!statSync(filePath).isFile()) return undefined;
+    return {
+      path: filePath,
+      content: readFileSync(filePath, "utf8").replace(/^\uFEFF/, ""),
+    };
+  } catch {
+    return undefined;
+  }
+}
+
+function needsPromptModulePostProcessing(
+  configuration: PromptModuleConfiguration,
+): boolean {
+  return Object.values(configuration.overrides).some((content) =>
+    content.trim(),
+  );
+}
+
+export function applyPiGlobalAgentsFileOverride(
+  base: { agentsFiles: Array<{ path: string; content: string }> },
+  globalAgentsFilePath: string | undefined,
+): { agentsFiles: Array<{ path: string; content: string }> } {
+  const globalAgentsFile = readGlobalAgentsFile(globalAgentsFilePath);
+  if (!globalAgentsFile) return base;
+  return {
+    agentsFiles: [
+      globalAgentsFile,
+      ...base.agentsFiles.filter((file) => file.path !== globalAgentsFile.path),
+    ],
+  };
 }
 
 const piBuiltinToolNames: ReadonlySet<string> = new Set<string>(
@@ -659,6 +714,8 @@ export class PiSdkAdapter implements ManagedRuntimeFactory<AgentEvent> {
   readonly #agentDir: string;
   readonly #sessionDir: string;
   readonly #getSettings: () => AgentSettings;
+  readonly #getPromptConfiguration: () => PromptModuleConfiguration;
+  readonly #globalAgentsFilePath: string | undefined;
   readonly #skillPaths: readonly string[];
   readonly #getInstalledSkillPaths: () => ReadonlySet<string>;
   readonly #getEnabledSkillPaths: () => ReadonlySet<string>;
@@ -670,6 +727,8 @@ export class PiSdkAdapter implements ManagedRuntimeFactory<AgentEvent> {
     agentDir: string,
     sessionDir: string,
     getSettings: () => AgentSettings,
+    getPromptConfiguration: () => PromptModuleConfiguration,
+    globalAgentsFilePath: string | undefined,
     skillPaths: readonly string[],
     getInstalledSkillPaths: () => ReadonlySet<string>,
     getEnabledSkillPaths: () => ReadonlySet<string>,
@@ -680,6 +739,8 @@ export class PiSdkAdapter implements ManagedRuntimeFactory<AgentEvent> {
     this.#agentDir = agentDir;
     this.#sessionDir = sessionDir;
     this.#getSettings = getSettings;
+    this.#getPromptConfiguration = getPromptConfiguration;
+    this.#globalAgentsFilePath = globalAgentsFilePath;
     this.#skillPaths = skillPaths;
     this.#getInstalledSkillPaths = getInstalledSkillPaths;
     this.#getEnabledSkillPaths = getEnabledSkillPaths;
@@ -702,6 +763,13 @@ export class PiSdkAdapter implements ManagedRuntimeFactory<AgentEvent> {
       options.agentDir,
       options.sessionDir,
       options.getSettings ?? (() => ({})),
+      options.getPromptConfiguration ??
+        (() => ({
+          customBase: "",
+          overrides: {},
+          append: "",
+        })),
+      options.globalAgentsFilePath,
       options.skillPaths,
       options.getInstalledSkillPaths,
       options.getEnabledSkillPaths,
@@ -715,6 +783,103 @@ export class PiSdkAdapter implements ManagedRuntimeFactory<AgentEvent> {
 
   get runtime(): any {
     return this.#runtime;
+  }
+
+  async getPromptAssembly(
+    configuration: PromptModuleConfiguration,
+    cwd = process.cwd(),
+  ) {
+    const previewConfiguration = { ...configuration, append: "" };
+    const settingsManager = SettingsManager.create(cwd, this.#agentDir);
+    const resourceLoader = this.#createResourceLoader(
+      cwd,
+      settingsManager,
+      createEventBus(),
+      true,
+      previewConfiguration,
+    );
+    await resourceLoader.reload();
+    settingsManager.applyOverrides(getPiSettingsOverrides(this.#getSettings()));
+
+    const created = await createAgentSession({
+      cwd,
+      agentDir: this.#agentDir,
+      modelRuntime: this.#runtime,
+      sessionManager: SessionManager.inMemory(cwd),
+      settingsManager,
+      resourceLoader,
+    });
+    try {
+      const commandContext =
+        created.session.extensionRunner.createCommandContext();
+      return buildPiPromptAssembly(commandContext.getSystemPromptOptions(), {
+        overrides: {
+          ...configuration.overrides,
+          ...(configuration.append.trim()
+            ? { append: configuration.append }
+            : {}),
+        },
+        nativePrompt: created.session.systemPrompt,
+      });
+    } finally {
+      created.session.dispose();
+    }
+  }
+
+  #createResourceLoader(
+    cwd: string,
+    settingsManager: SettingsManager,
+    eventBus: ReturnType<typeof createEventBus>,
+    includeCustomSystemPrompt: boolean,
+    promptConfiguration = this.#getPromptConfiguration(),
+  ): DefaultResourceLoader {
+    const mcpExtensionPath = path.resolve(
+      path.dirname(fileURLToPath(import.meta.url)),
+      "mcp-extension.ts",
+    );
+    const promptModuleExtension: ExtensionFactory | undefined =
+      needsPromptModulePostProcessing(promptConfiguration)
+        ? (pi: ExtensionAPI) => {
+            pi.on("before_agent_start", (event) => ({
+              systemPrompt: applyPiPromptModuleOverrides(
+                event.systemPrompt,
+                event.systemPromptOptions,
+                promptConfiguration,
+              ),
+            }));
+          }
+        : undefined;
+
+    return new DefaultResourceLoader({
+      cwd,
+      agentDir: this.#agentDir,
+      settingsManager,
+      eventBus,
+      additionalExtensionPaths: [mcpExtensionPath],
+      additionalSkillPaths: [...this.#skillPaths],
+      skillsOverride: (result) =>
+        applyPiSkillPreferences(result, {
+          cwd,
+          agentDir: this.#agentDir,
+          installedSkillPaths: this.#getInstalledSkillPaths(),
+          enabledSkillPaths: this.#getEnabledSkillPaths(),
+        }),
+      agentsFilesOverride: (result) =>
+        applyPiGlobalAgentsFileOverride(result, this.#globalAgentsFilePath),
+      ...(includeCustomSystemPrompt
+        ? {
+            systemPromptOverride: (base: string | undefined) =>
+              applyPiSystemPromptOverride(base, promptConfiguration.customBase),
+          }
+        : {
+            systemPromptOverride: () => undefined,
+          }),
+      appendSystemPromptOverride: (base) =>
+        promptConfiguration.append.trim() ? [promptConfiguration.append] : base,
+      ...(promptModuleExtension
+        ? { extensionFactories: [promptModuleExtension] }
+        : {}),
+    });
   }
 
   async create(
@@ -747,25 +912,12 @@ export class PiSdkAdapter implements ManagedRuntimeFactory<AgentEvent> {
         this.#mcpRuntime?.acceptApproval(input.sessionId, raw),
       ),
     ];
-    const mcpExtensionPath = path.resolve(
-      path.dirname(fileURLToPath(import.meta.url)),
-      "mcp-extension.ts",
-    );
-    const resourceLoader = new DefaultResourceLoader({
-      cwd: input.cwd,
-      agentDir: this.#agentDir,
+    const resourceLoader = this.#createResourceLoader(
+      input.cwd,
       settingsManager,
       eventBus,
-      additionalExtensionPaths: [mcpExtensionPath],
-      additionalSkillPaths: [...this.#skillPaths],
-      skillsOverride: (result) =>
-        applyPiSkillPreferences(result, {
-          cwd: input.cwd,
-          agentDir: this.#agentDir,
-          installedSkillPaths: this.#getInstalledSkillPaths(),
-          enabledSkillPaths: this.#getEnabledSkillPaths(),
-        }),
-    });
+      true,
+    );
     await resourceLoader.reload();
     settingsManager.applyOverrides(getPiSettingsOverrides(this.#getSettings()));
 

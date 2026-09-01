@@ -6,6 +6,7 @@ import {
   AgentProviderSchema,
   CommandEnvelopeSchema,
   CommandReceiptSchema,
+  ContextSnapshotSchema,
   EnvironmentIntegrityResponseSchema,
   ErrorEnvelopeSchema,
   FolderSuggestionSchema,
@@ -109,6 +110,89 @@ describe("official protocol schemas", () => {
       Value.Check(McpOAuthSnapshotSchema, { clientSecret: "not-allowed" }),
     ).toBe(false);
     expect(Value.Check(AppSnapshotSchema, snapshot)).toBe(true);
+  });
+
+  it("validates context snapshots and context update commands", () => {
+    expect(
+      Value.Check(ContextSnapshotSchema, {
+        agentsFile: {
+          path: "/Users/me/.config/kiss_worker/AGENTS.md",
+          exists: false,
+          content: "",
+        },
+        promptAssembly: {
+          mode: "default",
+          modules: Array.from(
+            [
+              "custom-base",
+              "identity",
+              "tools",
+              "guidelines",
+              "documentation",
+              "append",
+              "project-context",
+              "skills",
+              "cwd",
+            ],
+            (id, order) => ({
+              id,
+              order,
+              content: "",
+              defaultContent: "",
+              editable: false,
+              generated: true,
+              active: id !== "custom-base",
+              included: false,
+              status: id === "custom-base" ? "inactive" : "readonly",
+            }),
+          ),
+        },
+      }),
+    ).toBe(true);
+    expect(
+      Value.Check(OfficialCommandSchema, {
+        type: "context.update-agents",
+        content: "# Project instructions",
+      }),
+    ).toBe(true);
+    expect(
+      Value.Check(OfficialCommandSchema, {
+        type: "context.update-system-prompt",
+        content: "Be concise.",
+      }),
+    ).toBe(true);
+    expect(
+      Value.Check(OfficialCommandSchema, {
+        type: "context.update-prompt-module",
+        moduleId: "documentation",
+        content: "Read Pi docs when needed.",
+      }),
+    ).toBe(true);
+    expect(
+      Value.Check(OfficialCommandSchema, {
+        type: "context.restore-prompt-module",
+        moduleId: "documentation",
+      }),
+    ).toBe(true);
+    expect(
+      Value.Check(OfficialCommandSchema, {
+        type: "context.restore-all-prompt-modules",
+      }),
+    ).toBe(true);
+    expect(
+      Value.Check(OfficialCommandSchema, {
+        type: "context.set-prompt-module-enabled",
+        moduleId: "append",
+        enabled: false,
+      }),
+    ).toBe(false);
+    expect(
+      Value.Check(OfficialCommandSchema, {
+        type: "context.update-agents",
+        content: "# Project instructions",
+        unexpected: true,
+      }),
+    ).toBe(false);
   });
 
   it("validates MCP management payloads and keeps credentials out of snapshots", () => {

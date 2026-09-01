@@ -5,9 +5,11 @@ import type {
   PaginatedSessionSummary,
   ServerEvent,
   SkillCatalog,
+  StatisticsResponse,
 } from "@kiss-worker/protocol";
 
 import type { SessionApplicationPort } from "./session-ports.js";
+import type { ContextManagementPort } from "./context-service.js";
 import type {
   CommandExecutionPort,
   CommandRevisionSource,
@@ -28,6 +30,10 @@ export interface SessionQueryPort {
 
 export interface SkillCatalogQueryPort {
   catalog(): SkillCatalog;
+}
+
+export interface StatisticsQueryPort {
+  getStatistics(): StatisticsResponse;
 }
 
 export interface EnvironmentIntegrityPort {
@@ -53,6 +59,8 @@ export interface HttpServerApplicationPorts {
   readonly sessions: SessionApplicationPort;
   readonly sessionQuery: SessionQueryPort;
   readonly skills: SkillCatalogQueryPort;
+  readonly statistics: StatisticsQueryPort;
   readonly snapshot: SnapshotQueryPort;
+  readonly context: ContextManagementPort;
   readonly mcp?: McpManagementPort;
 }

@@ -3,6 +3,8 @@ import type {
   AgentEvent,
   AgentModelCatalog,
   AgentSettings,
+  ContextSnapshot,
+  ContextPromptModuleId,
   AgentSessionHistory,
   AgentSessionRecord,
   AgentSessionQueueUpdate,
@@ -20,6 +22,18 @@ type E2EStreamEvent = AgentEvent extends infer Event
     ? Omit<Event, "eventId" | "turnId" | "sessionId">
     : never
   : never;
+
+const e2ePromptModuleIds: ContextPromptModuleId[] = [
+  "custom-base",
+  "identity",
+  "tools",
+  "guidelines",
+  "documentation",
+  "append",
+  "project-context",
+  "skills",
+  "cwd",
+];
 
 export function createE2EAgentClient(): RuntimeAgentClient {
   const listeners = new Set<(event: AgentEvent) => void>();
@@ -52,6 +66,43 @@ export function createE2EAgentClient(): RuntimeAgentClient {
         skills: [],
       },
     ],
+  };
+  let contextSnapshot: ContextSnapshot = {
+    agentsFile: {
+      path: "/tmp/kiss-worker-e2e/.config/kiss_worker/AGENTS.md",
+      exists: false,
+      content: "",
+    },
+    promptAssembly: {
+      mode: "default",
+      modules: e2ePromptModuleIds.map((id, order) => ({
+        id,
+        order,
+        content: id === "identity" ? "You are Pi's coding assistant." : "",
+        defaultContent:
+          id === "identity" ? "You are Pi's coding assistant." : "",
+        editable: [
+          "custom-base",
+          "identity",
+          "documentation",
+          "append",
+        ].includes(id),
+        generated: ![
+          "custom-base",
+          "identity",
+          "documentation",
+          "append",
+        ].includes(id),
+        active: id !== "custom-base",
+        included: id === "identity",
+        status:
+          id === "custom-base"
+            ? "inactive"
+            : ["identity", "documentation", "append"].includes(id)
+              ? "default"
+              : "readonly",
+      })),
+    },
   };
   let hasAddedBuiltinProvider = false;
   const modelCatalog: AgentModelCatalog = {
@@ -158,6 +209,9 @@ export function createE2EAgentClient(): RuntimeAgentClient {
     for (const listener of mcpSnapshotListeners) listener(mcpSnapshot);
   };
 
+  const getContextSnapshot = async (): Promise<ContextSnapshot> =>
+    contextSnapshot;
+
   return {
     listSessions: async () => [...sessions],
     suggestNewSessionFolder: async () => "/tmp/kiss-worker-e2e-project",
@@ -172,6 +226,57 @@ export function createE2EAgentClient(): RuntimeAgentClient {
     saveSettings: async (nextSettings) => {
       settings = { ...nextSettings };
     },
+    getContextSnapshot,
+    saveAgentsFile: async ({ content }) => {
+      contextSnapshot = {
+        ...contextSnapshot,
+        agentsFile: {
+          path: contextSnapshot.agentsFile.path,
+          exists: true,
+          content,
+        },
+      };
+      return contextSnapshot;
+    },
+    savePromptModule: async ({ moduleId, content }) => {
+      contextSnapshot = {
+        ...contextSnapshot,
+        promptAssembly: {
+          ...contextSnapshot.promptAssembly,
+          modules: contextSnapshot.promptAssembly.modules.map((module) =>
+            module.id === moduleId
+              ? {
+                  ...module,
+                  content,
+                  customContent: content,
+                  status: content.trim() ? "custom" : "default",
+                }
+              : module,
+          ),
+        },
+      };
+      return contextSnapshot;
+    },
+    restorePromptModule: async (moduleId) => {
+      contextSnapshot = {
+        ...contextSnapshot,
+        promptAssembly: {
+          ...contextSnapshot.promptAssembly,
+          modules: contextSnapshot.promptAssembly.modules.map((module) =>
+            module.id === moduleId
+              ? {
+                  ...module,
+                  content: module.defaultContent,
+                  customContent: undefined,
+                  status: module.generated ? "readonly" : "default",
+                }
+              : module,
+          ),
+        },
+      };
+      return contextSnapshot;
+    },
+    restoreAllPromptModules: async () => contextSnapshot,
     getSkillCatalog: async () => skillCatalog,
     getMcpSnapshot: async () => mcpSnapshot,
     replaceMcpServerJson: async ({ json, serverName }) => {

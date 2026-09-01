@@ -1,6 +1,13 @@
 import { randomUUID } from "node:crypto";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
 
-import type { AgentEvent, ServerInstanceId } from "@kiss-worker/protocol";
+import type {
+  AgentEvent,
+  ContextPromptAssembly,
+  ContextPromptModuleId,
+  ServerInstanceId,
+} from "@kiss-worker/protocol";
 
 import {
   createBootstrapAuthority,
@@ -22,6 +29,7 @@ import { SessionService } from "../../src/application/session-service.js";
 import { SessionStateService } from "../../src/application/session-state-service.js";
 import { SettingsCommandHandler } from "../../src/application/settings-command-handler.js";
 import { SkillCatalogService } from "../../src/application/skill-catalog-service.js";
+import { StatisticsService } from "../../src/application/statistics-service.js";
 import { SnapshotService } from "../../src/application/snapshot.js";
 import type { HttpServerOptions } from "../../src/transport/http-server.js";
 import { createHttpServer } from "../../src/transport/http-server.js";
@@ -30,6 +38,23 @@ import { SessionRegistry } from "../../src/pi/session-registry.js";
 import { AppDatabase } from "../../src/storage/database.js";
 import type { McpManagementPort } from "../../src/application/transport-ports.js";
 import type { McpCommandPort } from "../../src/application/command-ports.js";
+import { ContextCommandHandler } from "../../src/application/context-command-handler.js";
+import {
+  ContextService,
+  type ContextManagementPort,
+} from "../../src/application/context-service.js";
+
+const defaultPromptModuleIds: ContextPromptModuleId[] = [
+  "custom-base",
+  "identity",
+  "tools",
+  "guidelines",
+  "documentation",
+  "append",
+  "project-context",
+  "skills",
+  "cwd",
+];
 
 export interface TestServerOptions extends HttpServerOptions {
   bootstrapAuthority?: BootstrapAuthority;
@@ -41,11 +66,15 @@ export interface TestServerOptions extends HttpServerOptions {
   modelController?: ModelManagementPort;
   mcpManagement?: McpManagementPort;
   mcpCommands?: McpCommandPort;
+  contextManagement?: ContextManagementPort;
+  contextDirectory?: string;
+  promptAssembly?: ContextPromptAssembly;
   sessionQueryService?: SessionQueryService;
   sessionRegistry?: SessionRegistryPort;
   sessionService?: SessionService;
   sessionStateService?: SessionStateService;
   skillCatalogService?: SkillCatalogService;
+  statisticsService?: StatisticsService;
   snapshotService?: SnapshotService;
   serverInstanceId?: string;
 }
@@ -91,6 +120,28 @@ export async function createTestServer(
       broadcaster,
       sessionStateService,
     );
+  const contextService =
+    options.contextManagement ??
+    new ContextService(
+      database,
+      sessionService,
+      options.contextDirectory ?? join(tmpdir(), "kiss-worker-test-context"),
+      () =>
+        options.promptAssembly ?? {
+          mode: "default",
+          modules: defaultPromptModuleIds.map((id, order) => ({
+            id,
+            order,
+            content: "",
+            defaultContent: "",
+            editable: false,
+            generated: id !== "custom-base",
+            active: id !== "custom-base",
+            included: false,
+            status: id === "custom-base" ? "inactive" : "readonly",
+          })),
+        },
+    );
   const skillCatalogService =
     options.skillCatalogService ?? new SkillCatalogService(database);
   const commandDispatcher =
@@ -105,6 +156,7 @@ export async function createTestServer(
       ),
       new ModelCommandHandler(options.modelController, broadcaster),
       options.mcpCommands,
+      new ContextCommandHandler(contextService),
     );
   const commandService =
     options.commandService ??
@@ -120,6 +172,8 @@ export async function createTestServer(
       sessionRegistry,
       options.mcpManagement,
     );
+  const statisticsService =
+    options.statisticsService ?? new StatisticsService(database);
 
   const { serverInstanceId: _serverInstanceId, ...httpOptions } = options;
   return createHttpServer(
@@ -133,7 +187,9 @@ export async function createTestServer(
       sessions: sessionService,
       sessionQuery: sessionQueryService,
       skills: skillCatalogService,
+      statistics: statisticsService,
       snapshot: snapshotService,
+      context: contextService,
       ...(options.mcpManagement ? { mcp: options.mcpManagement } : {}),
     },
     {

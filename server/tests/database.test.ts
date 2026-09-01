@@ -125,6 +125,18 @@ describe("AppDatabase", () => {
     });
   });
 
+  it("keeps prompt module settings out of the general settings snapshot", () => {
+    const database = new AppDatabase(":memory:");
+    databases.push(database);
+    database.setSetting("ui.locale", "zh-CN", "2026-08-29T00:00:00.000Z");
+    database.setSetting(
+      "context.prompt.identity",
+      "A long identity override",
+      "2026-08-29T00:00:00.000Z",
+    );
+    expect(database.getAllSettings()).toEqual({ "ui.locale": "zh-CN" });
+  });
+
   it("persists live turn projections and attention state across a restart", async () => {
     const path = await databasePath();
     const first = new AppDatabase(path);

@@ -172,6 +172,55 @@ export const AgentSettingsSchema = Type.Record(
   Type.Union([Type.Boolean(), Type.String({ maxLength: 4096 })]),
 );
 
+export const ContextFileSnapshotSchema = strictObject({
+  path: Type.String({ minLength: 1, maxLength: 4096 }),
+  exists: Type.Boolean(),
+  content: Type.String({ maxLength: 1_000_000 }),
+});
+
+export const ContextPromptModuleIdSchema = Type.Union([
+  Type.Literal("custom-base"),
+  Type.Literal("identity"),
+  Type.Literal("tools"),
+  Type.Literal("guidelines"),
+  Type.Literal("documentation"),
+  Type.Literal("append"),
+  Type.Literal("project-context"),
+  Type.Literal("skills"),
+  Type.Literal("cwd"),
+]);
+
+export const ContextPromptModuleStatusSchema = Type.Union([
+  Type.Literal("default"),
+  Type.Literal("custom"),
+  Type.Literal("readonly"),
+  Type.Literal("replaced"),
+  Type.Literal("inactive"),
+]);
+
+export const ContextPromptModuleSchema = strictObject({
+  id: ContextPromptModuleIdSchema,
+  order: Type.Integer({ minimum: 0, maximum: 32 }),
+  content: Type.String({ maxLength: 1_000_000 }),
+  defaultContent: Type.String({ maxLength: 1_000_000 }),
+  customContent: Type.Optional(Type.String({ maxLength: 1_000_000 })),
+  editable: Type.Boolean(),
+  generated: Type.Boolean(),
+  active: Type.Boolean(),
+  included: Type.Boolean(),
+  status: ContextPromptModuleStatusSchema,
+});
+
+export const ContextPromptAssemblySchema = strictObject({
+  mode: Type.Union([Type.Literal("default"), Type.Literal("custom")]),
+  modules: Type.Array(ContextPromptModuleSchema, { minItems: 9, maxItems: 9 }),
+});
+
+export const ContextSnapshotSchema = strictObject({
+  agentsFile: ContextFileSnapshotSchema,
+  promptAssembly: ContextPromptAssemblySchema,
+});
+
 export const EnvironmentCheckIdSchema = Type.Union([
   Type.Literal("node"),
   Type.Literal("pi"),
@@ -663,6 +712,42 @@ export const SessionSnapshotSchema = strictObject({
   liveTurn: Type.Optional(SessionLiveTurnSchema),
 });
 
+const StatisticsDateValueSchema = strictObject({
+  date: Type.String({ minLength: 10, maxLength: 32 }),
+  tokens: Type.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER }),
+});
+
+const StatisticsSummarySchema = strictObject({
+  totalTokens: Type.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER }),
+  peakTokens: Type.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER }),
+  longestChatSeconds: Type.Integer({
+    minimum: 0,
+    maximum: Number.MAX_SAFE_INTEGER,
+  }),
+  currentStreakDays: Type.Integer({ minimum: 0, maximum: 100_000 }),
+  longestStreakDays: Type.Integer({ minimum: 0, maximum: 100_000 }),
+});
+
+const StatisticsModelUsageSchema = strictObject({
+  name: Type.String({ minLength: 1, maxLength: 512 }),
+  tokens: Type.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER }),
+});
+
+const StatisticsTrendSeriesSchema = strictObject({
+  name: Type.String({ minLength: 1, maxLength: 512 }),
+  points: Type.Array(StatisticsDateValueSchema, { maxItems: 31 }),
+});
+
+export const StatisticsResponseSchema = strictObject({
+  summary: StatisticsSummarySchema,
+  activity: Type.Array(StatisticsDateValueSchema, { maxItems: 371 }),
+  models: Type.Array(StatisticsModelUsageSchema, { maxItems: 100 }),
+  trends: strictObject({
+    sevenDays: Type.Array(StatisticsTrendSeriesSchema, { maxItems: 100 }),
+    thirtyDays: Type.Array(StatisticsTrendSeriesSchema, { maxItems: 100 }),
+  }),
+});
+
 export const AgentMessageUpdateSchema = strictObject({
   type: Type.Literal("message_update"),
   sessionId: SessionIdSchema,
@@ -914,6 +999,26 @@ export const OfficialCommandSchema = Type.Union([
     settings: AgentSettingsSchema,
   }),
   strictObject({
+    type: Type.Literal("context.update-agents"),
+    content: Type.String({ maxLength: 1_000_000 }),
+  }),
+  strictObject({
+    type: Type.Literal("context.update-system-prompt"),
+    content: Type.String({ maxLength: 1_000_000 }),
+  }),
+  strictObject({
+    type: Type.Literal("context.update-prompt-module"),
+    moduleId: ContextPromptModuleIdSchema,
+    content: Type.String({ maxLength: 1_000_000 }),
+  }),
+  strictObject({
+    type: Type.Literal("context.restore-prompt-module"),
+    moduleId: ContextPromptModuleIdSchema,
+  }),
+  strictObject({
+    type: Type.Literal("context.restore-all-prompt-modules"),
+  }),
+  strictObject({
     type: Type.Literal("skill.set-enabled"),
     skillId: Type.String({
       minLength: 1,
@@ -1147,6 +1252,14 @@ export type PaginatedSessionSummary = Static<
 >;
 export type FolderSuggestion = Static<typeof FolderSuggestionSchema>;
 export type AgentSettings = Static<typeof AgentSettingsSchema>;
+export type ContextFileSnapshot = Static<typeof ContextFileSnapshotSchema>;
+export type ContextPromptModuleId = Static<typeof ContextPromptModuleIdSchema>;
+export type ContextPromptModuleStatus = Static<
+  typeof ContextPromptModuleStatusSchema
+>;
+export type ContextPromptModule = Static<typeof ContextPromptModuleSchema>;
+export type ContextPromptAssembly = Static<typeof ContextPromptAssemblySchema>;
+export type ContextSnapshot = Static<typeof ContextSnapshotSchema>;
 export type EnvironmentCheckId = Static<typeof EnvironmentCheckIdSchema>;
 export type EnvironmentCheckFailureCode = Static<
   typeof EnvironmentCheckFailureCodeSchema
@@ -1203,6 +1316,11 @@ export type SessionMessage = Static<typeof SessionMessageSchema>;
 export type SessionHistory = Static<typeof SessionHistorySchema>;
 export type SessionSelectedModel = Static<typeof SessionSelectedModelSchema>;
 export type SessionSnapshot = Static<typeof SessionSnapshotSchema>;
+export type StatisticsDateValue = Static<typeof StatisticsDateValueSchema>;
+export type StatisticsSummary = Static<typeof StatisticsSummarySchema>;
+export type StatisticsModelUsage = Static<typeof StatisticsModelUsageSchema>;
+export type StatisticsTrendSeries = Static<typeof StatisticsTrendSeriesSchema>;
+export type StatisticsResponse = Static<typeof StatisticsResponseSchema>;
 export type AgentEvent = Static<typeof AgentEventSchema>;
 export type ServerEvent = Static<typeof ServerEventSchema>;
 export type RecentEventsResponse = Static<typeof RecentEventsResponseSchema>;

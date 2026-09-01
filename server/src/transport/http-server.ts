@@ -5,6 +5,7 @@ import {
   AppSnapshotSchema,
   CommandEnvelopeSchema,
   CommandReceiptSchema,
+  ContextSnapshotSchema,
   ErrorEnvelopeSchema,
   EnvironmentIntegrityResponseSchema,
   FolderSuggestionSchema,
@@ -17,6 +18,7 @@ import {
   SessionIdSchema,
   SessionSnapshotSchema,
   SkillCatalogSchema,
+  StatisticsResponseSchema,
   type ErrorEnvelope,
   type HealthResponse,
   type SessionId,
@@ -110,6 +112,27 @@ export async function createHttpServer(
       schema: { response: { 200: SkillCatalogSchema } },
     },
     async () => dependencies.skills.catalog(),
+  );
+
+  app.get(
+    "/api/statistics",
+    {
+      preHandler: auth.requireSession,
+      schema: { response: { 200: StatisticsResponseSchema } },
+    },
+    async () => dependencies.statistics.getStatistics(),
+  );
+
+  app.get(
+    "/api/context",
+    {
+      preHandler: auth.requireSession,
+      schema: {
+        querystring: Type.Object({}, { additionalProperties: false }),
+        response: { 200: ContextSnapshotSchema },
+      },
+    },
+    async () => dependencies.context.getContext(),
   );
 
   if (dependencies.mcp) {
