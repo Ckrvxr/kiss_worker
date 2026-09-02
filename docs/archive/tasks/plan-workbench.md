@@ -1,6 +1,6 @@
 # Implementation Plan: Complete Kiss Workbench
 
-## Active change: Rename the application to Kiss
+## Archived change: Rename the application to Kiss
 
 This change keeps version `0.1.0` and intentionally applies a breaking identity change without migrating old data. The product name becomes `Kiss`, the repository slug becomes `kiss`, workspace package scopes become `@kiss/*`, runtime identifiers use the `kiss`/`KISS` prefix, and all application-owned config/data roots use `kiss_beta`. Existing legacy data is left untouched and is not read by the new defaults.
 
@@ -10,10 +10,10 @@ Acceptance criteria:
 - [x] New defaults use `~/.config/kiss_beta` and `~/.local/share/kiss_beta`.
 - [x] Package, Qt, environment, cookie, storage, MCP, PWA, and local UI identifiers consistently use the new identity.
 - [x] Workspace build, tests, lint, formatting, and Qt CTest pass.
-- [x] GitHub repository is renamed to `Ckrvxr/kiss`; no commit or push is performed.
+- [x] GitHub repository is renamed to `Ckrvxr/kiss`; the reviewed change was committed and pushed.
 
 状态：代码实现完成；自动化验证通过；真实 EasyTier 跨公网拓扑与正式 macOS 发布验收待完成
-范围依据：[能力地图](../docs/capability-maps/CAPABILITY-MAP-workbench.md) 与 [总体规格](../docs/specs/SPEC-complete-workbench.md)
+范围依据：[能力地图](../../capability-maps/CAPABILITY-MAP-workbench.md) 与 [总体规格](../../specs/SPEC-complete-workbench.md)
 
 ## Overview
 
@@ -31,7 +31,7 @@ Acceptance criteria:
 | macOS host                         | Qt Node 生命周期、窗口/托盘、登录项、后台启动接口已实现；CTest 通过                            |
 | Remaining acceptance               | 当前环境无 `easytier-core`，因此双机跨公网、手机扫码和正式 bundle/launchctl 矩阵待真实环境验收 |
 
-以下任务清单保留实现追踪和验收依据；`tasks/todo.md` 是当前待办的精简视图。
+以下任务清单保留实现追踪和验收依据；`todo-workbench.md` 是本归档记录的精简视图。
 
 ## Architecture Decisions
 
@@ -41,7 +41,7 @@ Acceptance criteria:
 - 远程连接通过 `easytier-core` 建立虚拟网络；Node 不直接开放裸公网端口。
 - 内置 MCP 运行在 Node Core 的额外 loopback 端口，只供同一应用的 Pi Agent 使用。
 - 单个项目/会话手动选择一个模型，会话内不做模型路由、子智能体或复杂 workflow。
-- 当前版本号不变；根据项目规则不新增兼容迁移层。用户明确禁止本轮自动 commit/push，因此增量只保存工作区，不执行 Git 写操作。
+- 当前版本号不变；根据项目规则不新增兼容迁移层。重命名变更已在用户审核后提交并推送。
 
 ## Dependency Graph
 
@@ -75,7 +75,7 @@ protocol/storage foundation
 
 **Dependencies:** None
 
-**Files likely touched:** `tasks/plan.md`, `tasks/todo.md`
+**Files likely touched:** `plan-workbench.md`, `todo-workbench.md`
 
 **Estimated scope:** Small
 
@@ -93,7 +93,7 @@ protocol/storage foundation
 
 **Dependencies:** Task 1
 
-**Files likely touched:** `packages/protocol/src/index.ts`, `packages/protocol/tests/protocol.test.ts`, `server/src/application/settings-command-handler.ts`, `web/src/client/agent-contract.ts`, `web/src/client/network-client.ts`
+**Files likely touched:** `protocol/src/index.ts`, `protocol/tests/protocol.test.ts`, `server/src/application/settings-command-handler.ts`, `web/src/client/agent-contract.ts`, `web/src/client/network-client.ts`
 
 **Estimated scope:** Medium
 
@@ -193,7 +193,7 @@ protocol/storage foundation
 
 **Dependencies:** Task 2
 
-**Files likely touched:** `packages/protocol/src/index.ts`, `server/src/application/storage-ports.ts`, `server/src/storage/database.ts`, `server/tests/database.test.ts`, `server/tests/scheduled-task-store.test.ts`
+**Files likely touched:** `protocol/src/index.ts`, `server/src/application/storage-ports.ts`, `server/src/storage/database.ts`, `server/tests/database.test.ts`, `server/tests/scheduled-task-store.test.ts`
 
 **Estimated scope:** Medium
 
@@ -287,7 +287,7 @@ protocol/storage foundation
 
 **Dependencies:** Task 2
 
-**Files likely touched:** `packages/protocol/src/index.ts`, `server/src/application/storage-ports.ts`, `server/src/storage/database.ts`, `server/src/application/remote-device-service.ts`, `server/tests/remote-device-service.test.ts`
+**Files likely touched:** `protocol/src/index.ts`, `server/src/application/storage-ports.ts`, `server/src/storage/database.ts`, `server/src/application/remote-device-service.ts`, `server/tests/remote-device-service.test.ts
 
 **Estimated scope:** Medium
 

@@ -43,7 +43,7 @@ ctest --test-dir qt/build --output-on-failure
 ## Project Structure
 
 ```text
-packages/protocol/       # 共享 TypeBox schema、命令、快照和事件
+protocol/                # 共享 TypeBox schema、命令、快照和事件
 server/src/application/  # 业务服务、调度、设置和权威状态
 server/src/pi/           # Pi SDK 与内部 MCP 适配
 server/src/storage/      # SQLite、Pi 路径和可恢复删除

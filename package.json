@@ -7,7 +7,7 @@
   "engines": {
     "node": ">=24"
   },
-  "workspaces": ["packages/*", "server", "web"],
+  "workspaces": ["protocol", "server", "web"],
   "scripts": {
     "dev": "npm run dev --workspace @kiss/server",
     "build": "npm run build --workspaces --if-present",

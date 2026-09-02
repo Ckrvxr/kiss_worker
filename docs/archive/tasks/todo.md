@@ -5,7 +5,7 @@
 - [x] Task 1: Add queue protocol types, commands, snapshot and event schemas
   - Acceptance: shared schema accepts queue/interrupt and all queue statuses; enqueue/delete commands and queue update event validate strictly.
   - Verify: protocol build and focused protocol tests pass.
-  - Files: `packages/protocol/src/index.ts`, protocol tests.
+  - Files: `protocol/src/index.ts`, protocol tests.
   - Dependencies: None.
   - Estimated scope: Medium.
 

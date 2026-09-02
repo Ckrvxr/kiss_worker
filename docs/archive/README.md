@@ -6,6 +6,6 @@
 
 - [specs/](specs/)：早期 UI、环境、响应式布局和提示队列规格。
 - [capability-maps/](capability-maps/)：早期能力拆分和构建顺序。
-- [tasks/](tasks/)：已完成的队列计划、TODO 和 MCP 实施记录。
+- [tasks/](tasks/)：已完成的工作台、队列、TODO 和 MCP 实施记录。
 
 归档文档如需恢复为活动规范，必须先重新对照代码和测试，补充状态、核对日期和当前源码路径。

@@ -152,7 +152,7 @@ type EnvironmentCheckState =
 预计改动位置：
 
 ```text
-packages/protocol/src/index.ts
+protocol/src/index.ts
   → 环境检查响应 schema 和类型
 server/src/application/environment-integrity-service.ts
   → 固定命令检查、版本解析、错误归一化

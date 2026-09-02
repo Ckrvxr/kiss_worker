@@ -239,8 +239,7 @@ ctest --test-dir qt/build --output-on-failure
 
 ```text
 package.json                     # 私有 npm workspace 和全局脚本
-packages/
-  protocol/                      # 共享 TypeScript 类型、运行时 schema、命令/事件契约
+protocol/                         # 共享 TypeScript 类型、运行时 schema、命令/事件契约
 server/
   src/
     application/                 # 业务用例和权威状态

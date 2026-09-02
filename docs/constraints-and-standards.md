@@ -63,7 +63,7 @@
 ## 验证入口
 
 - 运行时和启动边界：[server/src/main.ts](../server/src/main.ts)、[server/src/transport/http-server.ts](../server/src/transport/http-server.ts)、[server/src/transport/http/routes.ts](../server/src/transport/http/routes.ts)。
-- 协议和命令边界：[packages/protocol/src/index.ts](../packages/protocol/src/index.ts)。
+- 协议和命令边界：[protocol/src/index.ts](../protocol/src/index.ts)。
 - 窗口和响应式：[qt/src/main.cpp](../qt/src/main.cpp)、[web/src/ui/styles/global.css](../web/src/ui/styles/global.css)。
 - 队列、计划和 MCP：`server/tests/session-queue-service.test.ts`、`server/tests/scheduled-task-service.test.ts`、`server/tests/internal-mcp-server.test.ts`、`server/tests/mcp-service.test.ts`、`web/tests/capabilities-view.test.tsx`。
 - 完整检查：`task test`、`npm run lint`、`npm run format:check`。

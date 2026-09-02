@@ -152,7 +152,7 @@ web/src/bridge/
   agent-contract.ts
 web/src/client/
   network-client.ts
-packages/protocol/src/
+protocol/src/
   index.ts
 server/src/pi/
   model-controller.ts
@@ -207,7 +207,7 @@ npm --prefix web run build
 npm --prefix web run lint
 npm --prefix web run format:check
 npm --prefix web run test:e2e
-npm --prefix packages/protocol test
+npm --prefix protocol test
 npm --prefix server test -- command-service.test.ts pi-model-switching.test.ts
 npm --prefix server run build
 ```

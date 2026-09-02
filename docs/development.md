@@ -103,7 +103,7 @@ task test
 ├── server/    # Node Core、应用服务、Pi adapter、SQLite 和 HTTP/WS transport
 ├── qt/        # Qt 桌面宿主和 Qt 测试
 ├── docs/      # 活动文档、ADR 和归档记录
-└── packages/  # 共享协议和运行时 schema
+└── protocol/  # 共享协议和运行时 schema
 ```
 
 前端主要页面位于 `web/src/ui/features/`，通用输入区域位于 `web/src/ui/components/`。桌面宿主的构建定义在 `qt/CMakeLists.txt`。
@@ -117,7 +117,7 @@ task test
 - 用户已选择暂不实现应用内权限系统；本地 Pi 可在当前用户权限下无人值守执行系统操作。服务端仍限制参数、超时、输出大小、路径和远程认证。
 - 远程仓库、云同步、账号、团队协作、离线业务写入、EasyTier 自动下载、macOS bundle/签名/App Sandbox/正式发布流程仍不在当前范围。
 
-早期 UI 规格已经移入 [docs/archive/](archive/README.md)，不再作为当前契约；当前实施状态见 [tasks/plan.md](../tasks/plan.md) 和 [tasks/todo.md](../tasks/todo.md)。当前行为以代码和测试为准；不可随意改变的门限与安全边界见 [约束与标准](constraints-and-standards.md)。
+早期 UI 规格已经移入 [docs/archive/](archive/README.md)，不再作为当前契约；已完成工作台的实施记录见 [归档计划](archive/tasks/plan-workbench.md) 和 [归档状态](archive/tasks/todo-workbench.md)。当前行为以代码和测试为准；不可随意改变的门限与安全边界见 [约束与标准](constraints-and-standards.md)。
 
 ## 当前文档
 
@@ -128,4 +128,4 @@ task test
 - [ADR 索引](decisions/README.md)
 - [归档说明](archive/README.md)
 
-根目录的 `npm run format:check` 检查源码包以及根目录和 `docs/` 下的 Markdown（包括归档内容）；`tasks/` 是当前实施状态清单，不属于格式检查目录。
+根目录的 `npm run format:check` 检查源码包以及根目录和 `docs/` 下的 Markdown（包括归档内容）；已完成实施记录位于 `docs/archive/tasks/`，不属于根目录任务清单。

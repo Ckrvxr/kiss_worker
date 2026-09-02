@@ -10,7 +10,7 @@
 
 - TypeScript，ES modules
 - `@sinclair/typebox`（仓库当前通过 `typebox` 使用）
-- `packages/protocol/src/index.ts` 作为协议单一来源
+- `protocol/src/index.ts` 作为协议单一来源
 - Node/浏览器消费者通过 workspace 包 `@kiss/protocol` 使用
 
 ## Contract
@@ -68,7 +68,7 @@ type SessionPromptQueueItem = {
 
 ## Project Structure
 
-- `packages/protocol/src/index.ts` → schema、共享类型和官方命令/事件联合类型
+- `protocol/src/index.ts` → schema、共享类型和官方命令/事件联合类型
 - `server/src/application/*` → 服务端命令目标使用的类型
 - `web/src/client/agent-contract.ts` → Web 侧映射类型和客户端方法
 - `server/tests/*`、`web/tests/*` → schema、命令和客户端契约测试
