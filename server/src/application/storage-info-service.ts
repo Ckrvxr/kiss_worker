@@ -5,7 +5,7 @@ import type {
   StorageInfoResponse,
   StorageLocation,
   StorageLocationKind,
-} from "@kiss-worker/protocol";
+} from "@kiss/protocol";
 
 import type { StorageInfoPort } from "./transport-ports.js";
 

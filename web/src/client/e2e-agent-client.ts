@@ -54,7 +54,7 @@ export function createE2EAgentClient(): RuntimeAgentClient {
   };
   let mcpSnapshot: McpSnapshot = {
     version: 1,
-    configPath: "/tmp/kiss-worker-e2e/.pi/agent/mcp.json",
+    configPath: "/tmp/kiss-e2e/.pi/agent/mcp.json",
     servers: [],
     pendingApprovals: [],
     totalTools: 0,
@@ -66,19 +66,19 @@ export function createE2EAgentClient(): RuntimeAgentClient {
     groups: [
       {
         scope: "user",
-        rootPath: "/tmp/kiss-worker-e2e/.agents/skills",
+        rootPath: "/tmp/kiss-e2e/.agents/skills",
         skills: [],
       },
       {
         scope: "application",
-        rootPath: "/tmp/kiss-worker-e2e/.pi/agent/skills",
+        rootPath: "/tmp/kiss-e2e/.pi/agent/skills",
         skills: [],
       },
     ],
   };
   let contextSnapshot: ContextSnapshot = {
     agentsFile: {
-      path: "/tmp/kiss-worker-e2e/.config/kiss_worker/AGENTS.md",
+      path: "/tmp/kiss-e2e/.config/kiss_beta/AGENTS.md",
       exists: false,
       content: "",
     },
@@ -287,7 +287,7 @@ export function createE2EAgentClient(): RuntimeAgentClient {
 
   return {
     listSessions: async () => [...sessions],
-    suggestNewSessionFolder: async () => "/tmp/kiss-worker-e2e-project",
+    suggestNewSessionFolder: async () => "/tmp/kiss-e2e-project",
     saveSession: async (session) => {
       const existingIndex = sessions.findIndex(
         (item) => item.id === session.id,
@@ -990,7 +990,7 @@ export function createE2EAgentClient(): RuntimeAgentClient {
       return () => queueListeners.delete(listener);
     },
     pickProjectDirectory: async () => {
-      return "/tmp/kiss-worker-e2e-project";
+      return "/tmp/kiss-e2e-project";
     },
   };
 }

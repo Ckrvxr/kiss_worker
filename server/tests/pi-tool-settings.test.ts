@@ -10,7 +10,7 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import { describe, expect, it } from "vitest";
 
-import type { AgentSettings } from "@kiss-worker/protocol";
+import type { AgentSettings } from "@kiss/protocol";
 import {
   applyPiSkillPreferences,
   applyPiBuiltinTools,
@@ -116,7 +116,7 @@ describe("Pi built-in tool settings", () => {
   });
 
   it("filters the resource loader's skills by the persisted enabled paths", async () => {
-    const root = await mkdtemp(join(tmpdir(), "kiss-worker-pi-skills-"));
+    const root = await mkdtemp(join(tmpdir(), "kiss-pi-skills-"));
     for (const { name, description } of [
       { name: "kept-skill", description: "Keep this skill." },
       { name: "disabled-skill", description: "Disable this skill." },
@@ -151,9 +151,7 @@ describe("Pi built-in tool settings", () => {
   });
 
   it("keeps user-first collisions and lets an enabled app skill take over", async () => {
-    const root = await mkdtemp(
-      join(tmpdir(), "kiss-worker-pi-skill-collision-"),
-    );
+    const root = await mkdtemp(join(tmpdir(), "kiss-pi-skill-collision-"));
     const userRoot = join(root, "user");
     const applicationRoot = join(root, "application");
     const runtimeRoot = join(root, "runtime");

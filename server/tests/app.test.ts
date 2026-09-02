@@ -2,8 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
   EnvironmentIntegrityResponse,
   StorageInfoResponse,
-} from "@kiss-worker/protocol";
-import type { ServerInstanceId } from "@kiss-worker/protocol";
+} from "@kiss/protocol";
+import type { ServerInstanceId } from "@kiss/protocol";
 
 import { createBootstrapAuthority } from "../src/transport/auth.js";
 import { CommandDispatcher } from "../src/application/command-dispatcher.js";
@@ -21,7 +21,7 @@ import {
   SessionRegistry,
   type ManagedRuntimeFactory,
 } from "../src/pi/session-registry.js";
-import type { AgentEvent } from "@kiss-worker/protocol";
+import type { AgentEvent } from "@kiss/protocol";
 import { createTestServer } from "./support/create-test-server.js";
 
 const apps: Array<Awaited<ReturnType<typeof createTestServer>>> = [];

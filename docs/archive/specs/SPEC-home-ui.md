@@ -1,11 +1,11 @@
-# Spec: Kiss Worker Home UI
+# Spec: Kiss Home UI
 
 状态：Frontend prototype implemented
 模块 ID：`home-ui`
 
 ## Objective
 
-为 Kiss Worker 交付第一个可用的桌面端 Home UI。它面向个人软件开发者、研究者、工作者和学生，提供一条清晰的核心路径：
+为 Kiss 交付第一个可用的桌面端 Home UI。它面向个人软件开发者、研究者、工作者和学生，提供一条清晰的核心路径：
 
 `选择本地项目/工作目录 → 输入首条任务 → 进入 Agent 工作区`
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { McpSnapshot } from "@kiss-worker/protocol";
+import type { McpSnapshot } from "@kiss/protocol";
 import { createBootstrapAuthority } from "../src/transport/auth.js";
 import { createTestServer } from "./support/create-test-server.js";
 

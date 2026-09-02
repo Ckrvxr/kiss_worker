@@ -6,7 +6,7 @@ import type {
   SessionPromptMode,
   ThinkingLevel,
   TurnId,
-} from "@kiss-worker/protocol";
+} from "@kiss/protocol";
 import type {
   CreateSessionOptions,
   OpenSessionOptions,

@@ -20,7 +20,7 @@ export type Translate = (
   fallback?: string,
 ) => string;
 
-export const LOCALE_STORAGE_KEY = "kiss-worker.locale";
+export const LOCALE_STORAGE_KEY = "kiss.locale";
 
 const dictionaries: Record<Locale, Record<string, string>> = {
   "en-US": enUS,

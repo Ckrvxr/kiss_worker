@@ -1,6 +1,6 @@
-import type { AppSnapshot, ServerInstanceId } from "@kiss-worker/protocol";
+import type { AppSnapshot, ServerInstanceId } from "@kiss/protocol";
 import { Value } from "typebox/value";
-import { AppSnapshotSchema } from "@kiss-worker/protocol";
+import { AppSnapshotSchema } from "@kiss/protocol";
 import type { SettingsReader } from "./storage-ports.js";
 import type { EventBroadcaster } from "./event-broadcaster.js";
 import type { SessionRegistryPort } from "../pi/session-registry.js";

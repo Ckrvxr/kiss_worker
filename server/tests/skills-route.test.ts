@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { SkillCatalogSchema } from "@kiss-worker/protocol";
+import { SkillCatalogSchema } from "@kiss/protocol";
 import { Value } from "typebox/value";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -21,7 +21,7 @@ afterEach(async () => {
 
 describe("installed skills transport", () => {
   it("returns two authenticated skill groups without exposing arbitrary paths", async () => {
-    const directory = await mkdtemp(join(tmpdir(), "kiss-worker-skills-"));
+    const directory = await mkdtemp(join(tmpdir(), "kiss-skills-"));
     const userSkillsRoot = join(directory, "user");
     const applicationSkillsRoot = join(directory, "application");
     await mkdir(join(userSkillsRoot, "interview-me"), { recursive: true });

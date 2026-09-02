@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { AppDatabase } from "../src/storage/database.js";
-import type { ScheduledTask } from "@kiss-worker/protocol";
+import type { ScheduledTask } from "@kiss/protocol";
 
 const schedule = {
   kind: "interval" as const,

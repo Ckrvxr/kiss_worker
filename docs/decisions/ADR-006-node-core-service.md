@@ -14,14 +14,14 @@ ADR-002 将 Pi SDK 放入 Node.js sidecar，避免 Qt 直接复制 Pi 命令行�
 
 这使同一业务契约分散在 TypeScript、C++ 和 JSONL 三种表示中。Qt `AgentBridge` 同时负责应用存储、会话生命周期、输入校验、请求关联和 Pi 事件转换，已经超出桌面宿主边界。Web 又必须使用 QWebChannel adapter 重建 Promise 和事件语义，因而普通浏览器无法直接运行真实客户端。
 
-Kiss Worker 还需要为未来基于 ZeroTier、Tailscale 或 EasyTier 的远程连接保留统一入口。本地 Qt WebView 与远程浏览器若使用不同业务协议，会继续制造功能分叉。
+Kiss 还需要为未来基于 ZeroTier、Tailscale 或 EasyTier 的远程连接保留统一入口。本地 Qt WebView 与远程浏览器若使用不同业务协议，会继续制造功能分叉。
 
 ## Decision
 
-将现有 Node sidecar 提升为可独立运行的 Node Core Service，并使其成为 Kiss Worker 的唯一业务权威。当前实现见 [架构](../architecture.md)。
+将现有 Node sidecar 提升为可独立运行的 Node Core Service，并使其成为 Kiss 的唯一业务权威。当前实现见 [架构](../architecture.md)。
 
 1. Node Core 使用 TypeScript 模块化单体，在同一进程直接加载 Pi SDK。不保留 Pi worker、JSONL RPC 或 C++ Pi 转发。
-2. Node 拥有会话、任务、设置、模型操作、状态快照和事件序列。Kiss Worker 元数据使用 SQLite；Pi Session、模型配置和凭据继续使用 Pi SDK 原生存储。
+2. Node 拥有会话、任务、设置、模型操作、状态快照和事件序列。Kiss 元数据使用 SQLite；Pi Session、模型配置和凭据继续使用 Pi SDK 原生存储。
 3. 官方客户端只使用一套私有 HTTP JSON + WebSocket 协议。HTTP 承载查询和幂等命令，WebSocket 承载服务器事件；契约由共享 TypeScript 运行时 schema 定义。
 4. Web 从服务器快照初始化，再应用有序事件。发生断线、序列缺口或 Node 重启时重新拉取快照，不实现离线写入或 CRDT。
 5. Node 在生产模式提供 Web 静态资源，本地 Qt WebView 和未来远程浏览器使用同一 Web 客户端和业务协议。

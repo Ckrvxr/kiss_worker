@@ -5,9 +5,9 @@ const root = process.cwd();
 const port = "4174";
 const url = `http://127.0.0.1:${port}/`;
 const e2eUrl = `${url}e2e.html`;
-const session = "kiss-worker-e2e";
-const namespace = "kiss-worker-e2e";
-const socketDirectory = "/tmp/kiss-worker-agent-browser";
+const session = "kiss-e2e";
+const namespace = "kiss-e2e";
+const socketDirectory = "/tmp/kiss-agent-browser";
 
 function runBrowser(args) {
   return execFileSync(
@@ -60,8 +60,7 @@ const server = spawn(
     cwd: root,
     env: {
       ...process.env,
-      NPM_CONFIG_CACHE:
-        process.env.NPM_CONFIG_CACHE ?? "/tmp/kiss-worker-npm-cache",
+      NPM_CONFIG_CACHE: process.env.NPM_CONFIG_CACHE ?? "/tmp/kiss-npm-cache",
     },
     stdio: "ignore",
   },
@@ -234,8 +233,7 @@ try {
   );
   if (
     contextState.heading !== "Context management" ||
-    contextState.agentsPath !==
-      "/tmp/kiss-worker-e2e/.config/kiss_worker/AGENTS.md" ||
+    contextState.agentsPath !== "/tmp/kiss-e2e/.config/kiss_beta/AGENTS.md" ||
     contextState.editors !== 6 ||
     contextState.readonlyModules !== 5 ||
     contextState.moduleSwitches !== 0 ||

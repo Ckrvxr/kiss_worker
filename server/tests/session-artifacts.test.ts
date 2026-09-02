@@ -8,7 +8,7 @@ import { SystemTrashSessionArtifactStore } from "../src/storage/session-artifact
 
 describe("SystemTrashSessionArtifactStore", () => {
   it("sends an in-root Pi session file to the platform trash command", async () => {
-    const root = await mkdtemp(join(tmpdir(), "kiss-worker-trash-"));
+    const root = await mkdtemp(join(tmpdir(), "kiss-trash-"));
     const sessionPath = join(root, "session.jsonl");
     await writeFile(sessionPath, "session");
     const runCommand = vi.fn(async () => {});
@@ -27,8 +27,8 @@ describe("SystemTrashSessionArtifactStore", () => {
   });
 
   it("does not process missing, non-session, or out-of-root files", async () => {
-    const root = await mkdtemp(join(tmpdir(), "kiss-worker-trash-"));
-    const outsideRoot = await mkdtemp(join(tmpdir(), "kiss-worker-outside-"));
+    const root = await mkdtemp(join(tmpdir(), "kiss-trash-"));
+    const outsideRoot = await mkdtemp(join(tmpdir(), "kiss-outside-"));
     const nonSessionPath = join(root, "notes.txt");
     const outsidePath = join(outsideRoot, "session.jsonl");
     await writeFile(nonSessionPath, "notes");
@@ -47,7 +47,7 @@ describe("SystemTrashSessionArtifactStore", () => {
   });
 
   it("rejects unsupported platforms after validating the session file", async () => {
-    const root = await mkdtemp(join(tmpdir(), "kiss-worker-trash-"));
+    const root = await mkdtemp(join(tmpdir(), "kiss-trash-"));
     const sessionPath = join(root, "session.jsonl");
     await writeFile(sessionPath, "session");
     const store = new SystemTrashSessionArtifactStore(root, {

@@ -1,6 +1,6 @@
 import { Value } from "typebox/value";
 import { afterEach, describe, expect, it } from "vitest";
-import { StatisticsResponseSchema } from "@kiss-worker/protocol";
+import { StatisticsResponseSchema } from "@kiss/protocol";
 
 import { createBootstrapAuthority } from "../src/transport/auth.js";
 import { createTestServer } from "./support/create-test-server.js";

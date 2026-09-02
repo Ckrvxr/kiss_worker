@@ -1,4 +1,4 @@
-import type { AgentModelCatalog } from "@kiss-worker/protocol";
+import type { AgentModelCatalog } from "@kiss/protocol";
 import type {
   CommandDispatchResult,
   ModelCommand,

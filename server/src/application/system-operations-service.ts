@@ -4,7 +4,7 @@ import type {
   SystemDirectoryResponse,
   SystemFileResponse,
   SystemStatus,
-} from "@kiss-worker/protocol";
+} from "@kiss/protocol";
 import type {
   CommandDispatchResult,
   SystemCommand,

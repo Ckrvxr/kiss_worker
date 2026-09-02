@@ -10,15 +10,15 @@ Accepted; current implementation
 
 ## Context
 
-Pi Agent 需要调用 Kiss Worker 的系统操作和自动化能力；手机又需要在没有云账号的情况下跨公网访问同一套官方工作台。两条链路都必须经过 Node Core，不能让 Qt 或 Web 直接访问 SQLite、Pi 文件、系统凭据或操作系统。
+Pi Agent 需要调用 Kiss 的系统操作和自动化能力；手机又需要在没有云账号的情况下跨公网访问同一套官方工作台。两条链路都必须经过 Node Core，不能让 Qt 或 Web 直接访问 SQLite、Pi 文件、系统凭据或操作系统。
 
 ## Decision
 
-1. Node Core 启动随机 loopback 端口的 Streamable HTTP MCP，并生成高熵 bearer token。启动信息只通过当前进程环境交给 Kiss Worker 的 Pi extension，外部 MCP 客户端没有该凭据。
+1. Node Core 启动随机 loopback 端口的 Streamable HTTP MCP，并生成高熵 bearer token。启动信息只通过当前进程环境交给 Kiss 的 Pi extension，外部 MCP 客户端没有该凭据。
 2. 内部 MCP 暴露系统状态、目录/文件、无 shell 命令、打开目标、计划列表、创建计划、立即运行和命名触发；所有实现复用 application port。
 3. 远程链路由 `easytier-core` 子进程提供虚拟网络，Node 仅在虚拟 IP 上监听官方 HTTP/WS。远程设备先消费 5 分钟一次性 pairing token，再得到 30 天 session token；SQLite 只保存哈希和设备状态。
 4. 远程 PWA 通过 `/pair#token=...` 完成配对后，复用同一个 `NetworkAgentClient`、snapshot/event 和 command 协议；令牌放在 URL fragment 中，避免进入 HTTP 访问日志；不复制远程业务状态，不引入云中继或账号系统。
-5. EasyTier 网络密钥不放入 SQLite、Web Storage、日志或二维码，当前从 `KISS_WORKER_EASYTIER_NETWORK_SECRET` 进程环境读取；未配置/不可用时远程服务不启动。
+5. EasyTier 网络密钥不放入 SQLite、Web Storage、日志或二维码，当前从 `KISS_EASYTIER_NETWORK_SECRET` 进程环境读取；未配置/不可用时远程服务不启动。
 
 ## Alternatives Considered
 
@@ -32,7 +32,7 @@ Pi Agent 需要调用 Kiss Worker 的系统操作和自动化能力；手机又�
 
 ### 复用外部 MCP 配置
 
-- 拒绝：内部工具必须属于当前 Kiss Worker，并且不能读取系统 Pi、Codex 或项目外部的 MCP 配置。
+- 拒绝：内部工具必须属于当前 Kiss，并且不能读取系统 Pi、Codex 或项目外部的 MCP 配置。
 
 ## Consequences
 

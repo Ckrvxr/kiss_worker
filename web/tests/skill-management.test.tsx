@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor } from "@testing-library/dom";
 import { render } from "@solidjs/testing-library";
 import { describe, expect, it, vi } from "vitest";
 
-import type { SkillCatalog } from "@kiss-worker/protocol";
+import type { SkillCatalog } from "@kiss/protocol";
 import type { AgentClient } from "../src/client/agent-contract";
 import { I18nProvider } from "../src/i18n/i18n";
 import { SkillManagementPanel } from "../src/ui/features/settings/SkillManagementPanel";

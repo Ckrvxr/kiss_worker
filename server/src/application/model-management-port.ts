@@ -3,7 +3,7 @@ import type {
   ApiFormat,
   ModelInput,
   ThinkingLevel,
-} from "@kiss-worker/protocol";
+} from "@kiss/protocol";
 
 export interface ProviderAuthPrompt {
   type: string;

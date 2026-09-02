@@ -11,7 +11,7 @@
 - TypeScript，ES modules
 - `@sinclair/typebox`（仓库当前通过 `typebox` 使用）
 - `packages/protocol/src/index.ts` 作为协议单一来源
-- Node/浏览器消费者通过 workspace 包 `@kiss-worker/protocol` 使用
+- Node/浏览器消费者通过 workspace 包 `@kiss/protocol` 使用
 
 ## Contract
 
@@ -61,10 +61,10 @@ type SessionPromptQueueItem = {
 
 ## Commands
 
-- Build: `npm run build --workspace @kiss-worker/protocol`
-- Test: `npm run test --workspace @kiss-worker/server -- protocol`
-- Lint: `npm run lint --workspace @kiss-worker/server`
-- Format check: `npm run format:check --workspace @kiss-worker/server`
+- Build: `npm run build --workspace @kiss/protocol`
+- Test: `npm run test --workspace @kiss/server -- protocol`
+- Lint: `npm run lint --workspace @kiss/server`
+- Format check: `npm run format:check --workspace @kiss/server`
 
 ## Project Structure
 

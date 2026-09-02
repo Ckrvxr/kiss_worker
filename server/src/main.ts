@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import type { AgentEvent, ServerInstanceId } from "@kiss-worker/protocol";
+import type { AgentEvent, ServerInstanceId } from "@kiss/protocol";
 import { createHttpServer } from "./transport/http-server.js";
 import { createBootstrapAuthority } from "./transport/auth.js";
 import { CommandService } from "./application/command-service.js";
@@ -60,21 +60,16 @@ const DEFAULT_DATABASE_PATH = join(
   homedir(),
   ".local",
   "share",
-  "kiss_worker_beta",
+  "kiss_beta",
   "ui",
   "app.sqlite3",
 );
-const DEFAULT_PI_CONFIG_DIR = join(
-  homedir(),
-  ".config",
-  "kiss_worker_beta",
-  "pi",
-);
+const DEFAULT_PI_CONFIG_DIR = join(homedir(), ".config", "kiss_beta", "pi");
 const DEFAULT_PI_SESSION_DIR = join(
   homedir(),
   ".local",
   "share",
-  "kiss_worker_beta",
+  "kiss_beta",
   "pi",
   "sessions",
 );
@@ -84,12 +79,11 @@ const DEFAULT_WEB_ROOT = fileURLToPath(
 
 function readPort(value: string | undefined): number {
   if (value === undefined) return DEFAULT_PORT;
-  if (!/^\d{1,5}$/.test(value))
-    throw new Error("KISS_WORKER_PORT must be an integer");
+  if (!/^\d{1,5}$/.test(value)) throw new Error("KISS_PORT must be an integer");
 
   const port = Number(value);
   if (!Number.isInteger(port) || port < 0 || port > MAX_PORT) {
-    throw new Error("KISS_WORKER_PORT is outside the valid range");
+    throw new Error("KISS_PORT is outside the valid range");
   }
   return port;
 }
@@ -110,27 +104,27 @@ async function start(): Promise<void> {
   const serverInstanceId = randomUUID() as ServerInstanceId;
   const bootstrap = createBootstrapAuthority();
   const databasePath = readAbsolutePath(
-    process.env.KISS_WORKER_DATABASE_PATH,
+    process.env.KISS_DATABASE_PATH,
     DEFAULT_DATABASE_PATH,
-    "KISS_WORKER_DATABASE_PATH",
+    "KISS_DATABASE_PATH",
   );
   const database = new AppDatabase(databasePath);
   database.recoverScheduledExecutions(new Date().toISOString());
 
   const agentDir = readAbsolutePath(
-    process.env.KISS_WORKER_PI_AGENT_DIR,
+    process.env.KISS_PI_AGENT_DIR,
     DEFAULT_PI_CONFIG_DIR,
-    "KISS_WORKER_PI_AGENT_DIR",
+    "KISS_PI_AGENT_DIR",
   );
   const sessionDir = readAbsolutePath(
-    process.env.KISS_WORKER_PI_SESSION_DIR,
+    process.env.KISS_PI_SESSION_DIR,
     DEFAULT_PI_SESSION_DIR,
-    "KISS_WORKER_PI_SESSION_DIR",
+    "KISS_PI_SESSION_DIR",
   );
   const contextDirectory = readAbsolutePath(
-    process.env.KISS_WORKER_CONTEXT_DIR,
+    process.env.KISS_CONTEXT_DIR,
     DEFAULT_CONTEXT_DIRECTORY,
-    "KISS_WORKER_CONTEXT_DIR",
+    "KISS_CONTEXT_DIR",
   );
   const storageInfoService = new StorageInfoService({
     databasePath,
@@ -140,8 +134,8 @@ async function start(): Promise<void> {
   });
   const updateStatusService = new UpdateStatusService({
     currentVersion: "0.1.0",
-    ...(process.env.KISS_WORKER_UPDATE_MANIFEST_URL
-      ? { manifestUrl: process.env.KISS_WORKER_UPDATE_MANIFEST_URL }
+    ...(process.env.KISS_UPDATE_MANIFEST_URL
+      ? { manifestUrl: process.env.KISS_UPDATE_MANIFEST_URL }
       : {}),
   });
   const environmentMaintenanceService = new EnvironmentMaintenanceService(
@@ -159,9 +153,7 @@ async function start(): Promise<void> {
   const broadcaster = new EventBroadcaster(serverInstanceId);
   const mcpRuntime = new McpRuntimeState({
     approvalMode:
-      process.env.KISS_WORKER_MCP_APPROVAL_MODE === "prompt"
-        ? "prompt"
-        : "auto",
+      process.env.KISS_MCP_APPROVAL_MODE === "prompt" ? "prompt" : "auto",
   });
   const mcpConfigStore = new JsonMcpConfigStore(join(agentDir, "mcp.json"));
   const mcpService = new McpService({
@@ -309,9 +301,9 @@ async function start(): Promise<void> {
   );
 
   const webRoot = readAbsolutePath(
-    process.env.KISS_WORKER_WEB_ROOT,
+    process.env.KISS_WEB_ROOT,
     DEFAULT_WEB_ROOT,
-    "KISS_WORKER_WEB_ROOT",
+    "KISS_WEB_ROOT",
   );
   const applicationDependencies = {
     auth: bootstrap.authority,
@@ -463,13 +455,13 @@ async function start(): Promise<void> {
   await modelGatewayServer.syncFromSettings();
   await syncRemoteAccess();
   const internalMcpReady = await internalMcpServer.start();
-  process.env.KISS_WORKER_INTERNAL_MCP_URL = internalMcpReady.url;
-  process.env.KISS_WORKER_INTERNAL_MCP_TOKEN = internalMcpReady.token;
+  process.env.KISS_INTERNAL_MCP_URL = internalMcpReady.url;
+  process.env.KISS_INTERNAL_MCP_TOKEN = internalMcpReady.token;
   await sessionService.resumeQueuedSessions();
 
   const address = await app.listen({
     host: LOOPBACK_HOST,
-    port: readPort(process.env.KISS_WORKER_PORT),
+    port: readPort(process.env.KISS_PORT),
   });
   const port = new URL(address).port;
   scheduledTaskRunner.start();

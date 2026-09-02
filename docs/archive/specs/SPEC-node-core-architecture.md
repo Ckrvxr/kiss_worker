@@ -6,7 +6,7 @@
 
 ## Objective
 
-将 Kiss Worker 从当前的 `Web → QWebChannel → C++ AgentBridge → JSONL → Node → Pi SDK` 收敛为以 Node Core 为唯一业务权威的模块化单体：
+将 Kiss 从当前的 `Web → QWebChannel → C++ AgentBridge → JSONL → Node → Pi SDK` 收敛为以 Node Core 为唯一业务权威的模块化单体：
 
 ```text
                          ┌─ Pi SDK
@@ -21,12 +21,12 @@ Qt Shell ─ process lifecycle, tray, window and native capabilities
 
 ## Assumptions
 
-1. Node Core 永远只服务 Kiss Worker 官方客户端，不建设第三方公开 API 生态。
+1. Node Core 永远只服务 Kiss 官方客户端，不建设第三方公开 API 生态。
 2. Node Core 是可独立运行的产品边界；Qt 是默认启动器和桌面宿主，但不是 Node 运行的必要条件。
 3. Pi SDK 与 Node Core 同进程运行。当前不为 Pi 保留 worker、子进程或 JSONL RPC 层。
-4. Kiss Worker 应用元数据改用 SQLite 作为权威存储；Pi 会话和凭据继续由 Pi SDK 使用原生格式管理。
+4. Kiss 应用元数据改用 SQLite 作为权威存储；Pi 会话和凭据继续由 Pi SDK 使用原生格式管理。
 5. 客户端采用“服务器快照 + WebSocket 事件”同步；不做离线写入、CRDT 或客户端数据库镜像。
-6. 桌面窗口关闭时 Qt 留在托盘并继续管理 Node；用户明确退出 Kiss Worker 时，Qt 优雅停止 Node 后退出。
+6. 桌面窗口关闭时 Qt 留在托盘并继续管理 Node；用户明确退出 Kiss 时，Qt 优雅停止 Node 后退出。
 7. 当前版本号不变，允许一次性破坏式切换；不保留旧 bridge 兼容层，不实施旧 JSONC 数据迁移。
 8. VPN 可达性、设备配对与撤销属于下游 `remote-access` 模块；本规格只消除对远程接入的架构阻塞。
 
@@ -38,7 +38,7 @@ Qt Shell ─ process lifecycle, tray, window and native capabilities
 - 新建单一共享 TypeScript 协议包，定义查询、命令、快照、事件和错误的运行时 schema。
 - Node Core 提供同源 HTTP JSON 和 WebSocket 协议，并在生产模式提供已构建的 Web 资源。
 - Web 使用网络 client adapter 替换 QWebChannel `AgentBridge` adapter，本机和远程不分叉业务路径。
-- SQLite 保存 Kiss Worker 的会话索引、设置、命令幂等性记录和必要的应用元数据。
+- SQLite 保存 Kiss 的会话索引、设置、命令幂等性记录和必要的应用元数据。
 - Node Core 继续使用隔离的 Pi 配置/数据目录，通过 Pi SDK 管理模型、凭据和原生 Session。
 - Qt 缩减为窗口、托盘、Node 进程生命周期、本地页面加载与少量原生能力。
 - Node 支持无 Qt 的 headless 启动和真实浏览器连接。
@@ -56,14 +56,14 @@ Qt Shell ─ process lifecycle, tray, window and native capabilities
 
 ## Architecture and Ownership
 
-| Layer                    | Owns                                                                | Must not own                           |
-| ------------------------ | ------------------------------------------------------------------- | -------------------------------------- |
-| Node application core    | 会话、任务、设置、模型操作、命令排序、快照生成和错误语义            | HTTP 框架细节、Qt/Web 展示状态         |
-| Pi runtime adapter       | `ModelRuntime`、`SessionManager`、`createAgentSession`、Pi 事件投影 | Kiss Worker 索引、Web DTO、Qt 生命周期 |
-| Storage                  | SQLite 事务、Pi 目录边界、回收站删除和仓储接口                      | UI 展示逻辑、Pi SDK 事件解释           |
-| HTTP/WebSocket transport | 认证边界、schema 校验、请求关联、状态码和事件封装                   | 业务规则、SQLite 直接查询              |
-| Official Web client      | 路由、组件、快照投影和短期 UI 状态                                  | Pi SDK、文件系统、权威业务状态         |
-| Qt Shell                 | 窗口、托盘、Node 进程、系统通知、原生目录选择等平台能力             | 会话、设置、模型、Pi 事件、应用数据库  |
+| Layer                    | Owns                                                                | Must not own                          |
+| ------------------------ | ------------------------------------------------------------------- | ------------------------------------- |
+| Node application core    | 会话、任务、设置、模型操作、命令排序、快照生成和错误语义            | HTTP 框架细节、Qt/Web 展示状态        |
+| Pi runtime adapter       | `ModelRuntime`、`SessionManager`、`createAgentSession`、Pi 事件投影 | Kiss 索引、Web DTO、Qt 生命周期       |
+| Storage                  | SQLite 事务、Pi 目录边界、回收站删除和仓储接口                      | UI 展示逻辑、Pi SDK 事件解释          |
+| HTTP/WebSocket transport | 认证边界、schema 校验、请求关联、状态码和事件封装                   | 业务规则、SQLite 直接查询             |
+| Official Web client      | 路由、组件、快照投影和短期 UI 状态                                  | Pi SDK、文件系统、权威业务状态        |
+| Qt Shell                 | 窗口、托盘、Node 进程、系统通知、原生目录选择等平台能力             | 会话、设置、模型、Pi 事件、应用数据库 |
 
 Node 内部保持模块化单体：依赖只能从 transport 和 platform adapter 指向 application core，再由 application core 依赖 Pi/storage 接口。Pi 和 SQLite 实现不能反向导入 transport 或 Web 类型。
 
@@ -189,7 +189,7 @@ type OfficialServerEvent =
 
 ## Persistence Contract
 
-- SQLite 是 Kiss Worker 会话摘要、任务索引、UI 设置和命令幂等性记录的唯一权威存储。
+- SQLite 是 Kiss 会话摘要、任务索引、UI 设置和命令幂等性记录的唯一权威存储。
 - 所有多表状态变更在一个 SQLite 事务中完成；命令 ID 由数据库唯一约束声明，不使用“先查询后插入”。
 - Pi Session、模型配置和凭据保持 Pi SDK 原生格式，Node 不将完整 Pi 历史复制进 SQLite。
 - SQLite 中只保存凭据状态和引用，不保存 API Key、OAuth token 或其他完整 secret。
@@ -211,7 +211,7 @@ QWebChannel 如继续使用，只注册 `nativeShell` 对象，允许以下类�
 ## Tech Stack
 
 - Node.js + TypeScript ESM：Node Core 和共享协议。具体支持版本在实施计划中与 Pi SDK 支持矩阵一起锁定。
-- SQLite：Kiss Worker 应用元数据。驱动和薄封装的选择在计划阶段依据官方文档确认。
+- SQLite：Kiss 应用元数据。驱动和薄封装的选择在计划阶段依据官方文档确认。
 - HTTP JSON + WebSocket：唯一官方业务协议。不引入第二套 GraphQL、Socket.IO 或 QWebChannel 业务协议。
 - Solid.js + TypeScript + Vite：官方 Web 客户端。
 - C++20 + Qt 6 WebEngine：薄桌面宿主。
@@ -315,7 +315,7 @@ type OfficialCommand =
 
 1. Node Core 可以不启动 Qt 独立运行，并为普通浏览器提供 Web 资源、HTTP API 和 WebSocket 事件。
 2. Node Core 与 Pi SDK 同进程，不存在 Pi JSONL RPC、C++ Pi 业务转发或子进程会话状态。
-3. Kiss Worker 会话索引和应用设置只由 Node 通过 SQLite 读写；Pi Session/凭据保持 Pi 原生存储且 secret 不进入 SQLite。
+3. Kiss 会话索引和应用设置只由 Node 通过 SQLite 读写；Pi Session/凭据保持 Pi 原生存储且 secret 不进入 SQLite。
 4. 官方 Web 客户端通过共享 schema 执行全部已有业务操作，运行时不需要 `window.qt`、`QWebChannel` 或 C++ `AgentBridge`。
 5. 客户端能从 `AppSnapshot` 初始化，处理有序 `ServerEvent`，并在断线、缺口或 Node 重启后重拉快照恢复一致。
 6. 同一 `clientCommandId` 重试不会重复执行业务效果，更换 payload 会明确失败。

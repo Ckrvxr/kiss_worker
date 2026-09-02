@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ServerInstanceId, SessionId } from "@kiss-worker/protocol";
+import type { ServerInstanceId, SessionId } from "@kiss/protocol";
 
 import { EventBroadcaster } from "../src/application/event-broadcaster.js";
 import { CommandService } from "../src/application/command-service.js";

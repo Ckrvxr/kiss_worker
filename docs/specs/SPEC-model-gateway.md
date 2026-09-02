@@ -5,7 +5,7 @@
 
 ## Objective
 
-完成设置页中的 OpenAI-compatible 反向代理能力，为本机工具提供可配置的统一模型入口，并将请求转交给 Kiss Worker 当前选定的 Pi 模型会话。
+完成设置页中的 OpenAI-compatible 反向代理能力，为本机工具提供可配置的统一模型入口，并将请求转交给 Kiss 当前选定的 Pi 模型会话。
 
 ## User-visible Contract
 

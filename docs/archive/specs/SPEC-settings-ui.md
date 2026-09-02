@@ -1,4 +1,4 @@
-# Spec: Kiss Worker Settings UI
+# Spec: Kiss Settings UI
 
 状态：已确认并实现；设置页首版与模型接入管理页重设计、模型列表双模式排序均已落地
 模块 ID：`settings-ui`
@@ -6,7 +6,7 @@
 
 ## Objective
 
-为 Kiss Worker 增加一个设置页面。用户可以从侧栏进入设置，在分组导航中查看用户界面 USER INTERFACE、模型 MODEL、能力 Power 和环境 ENVIRONMENT 相关条目，并通过搜索快速定位条目。非动作控件修改后立即保存到应用专用 UI 配置，并在应用重启后恢复；技能管理条目读取已安装技能并即时作用于 Pi 会话，其他动作按钮仍只提供演示反馈。
+为 Kiss 增加一个设置页面。用户可以从侧栏进入设置，在分组导航中查看用户界面 USER INTERFACE、模型 MODEL、能力 Power 和环境 ENVIRONMENT 相关条目，并通过搜索快速定位条目。非动作控件修改后立即保存到应用专用 UI 配置，并在应用重启后恢复；技能管理条目读取已安装技能并即时作用于 Pi 会话，其他动作按钮仍只提供演示反馈。
 
 ## Model Access Redesign Assumptions and Decisions
 

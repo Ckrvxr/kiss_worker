@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { SessionId, ServerInstanceId } from "@kiss-worker/protocol";
-import { ServerEventSchema } from "@kiss-worker/protocol";
+import type { SessionId, ServerInstanceId } from "@kiss/protocol";
+import { ServerEventSchema } from "@kiss/protocol";
 import { vi } from "vitest";
 import { Value } from "typebox/value";
 

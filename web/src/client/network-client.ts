@@ -66,7 +66,7 @@ import {
   StatisticsResponseSchema,
   TurnIdSchema,
   UpdateStatusSchema,
-} from "@kiss-worker/protocol";
+} from "@kiss/protocol";
 import { Type } from "typebox";
 import { Value } from "typebox/value";
 import type {
@@ -83,7 +83,7 @@ import type {
   SessionSummary,
   SessionId as ProtocolSessionId,
   TurnId as ProtocolTurnId,
-} from "@kiss-worker/protocol";
+} from "@kiss/protocol";
 
 export class NetworkAgentClient implements AgentClient {
   private readonly listeners = new Set<(event: AgentEvent) => void>();
@@ -604,7 +604,7 @@ export class NetworkAgentClient implements AgentClient {
       type: "session.create",
       sessionId: this.toSessionId(session.id),
       title: session.title || "New session",
-      cwd: session.folderPath || "/Users/ckrvxr/Documents/KissWorker",
+      cwd: session.folderPath || "/Users/ckrvxr/Documents/Kiss",
     });
   }
 
@@ -1038,7 +1038,7 @@ export class NetworkAgentClient implements AgentClient {
     const res = await this.command({
       type: "session.open",
       sessionId: this.toSessionId(input.sessionId),
-      cwd: input.projectPath || "/Users/ckrvxr/Documents/KissWorker",
+      cwd: input.projectPath || "/Users/ckrvxr/Documents/Kiss",
       provider: input.provider,
       model: input.model,
       thinkingLevel: input.thinkingLevel,
@@ -1095,8 +1095,8 @@ export class NetworkAgentClient implements AgentClient {
     sessionId: string;
     message: string;
     turnId?: string;
-    mode?: import("@kiss-worker/protocol").SessionPromptMode;
-  }): Promise<import("@kiss-worker/protocol").SessionPromptDispatch> {
+    mode?: import("@kiss/protocol").SessionPromptMode;
+  }): Promise<import("@kiss/protocol").SessionPromptDispatch> {
     const turnId = input.turnId || `turn-${crypto.randomUUID()}`;
     const result = await this.command({
       type: "session.prompt.enqueue",

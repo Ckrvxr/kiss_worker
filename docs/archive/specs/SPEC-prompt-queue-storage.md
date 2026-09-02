@@ -54,10 +54,10 @@
 
 ## Commands
 
-- Build: `npm run build --workspace @kiss-worker/server`
-- Test: `npm run test --workspace @kiss-worker/server -- database session-queue`
-- Lint: `npm run lint --workspace @kiss-worker/server`
-- Format check: `npm run format:check --workspace @kiss-worker/server`
+- Build: `npm run build --workspace @kiss/server`
+- Test: `npm run test --workspace @kiss/server -- database session-queue`
+- Lint: `npm run lint --workspace @kiss/server`
+- Format check: `npm run format:check --workspace @kiss/server`
 
 ## Project Structure
 

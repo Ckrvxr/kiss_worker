@@ -8,7 +8,7 @@ import {
   type AuthSessionResponse,
   type ErrorEnvelope,
   type RemotePairingExchangeRequest,
-} from "@kiss-worker/protocol";
+} from "@kiss/protocol";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { Type, type Static } from "typebox";
 import type { RemoteAuthAuthority } from "../application/remote-device-service.js";
@@ -19,7 +19,7 @@ const SESSION_TOKEN_BYTES = 32;
 const DEFAULT_BOOTSTRAP_TTL_MS = 60_000;
 const DEFAULT_SESSION_TTL_MS = 24 * 60 * 60 * 1_000;
 const DEFAULT_MAX_FAILURES = 5;
-const SESSION_COOKIE_NAME = "kiss_worker_session";
+const SESSION_COOKIE_NAME = "kiss_session";
 
 const BootstrapRequestSchema = Type.Object(
   {
@@ -381,7 +381,7 @@ function hasMatchingRemoteOrigin(
 function readRemoteToken(request: FastifyRequest): string | undefined {
   const cookieToken = readCookieToken(
     request.headers.cookie,
-    "kiss_worker_remote_session",
+    "kiss_remote_session",
   );
   if (cookieToken) return cookieToken;
   const authHeader = request.headers.authorization;
@@ -474,7 +474,7 @@ export async function registerRemoteAuth(
           request.headers["x-forwarded-proto"] === "https";
         reply.header(
           "set-cookie",
-          `kiss_worker_remote_session=${result.sessionToken}; Path=/; HttpOnly; ${isSecure ? "Secure; " : ""}SameSite=Lax; Max-Age=${result.sessionTtlSeconds}`,
+          `kiss_remote_session=${result.sessionToken}; Path=/; HttpOnly; ${isSecure ? "Secure; " : ""}SameSite=Lax; Max-Age=${result.sessionTtlSeconds}`,
         );
         return apiSuccess(request, result);
       } catch {

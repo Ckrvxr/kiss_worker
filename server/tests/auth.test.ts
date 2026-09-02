@@ -44,7 +44,7 @@ describe("local bootstrap authentication", () => {
     expect(exchange.statusCode).toBe(200);
     expect(exchange.json().data).toMatchObject({ authenticated: true });
     const setCookie = exchange.headers["set-cookie"];
-    expect(setCookie).toEqual(expect.stringContaining("kiss_worker_session="));
+    expect(setCookie).toEqual(expect.stringContaining("kiss_session="));
     expect(setCookie).toEqual(expect.stringContaining("HttpOnly"));
     expect(setCookie).toEqual(expect.stringContaining("SameSite=Strict"));
     expect(setCookie).not.toContain(token);

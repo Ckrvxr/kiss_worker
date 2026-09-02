@@ -12,7 +12,7 @@ class NodeProcessManagerTest : public QObject {
     const QString nodeProgram = QStandardPaths::findExecutable(QStringLiteral("node"));
     QVERIFY(!nodeProgram.isEmpty());
 
-    const QString script = QStringLiteral(KISS_WORKER_TEST_FAKE_NODE_SERVER);
+    const QString script = QStringLiteral(KISS_TEST_FAKE_NODE_SERVER);
     NodeProcessManager manager(nodeProgram, script);
 
     QSignalSpy readySpy(&manager, &NodeProcessManager::ready);

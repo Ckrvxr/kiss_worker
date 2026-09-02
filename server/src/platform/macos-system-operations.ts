@@ -15,7 +15,7 @@ import type {
   SystemDirectoryResponse,
   SystemFileResponse,
   SystemStatus,
-} from "@kiss-worker/protocol";
+} from "@kiss/protocol";
 import type { SystemOperationsPlatform } from "../application/system-operations-service.js";
 
 const MAX_CAPTURE_BYTES = 4_000_000;

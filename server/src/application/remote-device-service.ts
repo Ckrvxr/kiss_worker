@@ -6,7 +6,7 @@ import type {
   RemotePairingExchangeResponse,
   RemotePairingResponse,
   RemoteStatus,
-} from "@kiss-worker/protocol";
+} from "@kiss/protocol";
 import type {
   CommandDispatchResult,
   RemoteCommand,

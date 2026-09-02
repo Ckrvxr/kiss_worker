@@ -44,12 +44,12 @@
 
 ## Commands
 
-- Build: `npm run build --workspace @kiss-worker/web`
-- Unit test: `npm run test --workspace @kiss-worker/web`
-- Focused test: `npm run test --workspace @kiss-worker/web -- conversation-live task-composer network-agent-client`
-- Lint: `npm run lint --workspace @kiss-worker/web`
-- Format check: `npm run format:check --workspace @kiss-worker/web`
-- E2E: `npm run test:e2e --workspace @kiss-worker/web`
+- Build: `npm run build --workspace @kiss/web`
+- Unit test: `npm run test --workspace @kiss/web`
+- Focused test: `npm run test --workspace @kiss/web -- conversation-live task-composer network-agent-client`
+- Lint: `npm run lint --workspace @kiss/web`
+- Format check: `npm run format:check --workspace @kiss/web`
+- E2E: `npm run test:e2e --workspace @kiss/web`
 
 ## Project Structure
 

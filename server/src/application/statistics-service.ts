@@ -3,7 +3,7 @@ import type {
   StatisticsDateValue,
   StatisticsResponse,
   StatisticsTrendSeries,
-} from "@kiss-worker/protocol";
+} from "@kiss/protocol";
 import { existsSync, readFileSync } from "node:fs";
 
 import type { SessionTaskStore } from "./storage-ports.js";

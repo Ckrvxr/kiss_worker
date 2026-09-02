@@ -42,7 +42,7 @@
 
 - [x] Idle direct dispatch, FIFO, stop/error retention, interrupt direct dispatch and deletion tests pass.
 - [x] Existing session/registry/command tests pass.
-- [x] `npm run lint --workspace @kiss-worker/server` succeeds.
+- [x] `npm run lint --workspace @kiss/server` succeeds.
 
 ## Phase 3: Client contract and UI
 
@@ -71,7 +71,7 @@
 
 - [x] Task 8: Add regression/E2E coverage and run full quality gates
   - Acceptance: critical flow works with fake runtime; no console errors; build/lint/format/full tests pass.
-  - Verify: `npm run test:e2e --workspace @kiss-worker/web`, `task test`, `npm run format:check`.
+  - Verify: `npm run test:e2e --workspace @kiss/web`, `task test`, `npm run format:check`.
   - Files: e2e script and only tests needed for regressions.
   - Dependencies: Task 7.
   - Estimated scope: Medium.

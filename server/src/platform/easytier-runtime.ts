@@ -1,5 +1,5 @@
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
-import type { RemoteNetworkState, RemoteStatus } from "@kiss-worker/protocol";
+import type { RemoteNetworkState, RemoteStatus } from "@kiss/protocol";
 import type { ContextSettingsStore } from "../application/storage-ports.js";
 
 const DEFAULT_REMOTE_PORT = 4011;
@@ -103,7 +103,7 @@ export class EasyTierRuntime implements EasyTierRuntimePort {
   }) {
     this.#settings = options.settings;
     this.#binary =
-      options.binary ?? process.env.KISS_WORKER_EASYTIER_BIN ?? DEFAULT_BINARY;
+      options.binary ?? process.env.KISS_EASYTIER_BIN ?? DEFAULT_BINARY;
     this.#now = options.now ?? (() => new Date());
     this.#findBinary = options.findBinary ?? canFindBinary;
   }
@@ -121,7 +121,7 @@ export class EasyTierRuntime implements EasyTierRuntimePort {
       if (!configured) {
         state = "offline";
         message =
-          "Configure EasyTier IP, network name, and KISS_WORKER_EASYTIER_NETWORK_SECRET";
+          "Configure EasyTier IP, network name, and KISS_EASYTIER_NETWORK_SECRET";
       } else if (!easytierAvailable) {
         state = "unavailable";
         message = "easytier-core is not available on PATH";
@@ -280,11 +280,9 @@ export class EasyTierRuntime implements EasyTierRuntimePort {
         0,
         128,
       ),
-      networkSecret: (
-        process.env.KISS_WORKER_EASYTIER_NETWORK_SECRET ?? ""
-      ).trim(),
+      networkSecret: (process.env.KISS_EASYTIER_NETWORK_SECRET ?? "").trim(),
       peers: readPeers(
-        process.env.KISS_WORKER_EASYTIER_PEERS ??
+        process.env.KISS_EASYTIER_PEERS ??
           settingString(this.#settings, "easytier-peers"),
       ),
       port: readPort(settingString(this.#settings, "remote-port")),

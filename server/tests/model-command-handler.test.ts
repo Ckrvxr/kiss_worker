@@ -1,8 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type {
-  AgentModelCatalog,
-  ServerInstanceId,
-} from "@kiss-worker/protocol";
+import type { AgentModelCatalog, ServerInstanceId } from "@kiss/protocol";
 import { EventBroadcaster } from "../src/application/event-broadcaster.js";
 import { ModelCommandHandler } from "../src/application/model-command-handler.js";
 import type { ModelManagementPort } from "../src/application/model-management-port.js";

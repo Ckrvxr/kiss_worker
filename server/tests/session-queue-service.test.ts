@@ -3,7 +3,7 @@ import type {
   SessionPromptMode,
   ServerInstanceId,
   TurnId,
-} from "@kiss-worker/protocol";
+} from "@kiss/protocol";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { EventBroadcaster } from "../src/application/event-broadcaster.js";

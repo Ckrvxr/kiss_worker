@@ -1,6 +1,6 @@
-# Kiss Worker
+# Kiss
 
-**Kiss Worker** 是一个以 [Pi Agent](https://github.com/earendil-works/pi) 为执行后端的本地 AI 工作台。Node Core 是唯一业务权威，Qt 是桌面宿主，Web UI 是官方客户端。
+**Kiss** 是一个以 [Pi Agent](https://github.com/earendil-works/pi) 为执行后端的本地 AI 工作台。Node Core 是唯一业务权威，Qt 是桌面宿主，Web UI 是官方客户端。
 
 ## 设计要素
 
@@ -10,7 +10,7 @@
 
 ## 架构要素
 
-Kiss Worker 采用“Web UI + Node Core + Qt + Pi runtime”的分层结构：
+Kiss 采用“Web UI + Node Core + Qt + Pi runtime”的分层结构：
 
 ```text
 Solid.js + TypeScript Web UI
@@ -28,7 +28,7 @@ Pi Agent       ➡️      Computer
 
 此上三点，也正是本项目要选择 Qt，而不选择 Electron、Tauri、Wails 的原因。
 
-Kiss Worker 会把自己的配置、会话索引和 Pi 会话保存在应用专用目录中，与系统中已有的 Pi、Codex 或 CLIProxyAPI 数据分开。项目本身仍在用户选择的原目录中工作。
+Kiss 会把自己的配置、会话索引和 Pi 会话保存在应用专用目录中，与系统中已有的 Pi、Codex 或 CLIProxyAPI 数据分开。项目本身仍在用户选择的原目录中工作。
 
 当前的具体架构、边界、数据管理和开发规范见 `docs/architecture.md`、`docs/constraints-and-standards.md`、`docs/data-and-config-management.md` 和 `docs/development.md`；原型规格和完成记录位于 `docs/archive/`。
 

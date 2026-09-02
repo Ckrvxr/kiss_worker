@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/dom";
 import { render } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { SessionId, TurnId } from "@kiss-worker/protocol";
+import type { SessionId, TurnId } from "@kiss/protocol";
 import type {
   AgentClient,
   AgentEvent,
@@ -14,7 +14,7 @@ const task = {
   id: "task-live",
   title: "Use the private Pi session",
   prompt: "Use the private Pi session",
-  folderPath: "/Users/me/kiss-worker",
+  folderPath: "/Users/me/kiss",
   status: "recent" as const,
 };
 
@@ -52,9 +52,7 @@ function createLiveBridge(
 
   return {
     listSessions: vi.fn(async () => []),
-    suggestNewSessionFolder: vi.fn(
-      async () => "/Users/ckrvxr/Documents/KissWorker",
-    ),
+    suggestNewSessionFolder: vi.fn(async () => "/Users/ckrvxr/Documents/Kiss"),
     saveSession: vi.fn(async () => undefined),
     deleteSession: vi.fn(async () => undefined),
     deleteQueuedPrompt: vi.fn(async () => undefined),

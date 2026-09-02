@@ -1,10 +1,10 @@
-# Capability Map: Kiss Worker Complete Workbench
+# Capability Map: Kiss Complete Workbench
 
 状态：代码实现完成；自动化验证通过，真实 EasyTier 跨公网拓扑与正式 macOS 发布验收待完成
 
 ## Outcome
 
-将 Kiss Worker 完成为可长期使用的通用型个人 AI 工作台，优先服务 macOS 上的个人 AI 爱好者、知识工作者和学生；核心体验是低 API/token 消耗、高同轮 Prompt Cache 命中率、美观简洁，并可在本机或跨公网持续工作。
+将 Kiss 完成为可长期使用的通用型个人 AI 工作台，优先服务 macOS 上的个人 AI 爱好者、知识工作者和学生；核心体验是低 API/token 消耗、高同轮 Prompt Cache 命中率、美观简洁，并可在本机或跨公网持续工作。
 
 ## Modules
 

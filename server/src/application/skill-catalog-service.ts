@@ -5,11 +5,7 @@ import {
   loadSkillsFromDir,
   type Skill as PiSkill,
 } from "@earendil-works/pi-coding-agent";
-import type {
-  SkillCatalog,
-  SkillDescriptor,
-  SkillScope,
-} from "@kiss-worker/protocol";
+import type { SkillCatalog, SkillDescriptor, SkillScope } from "@kiss/protocol";
 
 import type { SkillPreferenceStore } from "./storage-ports.js";
 

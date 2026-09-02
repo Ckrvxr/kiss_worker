@@ -1,4 +1,4 @@
-const CACHE_NAME = "kiss-worker-shell-v1";
+const CACHE_NAME = "kiss-shell-v1";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(self.skipWaiting());

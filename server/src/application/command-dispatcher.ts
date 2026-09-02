@@ -1,4 +1,4 @@
-import type { OfficialCommand } from "@kiss-worker/protocol";
+import type { OfficialCommand } from "@kiss/protocol";
 import type {
   CommandDispatchPort,
   CommandDispatchResult,

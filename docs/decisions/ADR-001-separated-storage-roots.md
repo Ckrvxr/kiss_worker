@@ -12,20 +12,20 @@ Superseded in part by [ADR-006](ADR-006-node-core-service.md)
 
 ## Context
 
-早期实现把 Kiss Worker 的会话索引和 Pi 配置、Pi Session 放在两套共享根目录中。这样会让 UI 数据与 Pi 原生数据的生命周期、格式和权限边界混在一起，也不利于后续 UI 设置持久化。
+早期实现把 Kiss 的会话索引和 Pi 配置、Pi Session 放在两套共享根目录中。这样会让 UI 数据与 Pi 原生数据的生命周期、格式和权限边界混在一起，也不利于后续 UI 设置持久化。
 
 ## Decision
 
 固定使用四个目录，并由 `QDir::homePath()` 解析：
 
-- `~/.config/kiss_worker_beta/ui`：UI 配置，JSONC。
-- `~/.local/share/kiss_worker_beta/ui`：UI 数据，JSONC；当前会话索引为 `tasks.jsonc`。
-- `~/.config/kiss_worker_beta/pi`：Pi 配置，遵循 Pi 原生格式。
-- `~/.local/share/kiss_worker_beta/pi`：Pi 数据和 Session，遵循 Pi 原生格式。
+- `~/.config/kiss_beta/ui`：UI 配置，JSONC。
+- `~/.local/share/kiss_beta/ui`：UI 数据，JSONC；当前会话索引为 `tasks.jsonc`。
+- `~/.config/kiss_beta/pi`：Pi 配置，遵循 Pi 原生格式。
+- `~/.local/share/kiss_beta/pi`：Pi 数据和 Session，遵循 Pi 原生格式。
 
 Qt 只把 Pi 配置目录注入 Node.js sidecar 的 `HOME` 和 `PI_CODING_AGENT_DIR`；Pi SDK `SessionManager` 使用独立的 Pi 数据目录。Web UI 不直接访问文件系统。UI 文件通过 JSONC 解析器读写，写入采用原子替换。
 
-现有会话索引 `tasks.jsonc` 是新建会话文件夹建议的唯一来源，不新增 `folder.jsonc`。Qt 按索引顺序检查有效 `folderPath`；无有效记录时回退到 `~/Documents/KissWorker`。只有创建新会话会产生新的首位记录，打开会话和发送消息不改变顺序。
+现有会话索引 `tasks.jsonc` 是新建会话文件夹建议的唯一来源，不新增 `folder.jsonc`。Qt 按索引顺序检查有效 `folderPath`；无有效记录时回退到 `~/Documents/Kiss`。只有创建新会话会产生新的首位记录，打开会话和发送消息不改变顺序。
 
 会话删除沿用同一边界：Qt 以 session header 的精确 ID 查找 Pi 原生历史，原子更新 UI 索引后将匹配的 `.jsonl` 移入系统废纸篓；不会直接永久删除，也不会触碰非匹配或异常文件。
 

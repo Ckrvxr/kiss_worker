@@ -15,10 +15,7 @@ import type {
   ExtensionFactory,
   Skill as PiSkill,
 } from "@earendil-works/pi-coding-agent";
-import {
-  getEnabledPiBuiltinTools,
-  PI_BUILTIN_TOOLS,
-} from "@kiss-worker/protocol";
+import { getEnabledPiBuiltinTools, PI_BUILTIN_TOOLS } from "@kiss/protocol";
 import type {
   AgentEvent,
   AgentSettings,
@@ -34,7 +31,7 @@ import type {
   SessionToolCall,
   ThinkingLevel,
   TurnId,
-} from "@kiss-worker/protocol";
+} from "@kiss/protocol";
 import type { PromptModuleConfiguration } from "../application/context-service.js";
 import {
   applyPiPromptModuleOverrides,
@@ -673,7 +670,7 @@ async function executeMcpAction(
   if (!tool)
     return { ok: false, message: "MCP adapter is not loaded in this session" };
   const result = await tool.execute(
-    `kiss-worker-mcp-${params.action}-${params.server}`,
+    `kiss-mcp-${params.action}-${params.server}`,
     {
       ...params,
       ...(params.action === "auth-complete"

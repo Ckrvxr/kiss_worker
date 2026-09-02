@@ -3,7 +3,7 @@ import type {
   ContextPromptModule,
   ContextPromptModuleId,
   ContextSnapshot,
-} from "@kiss-worker/protocol";
+} from "@kiss/protocol";
 
 import type { AgentClient } from "../../../client/agent-contract";
 import { useI18n } from "../../../i18n/i18n";

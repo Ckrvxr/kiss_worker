@@ -7,7 +7,7 @@ import type { EventBroadcaster } from "./event-broadcaster.js";
 import type { SessionSettingsTarget } from "./session-ports.js";
 import type { SkillCatalogService } from "./skill-catalog-service.js";
 import type { SettingsStore } from "./storage-ports.js";
-import type { SkillCatalog } from "@kiss-worker/protocol";
+import type { SkillCatalog } from "@kiss/protocol";
 
 type SettingValidator = (value: string | boolean) => boolean;
 

@@ -4,7 +4,7 @@ import type {
   SystemDirectoryResponse,
   SystemFileResponse,
   SystemStatus,
-} from "@kiss-worker/protocol";
+} from "@kiss/protocol";
 
 import {
   SystemOperationsService,
@@ -15,7 +15,7 @@ const status: SystemStatus = {
   platform: "darwin",
   release: "24.0.0",
   arch: "arm64",
-  hostname: "kiss-worker-test",
+  hostname: "kiss-test",
   nodeVersion: "v24.0.0",
   homeDirectory: "/Users/test",
   uptimeSeconds: 10,

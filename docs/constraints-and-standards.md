@@ -1,4 +1,4 @@
-# Kiss Worker 约束与标准
+# Kiss 约束与标准
 
 状态：当前规范（2026-09-01 按工作区代码和测试核对）
 
@@ -30,7 +30,7 @@
 ## 凭据和文件安全
 
 - API key、OAuth token 和 MCP secret 不得写入 SQLite、Web Storage、普通日志、事件、快照或 Session 文本。
-- Pi 配置、模型和认证保持 Pi 原生格式；Kiss Worker 应用状态使用 SQLite，不重新读取系统 Pi/Codex 配置。
+- Pi 配置、模型和认证保持 Pi 原生格式；Kiss 应用状态使用 SQLite，不重新读取系统 Pi/Codex 配置。
 - MCP 配置只使用应用专属目录；stdio 的命令和参数必须经过边界校验，Streamable HTTP 只允许 HTTPS 或 loopback HTTP，URL 不得包含凭据。
 - 删除会话时，应用会话目录内的 `.jsonl` 必须先移动到系统回收站；不直接永久删除用户文件，也不处理会话根目录外的路径。
 

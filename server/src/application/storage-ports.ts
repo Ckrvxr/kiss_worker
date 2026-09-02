@@ -7,7 +7,7 @@ import type {
   ScheduledExecution,
   ScheduledExecutionStatus,
   ScheduledTask,
-} from "@kiss-worker/protocol";
+} from "@kiss/protocol";
 
 export interface TaskRecord {
   id: string;

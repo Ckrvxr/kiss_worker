@@ -3,7 +3,7 @@ import type {
   CommandReceipt,
   CommandResult,
   OfficialCommand,
-} from "@kiss-worker/protocol";
+} from "@kiss/protocol";
 
 export type CommandStatus = "accepted" | "succeeded" | "failed" | "unknown";
 

@@ -1,5 +1,5 @@
 import { Show, createSignal, onMount } from "solid-js";
-import type { ContextSnapshot } from "@kiss-worker/protocol";
+import type { ContextSnapshot } from "@kiss/protocol";
 import type {
   AgentClient,
   AgentSettings,

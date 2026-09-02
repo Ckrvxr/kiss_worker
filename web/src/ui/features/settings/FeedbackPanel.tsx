@@ -65,7 +65,7 @@ export function FeedbackPanel(props: { agentBridge?: AgentClient }) {
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = "kiss-worker-diagnostics.json";
+      link.download = "kiss-diagnostics.json";
       link.click();
       URL.revokeObjectURL(url);
       setMessage(t("settings.feedback.downloaded"));

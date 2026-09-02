@@ -1,5 +1,5 @@
 {
-  "name": "@kiss-worker/web",
+  "name": "@kiss/web",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -13,7 +13,7 @@
     "test:e2e": "node scripts/test-e2e.mjs"
   },
   "dependencies": {
-    "@kiss-worker/protocol": "0.1.0",
+    "@kiss/protocol": "0.1.0",
     "@tabler/icons": "3.46.0",
     "dompurify": "3.4.14",
     "marked": "18.0.11",

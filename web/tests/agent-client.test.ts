@@ -27,7 +27,7 @@ describe("AgentClient contract", () => {
     };
     const bridge: AgentClient = {
       listSessions: async () => [sessionRecord],
-      suggestNewSessionFolder: async () => "/Users/ckrvxr/Documents/KissWorker",
+      suggestNewSessionFolder: async () => "/Users/ckrvxr/Documents/Kiss",
       saveSession: async () => undefined,
       deleteSession: async () => undefined,
       openSession: async () => session,

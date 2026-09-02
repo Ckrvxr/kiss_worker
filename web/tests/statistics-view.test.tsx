@@ -2,7 +2,7 @@ import { fireEvent, screen } from "@testing-library/dom";
 import { render } from "@solidjs/testing-library";
 import { describe, expect, it } from "vitest";
 import { I18nProvider } from "../src/i18n/i18n";
-import type { StatisticsResponse } from "@kiss-worker/protocol";
+import type { StatisticsResponse } from "@kiss/protocol";
 import { StatisticsView } from "../src/ui/features/statistics/StatisticsView";
 
 const sampleStatistics: StatisticsResponse = {

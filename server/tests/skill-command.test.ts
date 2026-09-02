@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
-import type { ServerInstanceId } from "@kiss-worker/protocol";
+import type { ServerInstanceId } from "@kiss/protocol";
 
 import { CommandDispatcher } from "../src/application/command-dispatcher.js";
 import { CommandService } from "../src/application/command-service.js";
@@ -24,7 +24,7 @@ afterEach(() => {
 
 describe("skill commands", () => {
   it("persists one skill toggle and broadcasts the refreshed catalog", async () => {
-    const directory = await mkdtemp(join(tmpdir(), "kiss-worker-skills-"));
+    const directory = await mkdtemp(join(tmpdir(), "kiss-skills-"));
     const userSkillsRoot = join(directory, "user");
     const applicationSkillsRoot = join(directory, "application");
     await mkdir(join(userSkillsRoot, "interview-me"), { recursive: true });
@@ -132,7 +132,7 @@ describe("skill commands", () => {
   });
 
   it("rolls back the saved preference when Pi reload fails", async () => {
-    const directory = await mkdtemp(join(tmpdir(), "kiss-worker-skills-"));
+    const directory = await mkdtemp(join(tmpdir(), "kiss-skills-"));
     const userSkillsRoot = join(directory, "user");
     const applicationSkillsRoot = join(directory, "application");
     await mkdir(join(userSkillsRoot, "interview-me"), { recursive: true });

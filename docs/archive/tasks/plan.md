@@ -89,13 +89,13 @@ composer mode + queue panel
 
 ## Verification Commands
 
-- Focused server tests: `npm run test --workspace @kiss-worker/server -- session-queue session-service command-service`
-- Focused web tests: `npm run test --workspace @kiss-worker/web -- conversation-live task-composer network-agent-client`
+- Focused server tests: `npm run test --workspace @kiss/server -- session-queue session-service command-service`
+- Focused web tests: `npm run test --workspace @kiss/web -- conversation-live task-composer network-agent-client`
 - Build: `npm run build`
 - Lint: `npm run lint`
 - Format: `npm run format:check`
 - Full tests: `task test`
-- Browser flow: `npm run test:e2e --workspace @kiss-worker/web`
+- Browser flow: `npm run test:e2e --workspace @kiss/web`
 
 ## Open Questions
 

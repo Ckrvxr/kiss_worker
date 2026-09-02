@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { ScheduledExecution, ScheduledTask } from "@kiss-worker/protocol";
+import type { ScheduledExecution, ScheduledTask } from "@kiss/protocol";
 
 import { ScheduledTaskRunner } from "../src/application/scheduled-task-runner.js";
 import {

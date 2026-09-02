@@ -5,7 +5,7 @@ import type {
   ServerInstanceId,
   SessionId,
   TurnId,
-} from "@kiss-worker/protocol";
+} from "@kiss/protocol";
 
 import { EventBroadcaster } from "../src/application/event-broadcaster.js";
 import { SessionStateService } from "../src/application/session-state-service.js";

@@ -8,11 +8,11 @@ const persistedSession = {
   id: "persisted-session",
   title: "恢复的真实任务",
   prompt: "继续恢复这个任务",
-  folderPath: "/Users/me/kiss-worker",
+  folderPath: "/Users/me/kiss",
   status: "recent" as const,
 };
 
-describe("Kiss Worker app shell", () => {
+describe("Kiss app shell", () => {
   afterEach(() => {
     window.history.replaceState({}, "", "/");
     delete window.nativeShell;
@@ -106,7 +106,7 @@ describe("Kiss Worker app shell", () => {
       <App
         agentBridge={bridge}
         folderPicker={{
-          pick: async () => "/Users/me/kiss-worker",
+          pick: async () => "/Users/me/kiss",
         }}
       />
     ));
@@ -128,7 +128,7 @@ describe("Kiss Worker app shell", () => {
       id: expect.any(String),
       title: "Make the welcome screen friendlier",
       prompt: "Make the welcome screen friendlier",
-      folderPath: "/Users/me/kiss-worker",
+      folderPath: "/Users/me/kiss",
       status: "recent",
     });
     await waitFor(() =>
@@ -286,14 +286,14 @@ describe("Kiss Worker app shell", () => {
       id: "session-current",
       title: "当前会话",
       prompt: "当前会话的问题",
-      folderPath: "/Users/me/kiss-worker",
+      folderPath: "/Users/me/kiss",
       status: "recent" as const,
     };
     const inactiveSession = {
       id: "session-inactive",
       title: "未选中会话",
       prompt: "未选中会话的问题",
-      folderPath: "/Users/me/kiss-worker",
+      folderPath: "/Users/me/kiss",
       status: "recent" as const,
     };
     window.history.replaceState({}, "", `/conversation/${currentSession.id}`);
@@ -320,14 +320,14 @@ describe("Kiss Worker app shell", () => {
       id: "session-current",
       title: "当前会话",
       prompt: "当前会话的问题",
-      folderPath: "/Users/me/kiss-worker",
+      folderPath: "/Users/me/kiss",
       status: "recent" as const,
     };
     const nextSession = {
       id: "session-next",
       title: "下一条会话",
       prompt: "下一条会话的问题",
-      folderPath: "/Users/me/kiss-worker",
+      folderPath: "/Users/me/kiss",
       status: "recent" as const,
     };
     window.history.replaceState({}, "", `/conversation/${currentSession.id}`);
@@ -372,7 +372,7 @@ describe("Kiss Worker app shell", () => {
       id: "session-only",
       title: "唯一会话",
       prompt: "唯一会话的问题",
-      folderPath: "/Users/me/kiss-worker",
+      folderPath: "/Users/me/kiss",
       status: "recent" as const,
     };
     window.history.replaceState({}, "", `/conversation/${onlySession.id}`);
@@ -459,14 +459,14 @@ describe("Kiss Worker app shell", () => {
       id: "session-first",
       title: "第一个会话",
       prompt: "第一个会话的问题",
-      folderPath: "/Users/me/kiss-worker",
+      folderPath: "/Users/me/kiss",
       status: "recent" as const,
     };
     const secondSession = {
       id: "session-second",
       title: "第二个会话",
       prompt: "第二个会话的问题",
-      folderPath: "/Users/me/kiss-worker",
+      folderPath: "/Users/me/kiss",
       status: "recent" as const,
     };
     const bridge = createExplicitTestBridge({

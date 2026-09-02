@@ -23,15 +23,15 @@ type PiExtension = {
  * published adapter entrypoint is TypeScript, so importing it from the
  * compiled Node server would make Node attempt to strip types in node_modules.
  */
-export default function kissWorkerMcpExtension(pi: PiExtension): void {
+export default function kissMcpExtension(pi: PiExtension): void {
   createMcpAdapter()(pi as never);
-  const internalUrl = process.env.KISS_WORKER_INTERNAL_MCP_URL;
-  const internalToken = process.env.KISS_WORKER_INTERNAL_MCP_TOKEN;
+  const internalUrl = process.env.KISS_INTERNAL_MCP_URL;
+  const internalToken = process.env.KISS_INTERNAL_MCP_TOKEN;
   const internalRegistration =
     internalUrl && internalToken
       ? registerMcpServer({
           pi: pi as never,
-          name: "kiss_worker_internal",
+          name: "kiss_internal",
           definition: {
             url: internalUrl,
             headers: { Authorization: `Bearer ${internalToken}` },

@@ -14,7 +14,7 @@ import type {
   SystemDirectoryResponse,
   SystemFileResponse,
   SystemStatus,
-} from "@kiss-worker/protocol";
+} from "@kiss/protocol";
 
 import type { SessionApplicationPort } from "./session-ports.js";
 import type { ContextManagementPort } from "./context-service.js";
@@ -79,11 +79,9 @@ export interface SystemOperationsPort {
     cwd?: string;
     timeoutMs?: number;
     maxOutputBytes?: number;
-  }): Promise<import("@kiss-worker/protocol").SystemCommandResult>;
+  }): Promise<import("@kiss/protocol").SystemCommandResult>;
   writeFile(path: string, content: string): Promise<void>;
-  open(
-    target: string,
-  ): Promise<import("@kiss-worker/protocol").SystemCommandResult>;
+  open(target: string): Promise<import("@kiss/protocol").SystemCommandResult>;
 }
 
 export interface McpManagementPort {

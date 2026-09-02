@@ -8,7 +8,7 @@ import type {
   SessionTimelineItem,
   SessionToolCall,
   TurnId,
-} from "@kiss-worker/protocol";
+} from "@kiss/protocol";
 
 import type { EventBroadcaster } from "./event-broadcaster.js";
 import type {

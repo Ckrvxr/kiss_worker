@@ -26,7 +26,7 @@ import {
   type HealthResponse,
   type ServerInstanceId,
   type SessionId,
-} from "@kiss-worker/protocol";
+} from "@kiss/protocol";
 import type { FastifyInstance } from "fastify";
 import { Type } from "typebox";
 import { Value } from "typebox/value";

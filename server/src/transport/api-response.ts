@@ -2,9 +2,9 @@ import type {
   ApiSuccess,
   ErrorEnvelope,
   PublicErrorCode,
-} from "@kiss-worker/protocol";
+} from "@kiss/protocol";
 import { AppError, type AppErrorStatusCode } from "../errors.js";
-import { RequestIdSchema } from "@kiss-worker/protocol";
+import { RequestIdSchema } from "@kiss/protocol";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { Value } from "typebox/value";
 

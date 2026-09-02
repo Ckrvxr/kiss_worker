@@ -18,7 +18,7 @@ Node Core 的官方查询接口此前直接返回各自的 payload，客户端�
 2. 官方 HTTP 错误统一为 `{ error: { code, message, requestId } }`。未知异常只返回公共 `INTERNAL_ERROR`，不返回内部异常消息、堆栈或凭据。
 3. `packages/protocol` 中的 TypeBox schema 是 envelope 和业务 payload 的唯一契约；Web client 只在网络边界解包，并继续对业务 payload 做 schema 校验。
 4. Command 继续使用 CQRS-lite 的 receipt 语义，receipt 统一使用 `status` 和 `stateRevision` 字段；新增受认证保护的 `GET /api/commands/:clientCommandId` 状态查询；`accepted` 使用 HTTP 202，并通过 `Location` header 指向该状态查询，幂等 payload 冲突使用 HTTP 409。
-5. WebSocket 事件、OpenAI Gateway 的 `/v1/*`、以及 MCP Streamable HTTP/JSON-RPC 不使用 Kiss Worker HTTP envelope。
+5. WebSocket 事件、OpenAI Gateway 的 `/v1/*`、以及 MCP Streamable HTTP/JSON-RPC 不使用 Kiss HTTP envelope。
 6. 本轮保留现有 `/api/*` 路径作为实施中的路径；是否切换到 `/api/v1/*` 及是否提供兼容别名，作为下一步发布边界单独确认，不在未确认时偷偷引入第二套路由。
 
 ## Alternatives Considered

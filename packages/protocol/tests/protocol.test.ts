@@ -139,7 +139,7 @@ describe("official protocol schemas", () => {
     expect(
       Value.Check(ContextSnapshotSchema, {
         agentsFile: {
-          path: "/Users/me/.config/kiss_worker/AGENTS.md",
+          path: "/Users/me/.config/kiss_beta/AGENTS.md",
           exists: false,
           content: "",
         },

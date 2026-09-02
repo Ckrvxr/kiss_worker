@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
-import type { TurnId } from "@kiss-worker/protocol";
+import type { TurnId } from "@kiss/protocol";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { AppDatabase } from "../src/storage/database.js";
@@ -16,7 +16,7 @@ afterEach(() => {
 });
 
 async function databasePath() {
-  const directory = await mkdtemp(join(tmpdir(), "kiss-worker-db-"));
+  const directory = await mkdtemp(join(tmpdir(), "kiss-db-"));
   return join(directory, "app.sqlite3");
 }
 

@@ -5,7 +5,7 @@
 
 ## Objective
 
-在 Node Core 上增加额外的 loopback MCP 服务端口，并将它作为 Pi Agent 的内部 MCP 加载项。它是 Pi 调用 Kiss Worker 能力的统一工具入口，不对其他 MCP 客户端公开。
+在 Node Core 上增加额外的 loopback MCP 服务端口，并将它作为 Pi Agent 的内部 MCP 加载项。它是 Pi 调用 Kiss 能力的统一工具入口，不对其他 MCP 客户端公开。
 
 ## User-visible Contract
 
@@ -17,7 +17,7 @@
 ## Testing and Success Criteria
 
 - [x] Node 启停、stateful Streamable HTTP、工具发现和工具调用已有集成测试；端口占用与真实 Pi session 连接待宿主环境验收。
-- [x] 非内部来源无法通过缺少/错误 bearer 凭据调用；Pi extension 已注册 `kiss_worker_internal`。
+- [x] 非内部来源无法通过缺少/错误 bearer 凭据调用；Pi extension 已注册 `kiss_internal`。
 - [x] 工具参数经过 typed application/platform port，结果限长并保留错误状态。
 
 ## Boundaries

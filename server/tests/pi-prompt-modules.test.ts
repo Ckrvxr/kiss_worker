@@ -17,7 +17,7 @@ const baseOptions: BuildSystemPromptOptions = {
   promptGuidelines: ["Use read for files."],
   appendSystemPrompt: "Use the project language.",
   contextFiles: [
-    { path: "/Users/me/.config/kiss_worker/AGENTS.md", content: "# Global" },
+    { path: "/Users/me/.config/kiss_beta/AGENTS.md", content: "# Global" },
     { path: "/workspace/AGENTS.md", content: "# Project" },
   ],
   skills: [],

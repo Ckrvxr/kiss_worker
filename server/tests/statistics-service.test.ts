@@ -7,7 +7,7 @@ import { StatisticsService } from "../src/application/statistics-service.js";
 
 describe("StatisticsService", () => {
   it("aggregates usage from Pi session messages", () => {
-    const directory = join(tmpdir(), `kiss-worker-statistics-${Date.now()}`);
+    const directory = join(tmpdir(), `kiss-statistics-${Date.now()}`);
     mkdirSync(directory, { recursive: true });
     const sessionFile = join(directory, "session.jsonl");
     writeFileSync(

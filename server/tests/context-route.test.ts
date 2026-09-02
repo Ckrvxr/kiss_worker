@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type {
   ContextPromptAssembly,
   ContextPromptModuleId,
-} from "@kiss-worker/protocol";
+} from "@kiss/protocol";
 
 import { createBootstrapAuthority } from "../src/transport/auth.js";
 import { AppDatabase } from "../src/storage/database.js";
@@ -80,9 +80,7 @@ async function authenticatedApp(contextDirectory: string) {
 
 describe("context management transport", () => {
   it("reads and updates global context plus the app system prompt", async () => {
-    const contextDirectory = await mkdtemp(
-      join(tmpdir(), "kiss-worker-context-"),
-    );
+    const contextDirectory = await mkdtemp(join(tmpdir(), "kiss-context-"));
     const { app, cookie } = await authenticatedApp(contextDirectory);
     const headers = { host: HOST, origin: ORIGIN, cookie };
 

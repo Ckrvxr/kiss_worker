@@ -55,10 +55,10 @@
 
 ## Commands
 
-- Build: `npm run build --workspace @kiss-worker/server`
-- Test: `npm run test --workspace @kiss-worker/server -- session-service session-registry command-service`
-- Lint: `npm run lint --workspace @kiss-worker/server`
-- Format check: `npm run format:check --workspace @kiss-worker/server`
+- Build: `npm run build --workspace @kiss/server`
+- Test: `npm run test --workspace @kiss/server -- session-service session-registry command-service`
+- Lint: `npm run lint --workspace @kiss/server`
+- Format check: `npm run format:check --workspace @kiss/server`
 - Full verification: `task test`
 
 ## Project Structure

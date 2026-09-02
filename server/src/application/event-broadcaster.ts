@@ -1,9 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type {
-  EventId,
-  ServerEvent,
-  ServerInstanceId,
-} from "@kiss-worker/protocol";
+import type { EventId, ServerEvent, ServerInstanceId } from "@kiss/protocol";
 
 export type EventSubscriber = (eventJson: string) => void;
 

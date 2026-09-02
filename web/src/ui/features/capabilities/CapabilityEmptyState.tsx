@@ -1,5 +1,5 @@
 import { For, Show, createSignal, onMount } from "solid-js";
-import type { PiBuiltinToolName } from "@kiss-worker/protocol";
+import type { PiBuiltinToolName } from "@kiss/protocol";
 import type {
   AgentClient,
   AgentSettings,

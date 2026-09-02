@@ -1,6 +1,6 @@
 import { For, type Accessor } from "solid-js";
 import { useI18n } from "../../../i18n/i18n";
-import type { StatisticsResponse } from "@kiss-worker/protocol";
+import type { StatisticsResponse } from "@kiss/protocol";
 import {
   activityMonthLabels,
   hasActivityData,

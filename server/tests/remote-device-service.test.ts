@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import type { RemoteStatus } from "@kiss-worker/protocol";
+import type { RemoteStatus } from "@kiss/protocol";
 import { RemoteDeviceService } from "../src/application/remote-device-service.js";
 import type { EasyTierRuntimePort } from "../src/platform/easytier-runtime.js";
 import { AppDatabase } from "../src/storage/database.js";
@@ -22,7 +22,7 @@ const network: EasyTierRuntimePort = {
     endpoint: "http://10.144.144.1:4011",
     virtualIp: "10.144.144.1",
     port: 4011,
-    networkName: "kiss-worker-test",
+    networkName: "kiss-test",
     networkSecret: "test-network-secret",
     peers: ["tcp://shared.example:11010"],
   }),

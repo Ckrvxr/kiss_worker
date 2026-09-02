@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor } from "@testing-library/dom";
 import { render } from "@solidjs/testing-library";
 import { describe, expect, it, vi } from "vitest";
-import type { TurnId } from "@kiss-worker/protocol";
+import type { TurnId } from "@kiss/protocol";
 import type {
   AgentClient,
   AgentEvent,
@@ -13,9 +13,7 @@ function createBridge(): AgentClient {
   const listeners = new Set<(event: AgentEvent) => void>();
   return {
     listSessions: vi.fn(async () => []),
-    suggestNewSessionFolder: vi.fn(
-      async () => "/Users/ckrvxr/Documents/KissWorker",
-    ),
+    suggestNewSessionFolder: vi.fn(async () => "/Users/ckrvxr/Documents/Kiss"),
     saveSession: vi.fn(async () => undefined),
     deleteSession: vi.fn(async () => undefined),
     deleteQueuedPrompt: vi.fn(async () => undefined),
@@ -67,7 +65,7 @@ function createStreamingBridgeWithSessionUpdates() {
         id: sessionId,
         title: "流式任务",
         prompt: "流式任务",
-        folderPath: "/Users/me/kiss-worker",
+        folderPath: "/Users/me/kiss",
         status: "recent",
         executionState: "running",
         attentionState: "none",
@@ -78,7 +76,7 @@ function createStreamingBridgeWithSessionUpdates() {
 
   const bridge: AgentClient = {
     listSessions: vi.fn(async () => []),
-    suggestNewSessionFolder: vi.fn(async () => "/Users/me/kiss-worker"),
+    suggestNewSessionFolder: vi.fn(async () => "/Users/me/kiss"),
     saveSession: vi.fn(async () => undefined),
     deleteSession: vi.fn(async () => undefined),
     deleteQueuedPrompt: vi.fn(async () => undefined),
@@ -149,7 +147,7 @@ describe("App with AgentClient", () => {
     render(() => (
       <App
         agentBridge={bridge}
-        folderPicker={{ pick: async () => "/Users/me/kiss-worker" }}
+        folderPicker={{ pick: async () => "/Users/me/kiss" }}
       />
     ));
 
@@ -165,7 +163,7 @@ describe("App with AgentClient", () => {
       expect(screen.getByText("App received Pi output")).toBeTruthy(),
     );
     expect(bridge.openSession).toHaveBeenCalledWith({
-      projectPath: "/Users/me/kiss-worker",
+      projectPath: "/Users/me/kiss",
       sessionId: expect.any(String),
     });
     expect(bridge.prompt).toHaveBeenCalledWith({
@@ -177,7 +175,7 @@ describe("App with AgentClient", () => {
       id: expect.any(String),
       title: "Connect this project",
       prompt: "Connect this project",
-      folderPath: "/Users/me/kiss-worker",
+      folderPath: "/Users/me/kiss",
       status: "recent",
     });
   });
@@ -189,7 +187,7 @@ describe("App with AgentClient", () => {
         id: "persisted-task",
         title: "恢复的真实任务",
         prompt: "继续恢复",
-        folderPath: "/Users/me/kiss-worker",
+        folderPath: "/Users/me/kiss",
         status: "recent",
       },
     ]);
@@ -209,14 +207,14 @@ describe("App with AgentClient", () => {
       id: "session-first",
       title: "第一个会话",
       prompt: "第一个会话的问题",
-      folderPath: "/Users/me/kiss-worker",
+      folderPath: "/Users/me/kiss",
       status: "recent" as const,
     };
     const secondSession = {
       id: "session-second",
       title: "第二个会话",
       prompt: "第二个会话的问题",
-      folderPath: "/Users/me/kiss-worker",
+      folderPath: "/Users/me/kiss",
       status: "recent" as const,
     };
     const bridge = createBridge();
@@ -276,14 +274,14 @@ describe("App with AgentClient", () => {
       id: "session-timeline-first",
       title: "第一个交错会话",
       prompt: "第一个交错会话的问题",
-      folderPath: "/Users/me/kiss-worker",
+      folderPath: "/Users/me/kiss",
       status: "recent" as const,
     };
     const secondSession = {
       id: "session-timeline-second",
       title: "第二个交错会话",
       prompt: "第二个交错会话的问题",
-      folderPath: "/Users/me/kiss-worker",
+      folderPath: "/Users/me/kiss",
       status: "recent" as const,
     };
     const bridge = createBridge();
@@ -403,7 +401,7 @@ describe("App with AgentClient", () => {
       id: "session-streaming",
       title: "流式任务",
       prompt: "流式任务",
-      folderPath: "/Users/me/kiss-worker",
+      folderPath: "/Users/me/kiss",
       status: "recent" as const,
     };
     const { bridge, startStatusUpdate, finishPrompt } =
@@ -440,7 +438,7 @@ describe("App with AgentClient", () => {
       id: "session-attention",
       title: "需要查看的会话",
       prompt: "需要查看",
-      folderPath: "/Users/me/kiss-worker",
+      folderPath: "/Users/me/kiss",
       status: "recent" as const,
     };
     const updates = new Set<(value: AgentSessionRecord) => void>();

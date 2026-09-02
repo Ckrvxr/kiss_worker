@@ -26,7 +26,7 @@ tasks:
     desc: Build workspace packages and launch the Qt desktop application
     cmds:
       - task: build
-      - ./{{.QT_BUILD_DIR}}/kiss_worker_qt
+      - ./{{.QT_BUILD_DIR}}/kiss_qt
 
   test:
     desc: Build workspace packages and run unit tests

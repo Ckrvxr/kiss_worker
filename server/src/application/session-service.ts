@@ -12,8 +12,8 @@ import type {
   SessionPromptMode,
   ThinkingLevel,
   TurnId,
-} from "@kiss-worker/protocol";
-import { getEnabledPiBuiltinTools } from "@kiss-worker/protocol";
+} from "@kiss/protocol";
+import { getEnabledPiBuiltinTools } from "@kiss/protocol";
 import type {
   TaskRecord,
   SessionArtifactStore,
@@ -28,7 +28,7 @@ import type { SessionRegistryPort } from "../pi/session-registry.js";
 import { SessionPromptQueueService } from "./session-queue-service.js";
 import { AppError } from "../errors.js";
 
-const DEFAULT_FALLBACK_FOLDER = path.join(homedir(), "Documents", "KissWorker");
+const DEFAULT_FALLBACK_FOLDER = path.join(homedir(), "Documents", "Kiss");
 const NOOP_SESSION_ARTIFACT_STORE: SessionArtifactStore = {
   async moveToTrash() {},
 };
@@ -217,8 +217,7 @@ export class SessionService {
     }
 
     let history: SessionHistory = { messages: [] };
-    let model: import("@kiss-worker/protocol").SessionSelectedModel | null =
-      null;
+    let model: import("@kiss/protocol").SessionSelectedModel | null = null;
     let thinkingLevel: ThinkingLevel | "" | null = null;
 
     const isOpen = this.#registry.list().some((s) => s.sessionId === sessionId);

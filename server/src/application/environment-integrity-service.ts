@@ -4,7 +4,7 @@ import type {
   EnvironmentCheckId,
   EnvironmentCheckResult,
   EnvironmentIntegrityResponse,
-} from "@kiss-worker/protocol";
+} from "@kiss/protocol";
 
 const DEFAULT_TIMEOUT_MS = 5_000;
 const REQUIRED_NODE_MAJOR = 24;

@@ -2,18 +2,14 @@ import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { AppSnapshotSchema } from "@kiss-worker/protocol";
+import { AppSnapshotSchema } from "@kiss/protocol";
 import { Value } from "typebox/value";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { createBootstrapAuthority } from "../src/transport/auth.js";
 import { EventBroadcaster } from "../src/application/event-broadcaster.js";
 import { AppDatabase } from "../src/storage/database.js";
-import type {
-  McpSnapshot,
-  ServerInstanceId,
-  TurnId,
-} from "@kiss-worker/protocol";
+import type { McpSnapshot, ServerInstanceId, TurnId } from "@kiss/protocol";
 import { createTestServer } from "./support/create-test-server.js";
 
 const HOST = "127.0.0.1:4173";
@@ -176,7 +172,7 @@ describe("application snapshot transport", () => {
   it("includes MCP state in the initial application snapshot when available", async () => {
     const mcp: McpSnapshot = {
       version: 1,
-      configPath: "/tmp/kiss-worker/mcp.json",
+      configPath: "/tmp/kiss/mcp.json",
       servers: [],
       pendingApprovals: [],
       totalTools: 0,
@@ -385,10 +381,10 @@ describe("application snapshot transport", () => {
   });
 
   it("serves the built official Web entry without exposing the filesystem", async () => {
-    const webRoot = await mkdtemp(join(tmpdir(), "kiss-worker-web-"));
+    const webRoot = await mkdtemp(join(tmpdir(), "kiss-web-"));
     await writeFile(
       join(webRoot, "index.html"),
-      "<!doctype html><title>Kiss Worker</title>",
+      "<!doctype html><title>Kiss</title>",
       "utf8",
     );
     const { app } = await authenticatedApp(
@@ -409,7 +405,7 @@ describe("application snapshot transport", () => {
 
     expect(index.statusCode).toBe(200);
     expect(index.headers["content-type"]).toContain("text/html");
-    expect(index.body).toContain("Kiss Worker");
+    expect(index.body).toContain("Kiss");
     expect(traversal.statusCode).toBe(404);
     expect(traversal.body).not.toContain("root:");
   });

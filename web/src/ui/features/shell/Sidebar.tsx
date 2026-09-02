@@ -439,7 +439,7 @@ export function Sidebar(props: SidebarProps = {}) {
             kw
           </span>
           <Show when={!isCollapsed()}>
-            <span class="brand__name">Kiss Worker</span>
+            <span class="brand__name">Kiss</span>
           </Show>
         </button>
         <Show when={!isResponsiveCollapsed()}>

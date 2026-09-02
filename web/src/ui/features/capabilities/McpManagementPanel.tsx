@@ -40,7 +40,7 @@ function environmentKey(
 ): string {
   const server = serverName.replace(/[^A-Za-z0-9]/g, "_").toUpperCase();
   const suffix = name.replace(/[^A-Za-z0-9]/g, "_").toUpperCase();
-  return `\${KISS_WORKER_MCP_${kind === "header" ? "HEADER" : "ENV"}_${server}_${suffix}}`;
+  return `\${KISS_MCP_${kind === "header" ? "HEADER" : "ENV"}_${server}_${suffix}}`;
 }
 
 function serverJsonFromSnapshot(server: McpServerSnapshot): string {

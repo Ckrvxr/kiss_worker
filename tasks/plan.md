@@ -1,11 +1,23 @@
-# Implementation Plan: Complete Kiss Worker Workbench
+# Implementation Plan: Complete Kiss Workbench
+
+## Active change: Rename the application to Kiss
+
+This change keeps version `0.1.0` and intentionally applies a breaking identity change without migrating old data. The product name becomes `Kiss`, the repository slug becomes `kiss`, workspace package scopes become `@kiss/*`, runtime identifiers use the `kiss`/`KISS` prefix, and all application-owned config/data roots use `kiss_beta`. Existing legacy data is left untouched and is not read by the new defaults.
+
+Acceptance criteria:
+
+- [x] No active product, package, runtime, UI, test, or documentation reference still uses the legacy product identity.
+- [x] New defaults use `~/.config/kiss_beta` and `~/.local/share/kiss_beta`.
+- [x] Package, Qt, environment, cookie, storage, MCP, PWA, and local UI identifiers consistently use the new identity.
+- [x] Workspace build, tests, lint, formatting, and Qt CTest pass.
+- [x] GitHub repository is renamed to `Ckrvxr/kiss`; no commit or push is performed.
 
 状态：代码实现完成；自动化验证通过；真实 EasyTier 跨公网拓扑与正式 macOS 发布验收待完成
 范围依据：[能力地图](../docs/capability-maps/CAPABILITY-MAP-workbench.md) 与 [总体规格](../docs/specs/SPEC-complete-workbench.md)
 
 ## Overview
 
-已按垂直切片完成 Kiss Worker 的现有缺口和已确认主线：设置页、共享状态边界、定时自然语言任务、系统交互、内部 MCP、反向代理、EasyTier 远程适配、macOS 后台宿主和移动 PWA 均已接入 Node Core/Web/Qt 边界。
+已按垂直切片完成 Kiss 的现有缺口和已确认主线：设置页、共享状态边界、定时自然语言任务、系统交互、内部 MCP、反向代理、EasyTier 远程适配、macOS 后台宿主和移动 PWA 均已接入 Node Core/Web/Qt 边界。
 
 ## Current implementation status
 

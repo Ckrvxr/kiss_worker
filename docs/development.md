@@ -1,4 +1,4 @@
-# Kiss Worker 开发与验证
+# Kiss 开发与验证
 
 状态：当前开发规范（2026-09-01 按工作区配置和脚本核对）
 
@@ -30,18 +30,18 @@ task dev
 
 开发期通过设置页选择 provider、model 和思考强度；API Key/OAuth 也只在设置页完成。Node Core 的目录可以按需覆盖：
 
-| 环境变量                              | 默认值                                           | 作用                            |
-| ------------------------------------- | ------------------------------------------------ | ------------------------------- |
-| `KISS_WORKER_DATABASE_PATH`           | `~/.local/share/kiss_worker_beta/ui/app.sqlite3` | SQLite 应用数据路径             |
-| `KISS_WORKER_PI_AGENT_DIR`            | `~/.config/kiss_worker_beta/pi`                  | Pi 配置、模型和凭据根目录       |
-| `KISS_WORKER_PI_SESSION_DIR`          | `~/.local/share/kiss_worker_beta/pi/sessions`    | Pi 原生会话目录                 |
-| `KISS_WORKER_CONTEXT_DIR`             | `~/.config/kiss_worker`                          | 全局 `AGENTS.md` 所在目录       |
-| `KISS_WORKER_WEB_ROOT`                | 构建后的 `web/dist`                              | Node 提供的 Web 静态资源目录    |
-| `KISS_WORKER_EASYTIER_BIN`            | `easytier-core`                                  | EasyTier Core 可执行文件路径    |
-| `KISS_WORKER_EASYTIER_NETWORK_SECRET` | 无默认值                                         | EasyTier 网络密钥（仅进程环境） |
-| `KISS_WORKER_EASYTIER_PEERS`          | 设置页的引导节点                                 | EasyTier 引导节点覆盖值         |
+| 环境变量                       | 默认值                                    | 作用                            |
+| ------------------------------ | ----------------------------------------- | ------------------------------- |
+| `KISS_DATABASE_PATH`           | `~/.local/share/kiss_beta/ui/app.sqlite3` | SQLite 应用数据路径             |
+| `KISS_PI_AGENT_DIR`            | `~/.config/kiss_beta/pi`                  | Pi 配置、模型和凭据根目录       |
+| `KISS_PI_SESSION_DIR`          | `~/.local/share/kiss_beta/pi/sessions`    | Pi 原生会话目录                 |
+| `KISS_CONTEXT_DIR`             | `~/.config/kiss_beta`                     | 全局 `AGENTS.md` 所在目录       |
+| `KISS_WEB_ROOT`                | 构建后的 `web/dist`                       | Node 提供的 Web 静态资源目录    |
+| `KISS_EASYTIER_BIN`            | `easytier-core`                           | EasyTier Core 可执行文件路径    |
+| `KISS_EASYTIER_NETWORK_SECRET` | 无默认值                                  | EasyTier 网络密钥（仅进程环境） |
+| `KISS_EASYTIER_PEERS`          | 设置页的引导节点                          | EasyTier 引导节点覆盖值         |
 
-开发脚本另使用 `KISS_WORKER_UI_URL` 指定桌面宿主要加载的本地 URL；它不改变 Node Core 的业务协议。MCP 配置使用 Pi 应用目录下的 `mcp.json`，MCP 凭据使用系统 keyring，不进入 SQLite 或 Web 存储。
+开发脚本另使用 `KISS_UI_URL` 指定桌面宿主要加载的本地 URL；它不改变 Node Core 的业务协议。MCP 配置使用 Pi 应用目录下的 `mcp.json`，MCP 凭据使用系统 keyring，不进入 SQLite 或 Web 存储。
 
 思考强度支持 `off`、`minimal`、`low`、`medium`、`high`、`xhigh` 和 `max`。模型、认证和会话均由 Node Core 进程中的 Pi SDK 处理。
 
@@ -54,7 +54,7 @@ Web 界面支持简体中文和 English。默认跟随系统语言，也可以�
 Node Core 默认只监听 loopback。需要单独启动服务时可直接运行：
 
 ```sh
-npm run dev --workspace @kiss-worker/server
+npm run dev --workspace @kiss/server
 ```
 
 启动后在设置页完成 provider 的 API Key 或 OAuth 接入，再选择文件夹和模型。
@@ -111,8 +111,8 @@ task test
 ## 当前实现边界
 
 - 计划任务支持一次性、间隔、每日、每周和命名触发；Node Core 在 headless 模式继续运行，执行记录关联 Pi session。错过计划默认跳过，不自动补偿或重试。
-- 能力页 combo 会真实更新 Pi 内置工具开关；analysis 显示当前工具、上下文和缓存策略；上下文管理支持编辑全局 `~/.config/kiss_worker/AGENTS.md`、查看 Pi 内置 system prompt 和管理应用级覆盖。
-- 内置 MCP 是额外 loopback Streamable HTTP 端口，只给当前 Kiss Worker 的 Pi extension 使用，提供系统操作和计划任务工具。
+- 能力页 combo 会真实更新 Pi 内置工具开关；analysis 显示当前工具、上下文和缓存策略；上下文管理支持编辑全局 `~/.config/kiss_beta/AGENTS.md`、查看 Pi 内置 system prompt 和管理应用级覆盖。
+- 内置 MCP 是额外 loopback Streamable HTTP 端口，只给当前 Kiss 的 Pi extension 使用，提供系统操作和计划任务工具。
 - 远程控制需要先安装/提供 `easytier-core`，配置虚拟 IP、网络名称、引导节点和进程环境中的网络密钥；二维码配对后复用官方 Web/PWA 协议，支持多设备。
 - 用户已选择暂不实现应用内权限系统；本地 Pi 可在当前用户权限下无人值守执行系统操作。服务端仍限制参数、超时、输出大小、路径和远程认证。
 - 远程仓库、云同步、账号、团队协作、离线业务写入、EasyTier 自动下载、macOS bundle/签名/App Sandbox/正式发布流程仍不在当前范围。

@@ -8,13 +8,13 @@ describe("HomeView", () => {
     const onSessionCreated = vi.fn();
     render(() => (
       <HomeView
-        initialFolder="/Users/ckrvxr/Documents/KissWorker"
+        initialFolder="/Users/ckrvxr/Documents/Kiss"
         onSessionCreated={onSessionCreated}
       />
     ));
 
     expect(screen.getByText("选择文件夹")).toBeTruthy();
-    expect(screen.queryByText("KissWorker")).toBeNull();
+    expect(screen.queryByText("Kiss")).toBeNull();
 
     await fireEvent.input(screen.getByRole("textbox", { name: "任务提示" }), {
       target: { value: "使用默认文件夹" },
@@ -23,7 +23,7 @@ describe("HomeView", () => {
 
     expect(onSessionCreated).toHaveBeenCalledWith(
       expect.objectContaining({
-        folderPath: "/Users/ckrvxr/Documents/KissWorker",
+        folderPath: "/Users/ckrvxr/Documents/Kiss",
       }),
     );
   });
@@ -32,7 +32,7 @@ describe("HomeView", () => {
     const onSessionCreated = vi.fn();
     const { unmount } = render(() => (
       <HomeView
-        initialFolder="/Users/me/kiss-worker"
+        initialFolder="/Users/me/kiss"
         onSessionCreated={onSessionCreated}
       />
     ));
@@ -48,7 +48,7 @@ describe("HomeView", () => {
     unmount();
     render(() => (
       <HomeView
-        initialFolder="/Users/me/kiss-worker"
+        initialFolder="/Users/me/kiss"
         onSessionCreated={onSessionCreated}
         showSmartSuggestions={false}
       />
@@ -61,7 +61,7 @@ describe("HomeView", () => {
   it("guides a user from choosing a folder to creating a task", async () => {
     const onSessionCreated = vi.fn();
     const picker = {
-      pick: vi.fn().mockResolvedValue("/Users/me/kiss-worker"),
+      pick: vi.fn().mockResolvedValue("/Users/me/kiss"),
     };
 
     render(() => (
@@ -80,7 +80,7 @@ describe("HomeView", () => {
     await waitFor(() =>
       expect(
         screen.getByRole("button", {
-          name: "已选择项目文件夹：kiss-worker",
+          name: "已选择项目文件夹：kiss",
         }),
       ).toBeTruthy(),
     );
@@ -97,14 +97,14 @@ describe("HomeView", () => {
       id: expect.any(String),
       title: "Polish the home experience",
       prompt: "Polish the home experience",
-      folderPath: "/Users/me/kiss-worker",
+      folderPath: "/Users/me/kiss",
       status: "recent",
     });
   });
 
   it("opens a local directory instead of uploading files when supported", async () => {
     const showDirectoryPicker = vi.fn().mockResolvedValue({
-      name: "kiss-worker",
+      name: "kiss",
     });
     Object.defineProperty(window, "showDirectoryPicker", {
       configurable: true,
@@ -122,7 +122,7 @@ describe("HomeView", () => {
       await waitFor(() =>
         expect(
           screen.getByRole("button", {
-            name: "已选择项目文件夹：kiss-worker",
+            name: "已选择项目文件夹：kiss",
           }),
         ).toBeTruthy(),
       );

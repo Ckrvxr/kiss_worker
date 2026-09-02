@@ -1,8 +1,5 @@
 import type { IconName } from "../../components/Icon";
-import {
-  PI_BUILTIN_TOOLS,
-  type PiBuiltinToolName,
-} from "@kiss-worker/protocol";
+import { PI_BUILTIN_TOOLS, type PiBuiltinToolName } from "@kiss/protocol";
 
 export type CapabilityTab =
   "combos" | "context" | "tools" | "skills" | "analysis";

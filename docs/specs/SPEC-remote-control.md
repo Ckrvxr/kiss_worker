@@ -5,7 +5,7 @@
 
 ## Objective
 
-集成 `easytier-core`，让手机或其他个人设备通过移动 Web/PWA 免云账号扫码配对，跨公网访问指定电脑的完整 Kiss Worker 官方能力。
+集成 `easytier-core`，让手机或其他个人设备通过移动 Web/PWA 免云账号扫码配对，跨公网访问指定电脑的完整 Kiss 官方能力。
 
 ## User-visible Contract
 

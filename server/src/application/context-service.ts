@@ -5,7 +5,7 @@ import type {
   ContextPromptAssembly,
   ContextPromptModuleId,
   ContextSnapshot,
-} from "@kiss-worker/protocol";
+} from "@kiss/protocol";
 import {
   CONTEXT_PROMPT_APPEND_SETTING_KEY,
   CONTEXT_PROMPT_DOCUMENTATION_SETTING_KEY,
@@ -19,7 +19,7 @@ const AGENTS_FILE_NAME = "AGENTS.md";
 export const DEFAULT_CONTEXT_DIRECTORY = join(
   homedir(),
   ".config",
-  "kiss_worker",
+  "kiss_beta",
 );
 
 export type PromptModuleConfiguration = {

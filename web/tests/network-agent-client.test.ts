@@ -230,7 +230,7 @@ describe("NetworkAgentClient", () => {
     ]);
     const contextSnapshot = {
       agentsFile: {
-        path: "/Users/me/.config/kiss_worker/AGENTS.md",
+        path: "/Users/me/.config/kiss_beta/AGENTS.md",
         exists: true,
         content: "global rules",
       },

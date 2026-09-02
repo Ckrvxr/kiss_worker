@@ -12,7 +12,7 @@ import type {
   AgentProviderPreset,
   ApiFormat,
   ThinkingLevel,
-} from "@kiss-worker/protocol";
+} from "@kiss/protocol";
 import {
   normalizeProviderOrder,
   orderModelsByProviderOrder,

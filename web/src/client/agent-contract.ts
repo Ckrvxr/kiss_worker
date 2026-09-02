@@ -38,7 +38,7 @@ import type {
   StorageInfoResponse,
   StatisticsResponse,
   UpdateStatus,
-} from "@kiss-worker/protocol";
+} from "@kiss/protocol";
 
 export type {
   EnvironmentCheckFailureCode,

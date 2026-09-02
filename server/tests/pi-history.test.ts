@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { SessionId } from "@kiss-worker/protocol";
+import type { SessionId } from "@kiss/protocol";
 
 import {
   createTurnContext,

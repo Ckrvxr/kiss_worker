@@ -6,7 +6,7 @@ import type {
   ScheduledTask,
   ScheduledTaskSchedule,
   ScheduledTasksResponse,
-} from "@kiss-worker/protocol";
+} from "@kiss/protocol";
 
 import type { EventBroadcaster } from "./event-broadcaster.js";
 import type {

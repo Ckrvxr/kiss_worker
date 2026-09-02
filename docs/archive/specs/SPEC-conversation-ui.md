@@ -1,4 +1,4 @@
-# Spec: Kiss Worker Conversation UI
+# Spec: Kiss Conversation UI
 
 状态：已实现（演示对话页）
 模块 ID：`conversation-ui`

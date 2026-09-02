@@ -9,7 +9,7 @@ const task = {
   id: "task-1",
   title: "Polish the home experience",
   prompt: "Polish the home experience",
-  folderPath: "/Users/me/kiss-worker",
+  folderPath: "/Users/me/kiss",
   status: "recent" as const,
 };
 
@@ -322,11 +322,11 @@ describe("ConversationView", () => {
 
     expect(screen.queryByText("LOCAL WORKSPACE")).toBeNull();
     expect(screen.queryByText("Demo mode")).toBeNull();
-    expect(screen.getByText("Kiss Worker")).toBeTruthy();
+    expect(screen.getByText("Kiss")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Back to Home" })).toBeNull();
     expect(
       within(screen.getByRole("form", { name: "发送后续消息" })).getByText(
-        "kiss-worker",
+        "kiss",
       ),
     ).toBeTruthy();
     expect(screen.queryByText("选择文件夹")).toBeNull();

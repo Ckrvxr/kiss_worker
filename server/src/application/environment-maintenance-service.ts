@@ -1,4 +1,4 @@
-import type { EnvironmentMaintenanceStatus } from "@kiss-worker/protocol";
+import type { EnvironmentMaintenanceStatus } from "@kiss/protocol";
 
 type DatabaseHealth = {
   schemaVersion: number;

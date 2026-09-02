@@ -9,7 +9,7 @@ export type SettingsValue = string | boolean;
 export type SettingsValues = Record<string, SettingsValue>;
 export type StartupWindowMode = "restore-last" | "default";
 export type StartupSessionPreference = "new-session" | "last-session";
-export const SETTINGS_STORAGE_KEY = "kiss-worker.settings";
+export const SETTINGS_STORAGE_KEY = "kiss.settings";
 
 export type StartupRoute =
   { name: "home" } | { name: "conversation"; sessionId: string };

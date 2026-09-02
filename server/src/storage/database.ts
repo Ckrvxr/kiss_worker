@@ -15,7 +15,7 @@ import type {
   ScheduledExecution,
   ScheduledExecutionStatus,
   ScheduledTask,
-} from "@kiss-worker/protocol";
+} from "@kiss/protocol";
 import type {
   CommandClaimResult,
   CommandStatus,

@@ -5,7 +5,7 @@ import type {
   McpServerSnapshot,
   McpSnapshot,
   SkillCatalog,
-} from "@kiss-worker/protocol";
+} from "@kiss/protocol";
 import type { AgentClient } from "../src/client/agent-contract";
 import { I18nProvider } from "../src/i18n/i18n";
 import { CapabilitiesView } from "../src/ui/features/capabilities/CapabilitiesView";

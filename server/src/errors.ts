@@ -1,4 +1,4 @@
-import type { PublicErrorCode } from "@kiss-worker/protocol";
+import type { PublicErrorCode } from "@kiss/protocol";
 
 export type AppErrorStatusCode =
   400 | 401 | 403 | 404 | 409 | 413 | 422 | 429 | 500 | 503;

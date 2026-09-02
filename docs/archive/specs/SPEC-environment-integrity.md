@@ -4,7 +4,7 @@
 
 ## Objective
 
-在设置页的“环境完整性”条目中，帮助用户快速确认 Kiss Worker 依赖的本机命令是否可用。页面只检查系统 `PATH` 中的 `node`、`pi`、`rg` 和 `fd`，不安装、不修复、不修改用户环境。
+在设置页的“环境完整性”条目中，帮助用户快速确认 Kiss 依赖的本机命令是否可用。页面只检查系统 `PATH` 中的 `node`、`pi`、`rg` 和 `fd`，不安装、不修复、不修改用户环境。
 
 成功标准：用户进入页面后，可以直接看到四项依赖的“可用/失效”状态；失效项能够说明是找不到命令、版本不符合还是命令执行失败；点击“重新检查”后能得到一份新的检查结果。
 
@@ -111,7 +111,7 @@ type EnvironmentIntegrityResponse = {
 沿用现有设置页的导航和内容列：
 
 1. 页面标题：`设置 · 环境完整性`
-2. 页面说明：检查本机运行 Kiss Worker 所需的基础命令。
+2. 页面说明：检查本机运行 Kiss 所需的基础命令。
 3. 检查列表：四个独立的检查行。
 4. 操作区：一个“重新检查”按钮。
 
@@ -222,9 +222,9 @@ const checks = [
 ### 验证命令
 
 ```sh
-npm test --workspace @kiss-worker/protocol
-npm test --workspace @kiss-worker/server
-npm test --workspace @kiss-worker/web
+npm test --workspace @kiss/protocol
+npm test --workspace @kiss/server
+npm test --workspace @kiss/web
 npm run build
 npm run lint
 npm run format:check

@@ -2,7 +2,7 @@ import type { AgentSessionRecord } from "../../../client/agent-contract";
 
 export type SessionRecord = AgentSessionRecord;
 
-export const DEFAULT_PROJECT_FOLDER = "/Users/ckrvxr/Documents/KissWorker";
+export const DEFAULT_PROJECT_FOLDER = "/Users/ckrvxr/Documents/Kiss";
 
 export function canSubmitSession(
   folderPath: string | null,

@@ -8,12 +8,12 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
 const defaultUiUrl = "http://127.0.0.1:4173/";
-const uiUrl = new URL(process.env.KISS_WORKER_UI_URL ?? defaultUiUrl);
+const uiUrl = new URL(process.env.KISS_UI_URL ?? defaultUiUrl);
 if (
   uiUrl.protocol !== "http:" ||
   !["127.0.0.1", "localhost"].includes(uiUrl.hostname)
 ) {
-  throw new Error("KISS_WORKER_UI_URL must point to a local HTTP server");
+  throw new Error("KISS_UI_URL must point to a local HTTP server");
 }
 
 const uiHost = uiUrl.hostname;
@@ -21,8 +21,8 @@ const uiPort = uiUrl.port || "80";
 const npmCommand = process.platform === "win32" ? "npm.cmd" : "npm";
 const webRoot = dirname(dirname(fileURLToPath(import.meta.url)));
 const projectRoot = dirname(webRoot);
-const qtProgram = join(projectRoot, "qt", "build", "kiss_worker_qt");
-const devPidFile = join(projectRoot, "qt", "build", ".kiss-worker-dev.pid");
+const qtProgram = join(projectRoot, "qt", "build", "kiss_qt");
+const devPidFile = join(projectRoot, "qt", "build", ".kiss-dev.pid");
 const children = new Set();
 
 function start(command, args, env = process.env, cwd = process.cwd()) {
@@ -105,7 +105,7 @@ function startQt() {
     [],
     {
       ...process.env,
-      KISS_WORKER_UI_URL: uiUrl.toString(),
+      KISS_UI_URL: uiUrl.toString(),
     },
     projectRoot,
   );

@@ -13,7 +13,7 @@ afterEach(() => {
 });
 
 async function databasePath(): Promise<string> {
-  const directory = await mkdtemp(join(tmpdir(), "kiss-worker-queue-"));
+  const directory = await mkdtemp(join(tmpdir(), "kiss-queue-"));
   return join(directory, "app.sqlite3");
 }
 

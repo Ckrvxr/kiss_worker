@@ -4,7 +4,7 @@ import {
   ApiSuccessSchema,
   ErrorEnvelopeSchema,
   HealthResponseSchema,
-} from "@kiss-worker/protocol";
+} from "@kiss/protocol";
 
 import { apiErrorEnvelope, apiSuccess } from "../src/transport/api-response.js";
 

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import type { McpServerConfig } from "@kiss-worker/protocol";
+import type { McpServerConfig } from "@kiss/protocol";
 import {
   InMemoryMcpConfigStore,
   InMemoryMcpSecretStore,
@@ -90,7 +90,7 @@ describe("MCP service", () => {
     expect(configStore.read().mcpServers["remote-tools"]?.oauth).toEqual({
       grantType: "authorization_code",
       clientId: "public-client",
-      clientSecret: "${KISS_WORKER_MCP_OAUTH_CLIENT_SECRET_REMOTE_TOOLS}",
+      clientSecret: "${KISS_MCP_OAUTH_CLIENT_SECRET_REMOTE_TOOLS}",
       scope: "tools",
       redirectUri: "http://127.0.0.1:43123/callback",
     });
@@ -131,10 +131,10 @@ describe("MCP service", () => {
     const persisted = configStore.read();
     expect(JSON.stringify(persisted)).not.toContain("top-secret");
     expect(persisted.mcpServers["local-tools"]?.headers).toEqual({
-      Authorization: "${KISS_WORKER_MCP_HEADER_LOCAL_TOOLS_AUTHORIZATION}",
+      Authorization: "${KISS_MCP_HEADER_LOCAL_TOOLS_AUTHORIZATION}",
     });
     expect(persisted.mcpServers["local-tools"]?.env).toEqual({
-      API_KEY: "${KISS_WORKER_MCP_ENV_LOCAL_TOOLS_API_KEY}",
+      API_KEY: "${KISS_MCP_ENV_LOCAL_TOOLS_API_KEY}",
     });
     expect(await secretStore.get("local-tools")).toEqual({
       headers: { Authorization: "Bearer top-secret" },
@@ -152,7 +152,7 @@ describe("MCP service", () => {
     expect(JSON.stringify(snapshot)).not.toContain("top-secret");
     expect(JSON.stringify(snapshot)).not.toContain("env-secret");
     await service.remove("local-tools");
-    expect(process.env.KISS_WORKER_MCP_ENV_LOCAL_TOOLS_API_KEY).toBeUndefined();
+    expect(process.env.KISS_MCP_ENV_LOCAL_TOOLS_API_KEY).toBeUndefined();
   });
 
   it("replaces the full config while redacting credentials and removing deleted servers", async () => {
@@ -200,15 +200,14 @@ describe("MCP service", () => {
         "local-tools": {
           customOption: { enabled: true },
           headers: {
-            Authorization:
-              "${KISS_WORKER_MCP_HEADER_LOCAL_TOOLS_AUTHORIZATION}",
+            Authorization: "${KISS_MCP_HEADER_LOCAL_TOOLS_AUTHORIZATION}",
           },
-          env: { API_KEY: "${KISS_WORKER_MCP_ENV_LOCAL_TOOLS_API_KEY}" },
+          env: { API_KEY: "${KISS_MCP_ENV_LOCAL_TOOLS_API_KEY}" },
         },
         "remote-tools": {
           oauth: {
             clientId: "public-client",
-            clientSecret: "${KISS_WORKER_MCP_OAUTH_CLIENT_SECRET_REMOTE_TOOLS}",
+            clientSecret: "${KISS_MCP_OAUTH_CLIENT_SECRET_REMOTE_TOOLS}",
           },
         },
       },
@@ -230,7 +229,7 @@ describe("MCP service", () => {
     )?.configJson;
     expect(paperSearchJson).toContain('"local-tools"');
     expect(paperSearchJson).toContain(
-      "${KISS_WORKER_MCP_HEADER_LOCAL_TOOLS_AUTHORIZATION}",
+      "${KISS_MCP_HEADER_LOCAL_TOOLS_AUTHORIZATION}",
     );
     expect(paperSearchJson).toBeDefined();
     await service.replaceConfig(
@@ -305,7 +304,7 @@ describe("MCP service", () => {
           args: ["--with", "mcp<2", "paper-search-mcp"],
           lifecycle: "keep-alive",
           headers: {
-            "X-Workspace": "${KISS_WORKER_MCP_HEADER_PAPER_SEARCH_X_WORKSPACE}",
+            "X-Workspace": "${KISS_MCP_HEADER_PAPER_SEARCH_X_WORKSPACE}",
           },
         },
       }),
@@ -353,7 +352,7 @@ describe("MCP service", () => {
           args: ["-y", "example-mcp"],
           auth: false,
           headers: {
-            Authorization: "${KISS_WORKER_MCP_HEADER_OLD_TOOLS_AUTHORIZATION}",
+            Authorization: "${KISS_MCP_HEADER_OLD_TOOLS_AUTHORIZATION}",
           },
         },
       }),
@@ -361,7 +360,7 @@ describe("MCP service", () => {
 
     expect(Object.keys(configStore.read().mcpServers)).toEqual(["new-tools"]);
     expect(configStore.read().mcpServers["new-tools"]?.headers).toEqual({
-      Authorization: "${KISS_WORKER_MCP_HEADER_NEW_TOOLS_AUTHORIZATION}",
+      Authorization: "${KISS_MCP_HEADER_NEW_TOOLS_AUTHORIZATION}",
     });
     expect(await secretStore.get("old-tools")).toBeUndefined();
     expect(await secretStore.get("new-tools")).toEqual({

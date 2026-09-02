@@ -10,7 +10,7 @@ import type {
   AgentModelCatalog,
   SessionId,
   SessionSnapshot,
-} from "@kiss-worker/protocol";
+} from "@kiss/protocol";
 import type { ContextSettingsStore } from "../application/storage-ports.js";
 import type { ModelManagementPort } from "../application/model-management-port.js";
 import type {

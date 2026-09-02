@@ -1,5 +1,5 @@
 {
-  "name": "@kiss-worker/server",
+  "name": "@kiss/server",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -10,9 +10,9 @@
     }
   },
   "scripts": {
-    "build": "npm run build --workspace @kiss-worker/protocol && tsc -p tsconfig.build.json && node scripts/copy-mcp-extension.mjs",
-    "test": "npm run build --workspace @kiss-worker/protocol && vitest run --maxWorkers=1",
-    "lint": "npm run build --workspace @kiss-worker/protocol && tsc -p tsconfig.json --noEmit",
+    "build": "npm run build --workspace @kiss/protocol && tsc -p tsconfig.build.json && node scripts/copy-mcp-extension.mjs",
+    "test": "npm run build --workspace @kiss/protocol && vitest run --maxWorkers=1",
+    "lint": "npm run build --workspace @kiss/protocol && tsc -p tsconfig.json --noEmit",
     "format:check": "prettier --check 'src/**/*.ts' 'tests/**/*.ts' '*.{json,md}'",
     "start": "node --enable-source-maps dist/main.js",
     "dev": "npm run build && npm run start"
@@ -22,7 +22,7 @@
     "@earendil-works/pi-coding-agent": "0.84.3",
     "@fastify/static": "10.1.3",
     "@fastify/websocket": "11.3.0",
-    "@kiss-worker/protocol": "0.1.0",
+    "@kiss/protocol": "0.1.0",
     "@modelcontextprotocol/sdk": "1.30.0",
     "@napi-rs/keyring": "1.3.0",
     "fastify": "5.12.1",

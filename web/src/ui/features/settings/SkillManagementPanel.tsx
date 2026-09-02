@@ -1,5 +1,5 @@
 import { For, Show, createSignal, onCleanup, onMount } from "solid-js";
-import type { SkillCatalog, SkillScope } from "@kiss-worker/protocol";
+import type { SkillCatalog, SkillScope } from "@kiss/protocol";
 
 import type { AgentClient } from "../../../client/agent-contract";
 import { useI18n } from "../../../i18n/i18n";

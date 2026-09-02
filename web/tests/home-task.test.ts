@@ -22,7 +22,7 @@ describe("Home session creation", () => {
 
   it("creates a recent session record from the selected folder and prompt", () => {
     const session = createSessionRecord(
-      "/Users/me/kiss-worker",
+      "/Users/me/kiss",
       "Polish the home experience",
       () => "session-1",
     );
@@ -31,7 +31,7 @@ describe("Home session creation", () => {
       id: "session-1",
       title: "Polish the home experience",
       prompt: "Polish the home experience",
-      folderPath: "/Users/me/kiss-worker",
+      folderPath: "/Users/me/kiss",
       status: "recent",
     });
   });

@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(kiss_worker_qt LANGUAGES CXX)
+project(kiss_qt LANGUAGES CXX)
 
 if(APPLE)
   enable_language(OBJCXX)
@@ -24,36 +24,36 @@ set_source_files_properties("${CMAKE_CURRENT_BINARY_DIR}/qwebchannel.js"
 
 enable_testing()
 
-set(KISS_WORKER_SHELL_SOURCES
+set(KISS_SHELL_SOURCES
   src/NativeShell.cpp
   src/NativeShell.h
   src/NodeProcessManager.cpp
   src/NodeProcessManager.h
 )
 if(APPLE)
-  list(APPEND KISS_WORKER_SHELL_SOURCES
+  list(APPEND KISS_SHELL_SOURCES
     src/MacWindowChrome.mm
     src/MacWindowChrome.h
   )
 endif()
 
-add_library(kiss_worker_shell STATIC ${KISS_WORKER_SHELL_SOURCES})
-target_link_libraries(kiss_worker_shell PUBLIC Qt6::Core Qt6::Widgets Qt6::Network Qt6::WebChannel)
+add_library(kiss_shell STATIC ${KISS_SHELL_SOURCES})
+target_link_libraries(kiss_shell PUBLIC Qt6::Core Qt6::Widgets Qt6::Network Qt6::WebChannel)
 if(APPLE)
-  target_link_libraries(kiss_worker_shell PUBLIC "-framework AppKit")
+  target_link_libraries(kiss_shell PUBLIC "-framework AppKit")
 endif()
-target_include_directories(kiss_worker_shell PUBLIC src)
+target_include_directories(kiss_shell PUBLIC src)
 
-add_executable(kiss_worker_qt
+add_executable(kiss_qt
   src/main.cpp
 )
-qt_add_resources(kiss_worker_qt
-  "kiss_worker_qt_webchannel_resource"
+qt_add_resources(kiss_qt
+  "kiss_qt_webchannel_resource"
   PREFIX "/qtwebchannel"
   FILES "${CMAKE_CURRENT_BINARY_DIR}/qwebchannel.js"
 )
-target_link_libraries(kiss_worker_qt PRIVATE
-  kiss_worker_shell
+target_link_libraries(kiss_qt PRIVATE
+  kiss_shell
   Qt6::Core
   Qt6::Widgets
   Qt6::WebChannel
@@ -63,14 +63,14 @@ target_link_libraries(kiss_worker_qt PRIVATE
 add_executable(native_shell_test
   tests/native_shell_test.cpp
 )
-target_link_libraries(native_shell_test PRIVATE kiss_worker_shell Qt6::Core Qt6::Widgets Qt6::Test)
+target_link_libraries(native_shell_test PRIVATE kiss_shell Qt6::Core Qt6::Widgets Qt6::Test)
 add_test(NAME native_shell_test COMMAND native_shell_test)
 
 add_executable(node_process_manager_test
   tests/node_process_manager_test.cpp
 )
 target_compile_definitions(node_process_manager_test PRIVATE
-  KISS_WORKER_TEST_FAKE_NODE_SERVER="${CMAKE_CURRENT_SOURCE_DIR}/tests/fake_node_server.mjs"
+  KISS_TEST_FAKE_NODE_SERVER="${CMAKE_CURRENT_SOURCE_DIR}/tests/fake_node_server.mjs"
 )
-target_link_libraries(node_process_manager_test PRIVATE kiss_worker_shell Qt6::Core Qt6::Network Qt6::Test)
+target_link_libraries(node_process_manager_test PRIVATE kiss_shell Qt6::Core Qt6::Network Qt6::Test)
 add_test(NAME node_process_manager_test COMMAND node_process_manager_test)

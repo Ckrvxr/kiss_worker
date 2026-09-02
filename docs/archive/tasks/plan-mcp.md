@@ -2,12 +2,12 @@
 
 ## Overview
 
-在 Kiss Worker 中接入 MCP，并在“能力 / 工具”下提供“MCP”和“内部工具”两个子栏。MCP 运行时复用固定版本的 `pi-mcp-adapter`，Node Core 负责应用专属配置、凭据引用、状态桥接和审批，Web UI 负责 Server、工具暴露和授权管理。
+在 Kiss 中接入 MCP，并在“能力 / 工具”下提供“MCP”和“内部工具”两个子栏。MCP 运行时复用固定版本的 `pi-mcp-adapter`，Node Core 负责应用专属配置、凭据引用、状态桥接和审批，Web UI 负责 Server、工具暴露和授权管理。
 
 ## Architecture Decisions
 
 1. MCP Server 配置只使用应用专属 Pi 配置根目录，不读取系统 Pi、Codex 或项目外部 MCP 配置。
-2. `pi-mcp-adapter` 作为 Pi extension 加载，避免在 Kiss Worker 内重复实现 MCP 协议、stdio、Streamable HTTP 和 OAuth。
+2. `pi-mcp-adapter` 作为 Pi extension 加载，避免在 Kiss 内重复实现 MCP 协议、stdio、Streamable HTTP 和 OAuth。
 3. Server 配置与运行状态分离：配置持久化，连接状态由活动 Session 通过事件广播；“已配置”不等于“已连接”。
 4. 凭据不进入 SQLite、Web snapshot 或日志；Web 只接收脱敏状态和凭据是否存在。
 5. MCP 工具默认使用 proxy 暴露；工具级 direct/include/exclude 和审批由服务端校验并透传到适配器。
@@ -62,13 +62,13 @@
 
 ## Verification Commands
 
-- Focused server tests: `npm run test --workspace @kiss-worker/server -- mcp`
-- Focused web tests: `npm run test --workspace @kiss-worker/web -- mcp`
+- Focused server tests: `npm run test --workspace @kiss/server -- mcp`
+- Focused web tests: `npm run test --workspace @kiss/web -- mcp`
 - Build: `npm run build`
 - Lint: `npm run lint`
 - Format: `npm run format:check`
 - Full tests: `task test`
-- Browser flow: `npm run test:e2e --workspace @kiss-worker/web`
+- Browser flow: `npm run test:e2e --workspace @kiss/web`
 
 ## Open Questions
 

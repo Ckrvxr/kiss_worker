@@ -7,7 +7,7 @@ import type {
   ContextPromptAssembly,
   ContextPromptModuleId,
   ServerInstanceId,
-} from "@kiss-worker/protocol";
+} from "@kiss/protocol";
 
 import {
   createBootstrapAuthority,
@@ -160,7 +160,7 @@ export async function createTestServer(
     new ContextService(
       database,
       sessionService,
-      options.contextDirectory ?? join(tmpdir(), "kiss-worker-test-context"),
+      options.contextDirectory ?? join(tmpdir(), "kiss-test-context"),
       () =>
         options.promptAssembly ?? {
           mode: "default",
@@ -216,10 +216,10 @@ export async function createTestServer(
     options.storageInfoService ??
     new StorageInfoService({
       databasePath: ":memory:",
-      piAgentDirectory: join(tmpdir(), "kiss-worker-test-pi"),
-      piSessionDirectory: join(tmpdir(), "kiss-worker-test-sessions"),
+      piAgentDirectory: join(tmpdir(), "kiss-test-pi"),
+      piSessionDirectory: join(tmpdir(), "kiss-test-sessions"),
       contextDirectory:
-        options.contextDirectory ?? join(tmpdir(), "kiss-worker-test-context"),
+        options.contextDirectory ?? join(tmpdir(), "kiss-test-context"),
     });
   const updateStatusService =
     options.updateStatusService ??

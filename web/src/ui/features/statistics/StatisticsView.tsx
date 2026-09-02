@@ -4,7 +4,7 @@ import type {
   AgentClient,
   AgentSettings,
 } from "../../../client/agent-contract";
-import type { StatisticsResponse } from "@kiss-worker/protocol";
+import type { StatisticsResponse } from "@kiss/protocol";
 import { StatisticsActivityCard } from "./StatisticsActivityCard";
 import { StatisticsModelCard } from "./StatisticsModelCard";
 import { StatisticsSummary } from "./StatisticsSummary";

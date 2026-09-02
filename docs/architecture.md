@@ -1,4 +1,4 @@
-# Kiss Worker 架构
+# Kiss 架构
 
 状态：当前实现（2026-09-01 按工作区代码核对）
 
@@ -33,14 +33,14 @@ Node Core 是会话、设置、模型、技能、上下文、队列、MCP 和事
 | Shared protocol  | TypeBox schema、命令、快照、事件和错误边界                      | 业务状态存储                       |
 | Node application | 会话、模型、设置、技能、上下文、提示队列、计划、系统和远程编排  | 界面渲染                           |
 | SQLite           | 会话索引、设置、运行态投影、队列、计划、设备和命令回执          | Pi 历史、API key、OAuth token      |
-| Pi adapter       | Pi SDK 会话、模型、内置工具、技能和事件映射                     | Kiss Worker 应用元数据             |
+| Pi adapter       | Pi SDK 会话、模型、内置工具、技能和事件映射                     | Kiss 应用元数据                    |
 | MCP service      | 外部 MCP 配置、状态、工具暴露、授权和审批；内置 MCP 系统工具    | 读取外部系统配置                   |
 | System platform  | macOS 文件、目录、命令、打开目标和主机状态                      | Web 直接访问系统                   |
 | Remote platform  | EasyTier 子进程、虚拟地址、配对设备和远程 HTTP/WS               | 云账号、中继和公网裸监听           |
 
 ## 上下文边界
 
-Capabilities → Context 通过 Node Core 查询和修改 `~/.config/kiss_worker/AGENTS.md` 这一全局文件，并管理 Pi 提示词的模块级覆盖。全局 `AGENTS.md` 保留在 Kiss Worker 配置目录；覆盖内容使用 SQLite 专用设置项，不进入通用设置 snapshot。Node 通过 Pi SDK 动态构建并返回按 Pi 固定顺序划分的模块预览：`identity → tools → guidelines → documentation → append → project context → skills → cwd`；工具、Guidelines、项目上下文、Skills 和 cwd 仍由 Pi 运行时生成，只读展示。保存或还原后 Node 重载打开的 Pi session，Pi 的 `DefaultResourceLoader` 继续负责原生资源发现和组装，应用只在模块边界注入受控覆盖，不保存完整拼装后的 system prompt。
+Capabilities → Context 通过 Node Core 查询和修改 `~/.config/kiss_beta/AGENTS.md` 这一全局文件，并管理 Pi 提示词的模块级覆盖。全局 `AGENTS.md` 保留在 Kiss 配置目录；覆盖内容使用 SQLite 专用设置项，不进入通用设置 snapshot。Node 通过 Pi SDK 动态构建并返回按 Pi 固定顺序划分的模块预览：`identity → tools → guidelines → documentation → append → project context → skills → cwd`；工具、Guidelines、项目上下文、Skills 和 cwd 仍由 Pi 运行时生成，只读展示。保存或还原后 Node 重载打开的 Pi session，Pi 的 `DefaultResourceLoader` 继续负责原生资源发现和组装，应用只在模块边界注入受控覆盖，不保存完整拼装后的 system prompt。
 
 主要实现入口：[server/src/main.ts](../server/src/main.ts)、[server/src/application/](../server/src/application/)、[server/src/transport/http-server.ts](../server/src/transport/http-server.ts)、[server/src/transport/http/routes.ts](../server/src/transport/http/routes.ts)、[server/src/transport/openai-gateway-server.ts](../server/src/transport/openai-gateway-server.ts)、[server/src/pi/pi-sdk-adapter.ts](../server/src/pi/pi-sdk-adapter.ts)、[web/src/client/](../web/src/client/)、[web/src/ui/](../web/src/ui/) 和 [qt/src/main.cpp](../qt/src/main.cpp)。
 
@@ -58,7 +58,7 @@ MCP 配置写入应用专属 Pi 配置根目录的 `mcp.json`，运行时元数�
 
 MCP 通过 Pi extension 接入现有会话。Capabilities → Tools 下分为 Internal tools 和 MCP；服务端负责配置校验、Server 开关、工具 exposure、授权和 approval，适配器负责实际连接与工具调用。
 
-Node Core 还在随机 loopback 端口启动 Kiss Worker 专属 Streamable HTTP MCP。端口和高熵 bearer token 只通过当前 Node 进程环境传给 Pi extension；工具包含系统状态、目录/文件、无 shell 命令、打开目标、计划列表、创建计划和发送命名触发。该端口不监听局域网或公网。
+Node Core 还在随机 loopback 端口启动 Kiss 专属 Streamable HTTP MCP。端口和高熵 bearer token 只通过当前 Node 进程环境传给 Pi extension；工具包含系统状态、目录/文件、无 shell 命令、打开目标、计划列表、创建计划和发送命名触发。该端口不监听局域网或公网。
 
 ## 自动化和远程边界
 

@@ -1,4 +1,4 @@
-import type { ReverseProxyStatus } from "@kiss-worker/protocol";
+import type { ReverseProxyStatus } from "@kiss/protocol";
 import type { ContextSettingsStore } from "./storage-ports.js";
 
 function readBoolean(value: unknown): boolean {

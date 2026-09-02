@@ -4,7 +4,7 @@ import type {
   SessionPromptMode,
   SessionPromptQueueItem,
   TurnId,
-} from "@kiss-worker/protocol";
+} from "@kiss/protocol";
 
 import type { EventBroadcaster } from "./event-broadcaster.js";
 import { SessionStateService } from "./session-state-service.js";

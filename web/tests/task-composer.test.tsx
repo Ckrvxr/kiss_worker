@@ -54,7 +54,7 @@ describe("TaskComposer", () => {
   it("submits a prompt together with the selected project folder", async () => {
     const onSubmit = vi.fn();
     const picker = {
-      pick: vi.fn().mockResolvedValue("/Users/me/kiss-worker"),
+      pick: vi.fn().mockResolvedValue("/Users/me/kiss"),
     };
 
     render(() => <TaskComposer picker={picker} onSubmit={onSubmit} />);
@@ -65,18 +65,16 @@ describe("TaskComposer", () => {
     await waitFor(() =>
       expect(
         screen.getByRole("button", {
-          name: "已选择项目文件夹：kiss-worker",
+          name: "已选择项目文件夹：kiss",
         }),
       ).toBeTruthy(),
     );
     const selectedFolderButton = screen.getByRole("button", {
-      name: "已选择项目文件夹：kiss-worker",
+      name: "已选择项目文件夹：kiss",
     }) as HTMLButtonElement;
-    expect(selectedFolderButton.textContent).toContain("kiss-worker");
-    expect(selectedFolderButton.title).toBe("kiss-worker");
-    expect(screen.queryByText("/Users/me/kiss-worker", { exact: true })).toBe(
-      null,
-    );
+    expect(selectedFolderButton.textContent).toContain("kiss");
+    expect(selectedFolderButton.title).toBe("kiss");
+    expect(screen.queryByText("/Users/me/kiss", { exact: true })).toBe(null);
 
     await fireEvent.input(screen.getByRole("textbox", { name: "任务提示" }), {
       target: { value: "Polish the home experience" },
@@ -84,7 +82,7 @@ describe("TaskComposer", () => {
     await fireEvent.click(screen.getByRole("button", { name: "发送任务" }));
 
     expect(onSubmit).toHaveBeenCalledWith({
-      folderPath: "/Users/me/kiss-worker",
+      folderPath: "/Users/me/kiss",
       prompt: "Polish the home experience",
     });
   });

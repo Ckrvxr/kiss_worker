@@ -10,12 +10,12 @@ Accepted; current implementation
 
 ## Context
 
-Kiss Worker 需要让用户在官方 Web UI 中修改所有工作目录共享的规则和 Pi system prompt 的可控片段。全局 `AGENTS.md` 位于 `~/.config/kiss_worker/AGENTS.md`，提示词覆盖属于应用运行配置；两者都不能由 Web UI 直接读写，也不能把大段提示词混入通用设置快照或命令回执。
+Kiss 需要让用户在官方 Web UI 中修改所有工作目录共享的规则和 Pi system prompt 的可控片段。全局 `AGENTS.md` 位于 `~/.config/kiss_beta/AGENTS.md`，提示词覆盖属于应用运行配置；两者都不能由 Web UI 直接读写，也不能把大段提示词混入通用设置快照或命令回执。
 
 ## Decision
 
 1. Node Core 暴露不带项目参数的 `/api/context` 查询和上下文模块命令：`context.update-agents`、`context.update-prompt-module`、`context.restore-prompt-module`、`context.restore-all-prompt-modules`。旧的 `context.update-system-prompt` 仅作为 custom-base 模块的命令别名保留。共享 protocol 校验文件内容、模块 ID、模块状态和返回快照。
-2. `AGENTS.md` 只编辑 Kiss Worker 全局配置目录下的文件。文件不存在时显示空编辑器；保存空内容仍保留空文件，不把保存操作解释为删除。目录不存在时由 Node Core 创建。
+2. `AGENTS.md` 只编辑 Kiss 全局配置目录下的文件。文件不存在时显示空编辑器；保存空内容仍保留空文件，不把保存操作解释为删除。目录不存在时由 Node Core 创建。
 3. 模块覆盖保存为 SQLite 专用设置项：`identity`、`documentation`、`append`，以及 Pi `SYSTEM.md` 分支对应的 `custom-base`。Pi 内置模块始终按固定顺序参与原生组装，不提供关闭开关。空内容表示不覆盖对应 Pi 默认模块；这些长文本不进入通用 `AgentSettings` snapshot。
 4. Web UI 只通过 Agent client 调用 Node Core。Node 在保存或还原任一上下文模块后重载现有 Pi session，使后续执行使用最新的上下文；新的 session 通过 `DefaultResourceLoader` 注入同一全局上下文文件，并继续由 Pi 生成动态模块。
 5. 全局 `AGENTS.md` 通过 `DefaultResourceLoader.agentsFilesOverride` 注入，Pi 自己对工作目录和祖先目录 `AGENTS.md` 的发现逻辑保持不变。
@@ -39,6 +39,6 @@ Kiss Worker 需要让用户在官方 Web UI 中修改所有工作目录共享的
 
 - 上下文修改可以从 Capabilities → Context 完成，并对打开的 session 立即生效。
 - 项目目录仍由用户选择，但上下文管理界面不修改项目目录中的 `AGENTS.md`。
-- 当前界面只编辑 `~/.config/kiss_worker/AGENTS.md`；项目目录和祖先目录的规则仍由 Pi 加载，但不在本界面中合并编辑。
+- 当前界面只编辑 `~/.config/kiss_beta/AGENTS.md`；项目目录和祖先目录的规则仍由 Pi 加载，但不在本界面中合并编辑。
 - 大段上下文内容通过受认证的 HTTP 查询和保存请求传输，但命令回执只保留 `{ok:true}`，不会写入上下文内容或通用设置 snapshot；后续若增加审计日志，必须单独评估内容脱敏和保留策略。
 - 内置 prompt 的模块预览随 Pi 的工具、技能和上下文变化而变化，不作为独立的完整 prompt 持久化；未覆盖模块继续跟随 Pi 更新。

@@ -23,13 +23,13 @@
 namespace {
 
 QString resolveNodeProgram() {
-  const QString configured = qEnvironmentVariable("KISS_WORKER_NODE_PROGRAM");
+  const QString configured = qEnvironmentVariable("KISS_NODE_PROGRAM");
   if (!configured.isEmpty()) return configured;
   return QStandardPaths::findExecutable(QStringLiteral("node"));
 }
 
 QString resolveServerScript() {
-  const QString configured = qEnvironmentVariable("KISS_WORKER_SERVER_SCRIPT");
+  const QString configured = qEnvironmentVariable("KISS_SERVER_SCRIPT");
   if (!configured.isEmpty()) return configured;
 
   const QString candidate =
@@ -83,13 +83,13 @@ class MainWindow : public QWebEngineView {
 int main(int argc, char *argv[]) {
   QApplication app(argc, argv);
   app.setQuitOnLastWindowClosed(false);
-  QCoreApplication::setOrganizationName(QStringLiteral("Kiss Worker"));
-  QCoreApplication::setApplicationName(QStringLiteral("Kiss Worker"));
+  QCoreApplication::setOrganizationName(QStringLiteral("Kiss"));
+  QCoreApplication::setApplicationName(QStringLiteral("Kiss"));
 
   const QString nodeProgram = resolveNodeProgram();
   if (nodeProgram.isEmpty()) {
     QMessageBox::critical(
-        nullptr, QStringLiteral("Kiss Worker 启动失败"),
+        nullptr, QStringLiteral("Kiss 启动失败"),
         QStringLiteral("找不到 Node.js 可执行文件。请确保系统已安装 Node >= 24。"));
     return 1;
   }
@@ -102,7 +102,7 @@ int main(int argc, char *argv[]) {
   NativeShell nativeShell(QString(), &view);
   nativeShell.setStartInBackground(launchInBackground);
   nativeShell.configureWindowChrome();
-  view.setWindowTitle(QStringLiteral("Kiss Worker"));
+  view.setWindowTitle(QStringLiteral("Kiss"));
   view.setMinimumSize(400, 400);
   view.resize(1280, 860);
 
@@ -129,7 +129,7 @@ int main(int argc, char *argv[]) {
   // System Tray Setup
   QSystemTrayIcon trayIcon(QApplication::style()->standardIcon(QStyle::SP_ComputerIcon), &view);
   QMenu trayMenu;
-  QAction *showAction = trayMenu.addAction(QStringLiteral("打开 Kiss Worker"));
+  QAction *showAction = trayMenu.addAction(QStringLiteral("打开 Kiss"));
   QAction *statusAction = trayMenu.addAction(QStringLiteral("Node Core 启动中"));
   statusAction->setEnabled(false);
   QAction *quitAction = trayMenu.addAction(QStringLiteral("退出"));
@@ -186,12 +186,12 @@ int main(int argc, char *argv[]) {
                      statusAction->setText(QStringLiteral("Node Core 异常"));
                      QMessageBox::warning(
                          &view, QStringLiteral("Node Core 异常"),
-                         QStringLiteral("Kiss Worker 后台服务发生故障: %1").arg(error));
+                         QStringLiteral("Kiss 后台服务发生故障: %1").arg(error));
                    });
 
   if (!nodeManager.start()) {
     QMessageBox::critical(
-        nullptr, QStringLiteral("Kiss Worker 启动失败"),
+        nullptr, QStringLiteral("Kiss 启动失败"),
         QStringLiteral("无法启动 Node Core 进程: %1").arg(serverScript));
     return 3;
   }

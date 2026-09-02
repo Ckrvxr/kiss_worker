@@ -3,7 +3,7 @@ import type {
   AgentModelCatalog,
   SessionId,
   SessionSnapshot,
-} from "@kiss-worker/protocol";
+} from "@kiss/protocol";
 import { ModelGatewayServer } from "../src/application/model-gateway-server.js";
 
 const model = {

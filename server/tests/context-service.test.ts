@@ -35,9 +35,7 @@ function createService(
 
 describe("ContextService", () => {
   it("reads a missing global AGENTS.md and exposes the prompt assembly", async () => {
-    const contextDirectory = await mkdtemp(
-      join(tmpdir(), "kiss-worker-context-"),
-    );
+    const contextDirectory = await mkdtemp(join(tmpdir(), "kiss-context-"));
     const configurationSeen: PromptModuleConfiguration[] = [];
     const service = createService(
       contextDirectory,
@@ -59,9 +57,7 @@ describe("ContextService", () => {
   });
 
   it("writes the global AGENTS.md and reloads open Pi sessions", async () => {
-    const contextDirectory = await mkdtemp(
-      join(tmpdir(), "kiss-worker-context-"),
-    );
+    const contextDirectory = await mkdtemp(join(tmpdir(), "kiss-context-"));
     const reloadSkills = vi.fn(async () => undefined);
     const service = new ContextService(
       { getSetting: () => undefined, setSetting: () => undefined },
@@ -86,9 +82,7 @@ describe("ContextService", () => {
   });
 
   it("persists custom-base and per-module overrides separately", async () => {
-    const contextDirectory = await mkdtemp(
-      join(tmpdir(), "kiss-worker-context-"),
-    );
+    const contextDirectory = await mkdtemp(join(tmpdir(), "kiss-context-"));
     const stored = new Map<string, unknown>();
     const settings = {
       getSetting: (key: string) => stored.get(key),
@@ -125,7 +119,7 @@ describe("ContextService", () => {
   });
 
   it("restores one module and then all prompt customizations", async () => {
-    const parent = await mkdtemp(join(tmpdir(), "kiss-worker-context-"));
+    const parent = await mkdtemp(join(tmpdir(), "kiss-context-"));
     const contextDirectory = join(parent, "global-context");
     const stored = new Map<string, unknown>([
       ["context.system-prompt", "Custom base"],
@@ -153,9 +147,7 @@ describe("ContextService", () => {
   });
 
   it("does not expose module enable or disable controls", async () => {
-    const contextDirectory = await mkdtemp(
-      join(tmpdir(), "kiss-worker-context-"),
-    );
+    const contextDirectory = await mkdtemp(join(tmpdir(), "kiss-context-"));
     const service = createService(contextDirectory, {
       getSetting: () => undefined,
       setSetting: () => undefined,
@@ -165,7 +157,7 @@ describe("ContextService", () => {
   });
 
   it("creates the global context directory while saving", async () => {
-    const parent = await mkdtemp(join(tmpdir(), "kiss-worker-context-"));
+    const parent = await mkdtemp(join(tmpdir(), "kiss-context-"));
     const contextDirectory = join(parent, "global-context");
     const service = createService(contextDirectory, {
       getSetting: () => undefined,

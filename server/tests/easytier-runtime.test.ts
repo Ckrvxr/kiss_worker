@@ -2,13 +2,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { EasyTierRuntime } from "../src/platform/easytier-runtime.js";
 
-const originalSecret = process.env.KISS_WORKER_EASYTIER_NETWORK_SECRET;
+const originalSecret = process.env.KISS_EASYTIER_NETWORK_SECRET;
 
 afterEach(() => {
   if (originalSecret === undefined) {
-    delete process.env.KISS_WORKER_EASYTIER_NETWORK_SECRET;
+    delete process.env.KISS_EASYTIER_NETWORK_SECRET;
   } else {
-    process.env.KISS_WORKER_EASYTIER_NETWORK_SECRET = originalSecret;
+    process.env.KISS_EASYTIER_NETWORK_SECRET = originalSecret;
   }
 });
 
@@ -34,12 +34,12 @@ describe("EasyTierRuntime", () => {
   });
 
   it("reports an enabled network as offline until the secret and address exist", async () => {
-    delete process.env.KISS_WORKER_EASYTIER_NETWORK_SECRET;
+    delete process.env.KISS_EASYTIER_NETWORK_SECRET;
     const runtime = new EasyTierRuntime({
       settings: settings({
         "remote-enabled": true,
         "easytier-ip": "10.144.144.1",
-        "easytier-network-name": "kiss-worker",
+        "easytier-network-name": "kiss",
       }),
       findBinary: () => true,
     });
@@ -55,12 +55,12 @@ describe("EasyTierRuntime", () => {
   });
 
   it("reports a missing binary explicitly and never starts a process", async () => {
-    process.env.KISS_WORKER_EASYTIER_NETWORK_SECRET = "test-secret";
+    process.env.KISS_EASYTIER_NETWORK_SECRET = "test-secret";
     const runtime = new EasyTierRuntime({
       settings: settings({
         "remote-enabled": true,
         "easytier-ip": "10.144.144.1",
-        "easytier-network-name": "kiss-worker",
+        "easytier-network-name": "kiss",
         "remote-port": "4011",
       }),
       findBinary: () => false,

@@ -110,9 +110,7 @@ describe("ModelController provider ordering", () => {
         name: "OpenAI: GPT-5.6 Luna",
       },
     ]);
-    const agentDir = await mkdtemp(
-      path.join(os.tmpdir(), "kiss-worker-model-"),
-    );
+    const agentDir = await mkdtemp(path.join(os.tmpdir(), "kiss-model-"));
     const controller = new ModelController(runtime, agentDir);
     await controller.initialize();
 
@@ -154,7 +152,7 @@ describe("ModelController provider ordering", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     const agentDir = await mkdtemp(
-      path.join(os.tmpdir(), "kiss-worker-custom-model-"),
+      path.join(os.tmpdir(), "kiss-custom-model-"),
     );
     const controller = new ModelController(runtime, agentDir);
     await controller.initialize();
@@ -225,9 +223,7 @@ describe("ModelController provider ordering", () => {
     runtime.getAuth = vi.fn(async () => ({
       auth: { headers: { Authorization: "Bearer current-api-key" } },
     }));
-    const agentDir = await mkdtemp(
-      path.join(os.tmpdir(), "kiss-worker-model-"),
-    );
+    const agentDir = await mkdtemp(path.join(os.tmpdir(), "kiss-model-"));
     const controller = new ModelController(runtime, agentDir);
     await controller.initialize();
 
@@ -242,9 +238,7 @@ describe("ModelController provider ordering", () => {
 
   it("persists provider order and uses it for catalogs and default model order", async () => {
     const runtime = createRuntime();
-    const agentDir = await mkdtemp(
-      path.join(os.tmpdir(), "kiss-worker-model-"),
-    );
+    const agentDir = await mkdtemp(path.join(os.tmpdir(), "kiss-model-"));
     const controller = new ModelController(runtime, agentDir);
     await controller.initialize();
 
@@ -280,9 +274,7 @@ describe("ModelController provider ordering", () => {
       { ...providerModel("gpt-2"), name: "GPT 2" },
       { ...providerModel("alpha"), name: "Alpha" },
     ]);
-    const agentDir = await mkdtemp(
-      path.join(os.tmpdir(), "kiss-worker-model-"),
-    );
+    const agentDir = await mkdtemp(path.join(os.tmpdir(), "kiss-model-"));
     const controller = new ModelController(runtime, agentDir);
     await controller.initialize();
     await controller.addBuiltinProvider("openrouter");
@@ -327,9 +319,7 @@ describe("ModelController provider ordering", () => {
       providerModel("openrouter-first"),
       providerModel("openrouter-second"),
     ]);
-    const agentDir = await mkdtemp(
-      path.join(os.tmpdir(), "kiss-worker-model-"),
-    );
+    const agentDir = await mkdtemp(path.join(os.tmpdir(), "kiss-model-"));
     const controller = new ModelController(runtime, agentDir);
     await controller.initialize();
     await controller.addBuiltinProvider("openrouter");
@@ -353,9 +343,7 @@ describe("ModelController provider ordering", () => {
       providerModel("openrouter-first"),
       providerModel("openrouter-second"),
     ]);
-    const agentDir = await mkdtemp(
-      path.join(os.tmpdir(), "kiss-worker-model-"),
-    );
+    const agentDir = await mkdtemp(path.join(os.tmpdir(), "kiss-model-"));
     const controller = new ModelController(runtime, agentDir);
     await controller.initialize();
     await controller.addBuiltinProvider("openrouter");
@@ -382,9 +370,7 @@ describe("ModelController provider ordering", () => {
 
   it("removes an added built-in provider while keeping it available for re-adding", async () => {
     const runtime = createRuntime();
-    const agentDir = await mkdtemp(
-      path.join(os.tmpdir(), "kiss-worker-model-"),
-    );
+    const agentDir = await mkdtemp(path.join(os.tmpdir(), "kiss-model-"));
     const controller = new ModelController(runtime, agentDir);
     await controller.initialize();
     await controller.addBuiltinProvider("openrouter");
@@ -415,7 +401,7 @@ describe("ModelController provider ordering", () => {
   it("fully removes a custom provider instead of exposing it as a preset", async () => {
     const runtime = createCustomRuntime();
     const agentDir = await mkdtemp(
-      path.join(os.tmpdir(), "kiss-worker-custom-delete-"),
+      path.join(os.tmpdir(), "kiss-custom-delete-"),
     );
     const controller = new ModelController(runtime, agentDir);
     await controller.initialize();
@@ -458,7 +444,7 @@ describe("ModelController provider ordering", () => {
   it("cleans orphaned custom provider data left by a previous deletion", async () => {
     const runtime = createCustomRuntime();
     const agentDir = await mkdtemp(
-      path.join(os.tmpdir(), "kiss-worker-custom-orphan-"),
+      path.join(os.tmpdir(), "kiss-custom-orphan-"),
     );
     await writeFile(
       path.join(agentDir, "kiss-model-access.json"),

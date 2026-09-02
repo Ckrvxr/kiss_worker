@@ -16,7 +16,7 @@ Pi SDK 能够提供一组内置供应商，但首次打开设置页就读取并�
 
 模型目录接口将未激活的 Pi 内置供应商作为 `providerPresets` 返回，而 `providers` 只返回已添加的内置供应商和自定义供应商。Web 设置页默认显示明确的空状态；用户打开添加对话框、选择一个预设并点击“确认添加”后，Node Core 才持久化激活该供应商、刷新其目录并返回详情。一次添加只接受一个 provider ID，添加成功后自动选中该供应商。
 
-已有供应商通过现有移除入口删除。内置供应商只移除 Kiss Worker 的激活状态、模型覆盖和 Pi 凭据，不注销 Pi SDK 的内置定义；自定义供应商继续注销其运行时注册。API Key 仍由 Pi credential store 处理，Web 和 UI 设置文件不保存密钥。
+已有供应商通过现有移除入口删除。内置供应商只移除 Kiss 的激活状态、模型覆盖和 Pi 凭据，不注销 Pi SDK 的内置定义；自定义供应商继续注销其运行时注册。API Key 仍由 Pi credential store 处理，Web 和 UI 设置文件不保存密钥。
 
 ## Alternatives Considered
 

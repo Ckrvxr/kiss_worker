@@ -3,11 +3,11 @@ import type {
   McpPendingApproval,
   McpServerStatus,
   SessionId,
-} from "@kiss-worker/protocol";
+} from "@kiss/protocol";
 import type { McpRuntimePort, McpRuntimeStatus } from "./mcp-service.js";
 
-export const KISS_MCP_STATUS_EVENT = "kiss-worker:mcp-status:v1";
-export const KISS_MCP_APPROVAL_EVENT = "kiss-worker:mcp-approval:v1";
+export const KISS_MCP_STATUS_EVENT = "kiss:mcp-status:v1";
+export const KISS_MCP_APPROVAL_EVENT = "kiss:mcp-approval:v1";
 
 export type McpApprovalMode = "auto" | "prompt";
 

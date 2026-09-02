@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { StorageInfoResponseSchema } from "@kiss-worker/protocol";
+import { StorageInfoResponseSchema } from "@kiss/protocol";
 import { Value } from "typebox/value";
 import { describe, expect, it } from "vitest";
 
@@ -10,7 +10,7 @@ import { StorageInfoService } from "../src/application/storage-info-service.js";
 
 describe("StorageInfoService", () => {
   it("reports real private storage locations without reading file contents", async () => {
-    const root = await mkdtemp(join(tmpdir(), "kiss-worker-storage-"));
+    const root = await mkdtemp(join(tmpdir(), "kiss-storage-"));
     const piDirectory = join(root, "pi");
     const sessionDirectory = join(root, "sessions");
     const contextDirectory = join(root, "context");
@@ -69,7 +69,7 @@ describe("StorageInfoService", () => {
   });
 
   it("returns a bounded absent result for a missing location", async () => {
-    const root = await mkdtemp(join(tmpdir(), "kiss-worker-storage-"));
+    const root = await mkdtemp(join(tmpdir(), "kiss-storage-"));
 
     const result = await new StorageInfoService({
       databasePath: join(root, "missing.sqlite3"),

@@ -18,7 +18,7 @@ import type {
   McpServerSnapshot,
   McpSnapshot,
   McpTool,
-} from "@kiss-worker/protocol";
+} from "@kiss/protocol";
 import type {
   CommandDispatchResult,
   McpCommand,
@@ -98,8 +98,8 @@ export interface McpBroadcaster {
 }
 
 const EMPTY_CONFIG: PersistedMcpConfig = { mcpServers: {} };
-const ENV_PREFIX = "KISS_WORKER_MCP_";
-const KEYRING_SERVICE = "kiss-worker.mcp.v1";
+const ENV_PREFIX = "KISS_MCP_";
+const KEYRING_SERVICE = "kiss.mcp.v1";
 const MAX_MCP_CONFIG_JSON_LENGTH = 1_000_000;
 const SENSITIVE_KEY_PATTERN =
   /(?:token|secret|password|api[-_]?key|authorization|credential)/i;
@@ -201,7 +201,7 @@ export class InMemoryMcpConfigStore implements McpConfigStore {
   readonly path: string;
   #config: PersistedMcpConfig = cloneConfig(EMPTY_CONFIG);
 
-  constructor(filePath = "/tmp/kiss-worker-mcp.json") {
+  constructor(filePath = "/tmp/kiss-mcp.json") {
     this.path = filePath;
   }
 

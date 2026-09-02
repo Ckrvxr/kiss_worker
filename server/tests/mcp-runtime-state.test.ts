@@ -1,4 +1,4 @@
-import type { McpApprovalDecision, SessionId } from "@kiss-worker/protocol";
+import type { McpApprovalDecision, SessionId } from "@kiss/protocol";
 import { describe, expect, it } from "vitest";
 
 import { McpRuntimeState } from "../src/application/mcp-runtime-state.js";

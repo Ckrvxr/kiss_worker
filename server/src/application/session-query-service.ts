@@ -2,7 +2,7 @@ import type {
   PaginatedSessionSummary,
   SessionId,
   SessionSummary,
-} from "@kiss-worker/protocol";
+} from "@kiss/protocol";
 
 import type { SessionStateService } from "./session-state-service.js";
 import type { TaskPage, TaskPageQuery, TaskRecord } from "./storage-ports.js";

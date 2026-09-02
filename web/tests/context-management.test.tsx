@@ -1,16 +1,13 @@
 import { fireEvent, screen, waitFor } from "@testing-library/dom";
 import { render } from "@solidjs/testing-library";
 import { describe, expect, it, vi } from "vitest";
-import type {
-  ContextPromptModule,
-  ContextSnapshot,
-} from "@kiss-worker/protocol";
+import type { ContextPromptModule, ContextSnapshot } from "@kiss/protocol";
 
 import type { AgentClient } from "../src/client/agent-contract";
 import { I18nProvider } from "../src/i18n/i18n";
 import { ContextManagementPanel } from "../src/ui/features/capabilities/ContextManagementPanel";
 
-const agentsPath = "/Users/me/.config/kiss_worker/AGENTS.md";
+const agentsPath = "/Users/me/.config/kiss_beta/AGENTS.md";
 
 function module(
   id: ContextPromptModule["id"],

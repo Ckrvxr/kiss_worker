@@ -1,6 +1,6 @@
 {
-  "name": "Kiss Worker",
-  "short_name": "Kiss Worker",
+  "name": "Kiss",
+  "short_name": "Kiss",
   "description": "Personal AI workbench for conversation, research, automation, and remote control.",
   "start_url": "/",
   "scope": "/",

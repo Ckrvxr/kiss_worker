@@ -4,10 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { SessionRecord } from "../src/ui/features/home/task-state";
 import { Sidebar } from "../src/ui/features/shell/Sidebar";
 
-function session(
-  title: string,
-  folderPath = "/Users/me/kiss-worker",
-): SessionRecord {
+function session(title: string, folderPath = "/Users/me/kiss"): SessionRecord {
   return {
     id: title.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
     title,

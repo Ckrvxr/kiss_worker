@@ -33,7 +33,7 @@ constexpr int kDefaultWindowWidth = 1280;
 constexpr int kDefaultWindowHeight = 860;
 
 #if defined(Q_OS_MACOS)
-constexpr auto kLaunchAgentLabel = "com.kiss-worker.desktop";
+constexpr auto kLaunchAgentLabel = "com.kiss.desktop";
 
 QString launchAgentPath() {
   return QDir(QStandardPaths::writableLocation(QStandardPaths::HomeLocation))

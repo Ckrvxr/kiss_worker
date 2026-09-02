@@ -3,7 +3,7 @@ import type {
   CommandEnvelope,
   CommandReceipt,
   OfficialCommand,
-} from "@kiss-worker/protocol";
+} from "@kiss/protocol";
 import { AppError } from "../errors.js";
 import type {
   CommandDispatchPort,

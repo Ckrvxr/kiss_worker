@@ -1,4 +1,4 @@
-import type { UpdateStatus } from "@kiss-worker/protocol";
+import type { UpdateStatus } from "@kiss/protocol";
 
 const MAX_MANIFEST_BYTES = 64 * 1024;
 const DEFAULT_TIMEOUT_MS = 5_000;

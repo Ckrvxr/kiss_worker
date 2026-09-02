@@ -1,4 +1,11 @@
-# Kiss Worker 当前实现状态
+# Kiss 当前实现状态
+
+## 当前变更：重命名为 Kiss
+
+- [x] 将产品、仓库、包、运行时和 UI 标识统一为 Kiss。
+- [x] 将应用配置/数据默认根目录统一为 `kiss_beta`，不迁移旧目录。
+- [x] 通过 GitHub CLI 将仓库重命名为 `Ckrvxr/kiss`。
+- [x] 完成全量构建、测试、lint、格式和 Qt CTest 验证。
 
 来源：[tasks/plan.md](plan.md)
 

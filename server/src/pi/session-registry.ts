@@ -3,7 +3,7 @@ import type {
   SessionId,
   SessionSelectedModel,
   ThinkingLevel,
-} from "@kiss-worker/protocol";
+} from "@kiss/protocol";
 
 export interface ManagedSession<Event> {
   readonly sessionId: string;

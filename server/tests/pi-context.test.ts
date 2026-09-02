@@ -16,9 +16,9 @@ import {
 
 describe("Pi context resources", () => {
   it("prepends the global AGENTS.md to Pi's discovered context files", async () => {
-    const root = await mkdtemp(join(tmpdir(), "kiss-worker-pi-context-"));
-    const globalAgentsPath = join(root, ".config", "kiss_worker", "AGENTS.md");
-    await mkdir(join(root, ".config", "kiss_worker"), { recursive: true });
+    const root = await mkdtemp(join(tmpdir(), "kiss-pi-context-"));
+    const globalAgentsPath = join(root, ".config", "kiss_beta", "AGENTS.md");
+    await mkdir(join(root, ".config", "kiss_beta"), { recursive: true });
     await writeFile(globalAgentsPath, "# Global rules\n");
 
     expect(
@@ -39,9 +39,9 @@ describe("Pi context resources", () => {
   });
 
   it("discovers the project AGENTS.md and uses a custom system prompt", async () => {
-    const root = await mkdtemp(join(tmpdir(), "kiss-worker-pi-context-"));
+    const root = await mkdtemp(join(tmpdir(), "kiss-pi-context-"));
     const agentDir = join(root, "agent");
-    const globalContextDirectory = join(root, ".config", "kiss_worker");
+    const globalContextDirectory = join(root, ".config", "kiss_beta");
     await mkdir(agentDir);
     await mkdir(globalContextDirectory, { recursive: true });
     await writeFile(
@@ -95,7 +95,7 @@ describe("Pi context resources", () => {
   });
 
   it("builds the default prompt from Pi's runtime without the app override", async () => {
-    const root = await mkdtemp(join(tmpdir(), "kiss-worker-pi-prompt-"));
+    const root = await mkdtemp(join(tmpdir(), "kiss-pi-prompt-"));
     const agentDir = join(root, "agent");
     const sessionDir = join(root, "sessions");
     await mkdir(agentDir, { recursive: true });

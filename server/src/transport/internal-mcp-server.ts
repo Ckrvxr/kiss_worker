@@ -21,7 +21,7 @@ import type {
   ScheduledTaskSchedule,
   ScheduledTasksResponse,
   SystemCommandResult,
-} from "@kiss-worker/protocol";
+} from "@kiss/protocol";
 
 const DEFAULT_HOST = "127.0.0.1";
 const DEFAULT_PORT = 0;
@@ -165,13 +165,13 @@ function writeJson(
 
 function createMcpServer(options: InternalMcpServerOptions): Server {
   const server = new Server(
-    { name: "kiss-worker-internal", version: "0.1.0" },
+    { name: "kiss-internal", version: "0.1.0" },
     { capabilities: { tools: {} } },
   );
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
     tools: [
       {
-        name: "kiss_worker_system_status",
+        name: "kiss_system_status",
         description: "Read the current macOS host and Node runtime status.",
         inputSchema: {
           type: "object",
@@ -180,7 +180,7 @@ function createMcpServer(options: InternalMcpServerOptions): Server {
         },
       },
       {
-        name: "kiss_worker_list_directory",
+        name: "kiss_list_directory",
         description: "List entries in an absolute directory path.",
         inputSchema: {
           type: "object",
@@ -193,7 +193,7 @@ function createMcpServer(options: InternalMcpServerOptions): Server {
         },
       },
       {
-        name: "kiss_worker_read_file",
+        name: "kiss_read_file",
         description: "Read a bounded UTF-8 slice from an absolute file path.",
         inputSchema: {
           type: "object",
@@ -206,7 +206,7 @@ function createMcpServer(options: InternalMcpServerOptions): Server {
         },
       },
       {
-        name: "kiss_worker_execute",
+        name: "kiss_execute",
         description:
           "Execute one program without a shell; pass shell explicitly when required.",
         inputSchema: {
@@ -233,7 +233,7 @@ function createMcpServer(options: InternalMcpServerOptions): Server {
         },
       },
       {
-        name: "kiss_worker_write_file",
+        name: "kiss_write_file",
         description: "Write UTF-8 content to an absolute file path.",
         inputSchema: {
           type: "object",
@@ -246,7 +246,7 @@ function createMcpServer(options: InternalMcpServerOptions): Server {
         },
       },
       {
-        name: "kiss_worker_open",
+        name: "kiss_open",
         description:
           "Open a path, application, or URL with the macOS open command.",
         inputSchema: {
@@ -257,7 +257,7 @@ function createMcpServer(options: InternalMcpServerOptions): Server {
         },
       },
       {
-        name: "kiss_worker_list_scheduled_tasks",
+        name: "kiss_list_scheduled_tasks",
         description:
           "List scheduled natural-language tasks and recent executions.",
         inputSchema: {
@@ -267,7 +267,7 @@ function createMcpServer(options: InternalMcpServerOptions): Server {
         },
       },
       {
-        name: "kiss_worker_create_scheduled_task",
+        name: "kiss_create_scheduled_task",
         description:
           "Create a scheduled natural-language instruction in the Node Core scheduler.",
         inputSchema: {
@@ -284,7 +284,7 @@ function createMcpServer(options: InternalMcpServerOptions): Server {
         },
       },
       {
-        name: "kiss_worker_run_scheduled_task",
+        name: "kiss_run_scheduled_task",
         description: "Run one saved scheduled task immediately.",
         inputSchema: {
           type: "object",
@@ -294,7 +294,7 @@ function createMcpServer(options: InternalMcpServerOptions): Server {
         },
       },
       {
-        name: "kiss_worker_trigger_scheduled_tasks",
+        name: "kiss_trigger_scheduled_tasks",
         description:
           "Trigger all active scheduled tasks bound to an exact trigger name.",
         inputSchema: {
@@ -313,23 +313,23 @@ function createMcpServer(options: InternalMcpServerOptions): Server {
     try {
       const args = argsOf(request.params.arguments);
       switch (request.params.name) {
-        case "kiss_worker_system_status":
+        case "kiss_system_status":
           return textResult(options.system.status());
-        case "kiss_worker_list_directory":
+        case "kiss_list_directory":
           return textResult(
             await options.system.listDirectory(
               textArg(args, "path"),
               optionalIntegerArg(args, "limit"),
             ),
           );
-        case "kiss_worker_read_file":
+        case "kiss_read_file":
           return textResult(
             await options.system.readFile(
               textArg(args, "path"),
               optionalIntegerArg(args, "maxBytes"),
             ),
           );
-        case "kiss_worker_execute": {
+        case "kiss_execute": {
           const input: Parameters<
             InternalMcpServerOptions["system"]["execute"]
           >[0] = {
@@ -345,17 +345,17 @@ function createMcpServer(options: InternalMcpServerOptions): Server {
             input.maxOutputBytes = maxOutputBytes;
           return textResult(await options.system.execute(input));
         }
-        case "kiss_worker_write_file":
+        case "kiss_write_file":
           await options.system.writeFile(
             textArg(args, "path"),
             requiredStringArg(args, "content"),
           );
           return textResult({ ok: true });
-        case "kiss_worker_open":
+        case "kiss_open":
           return textResult(await options.system.open(textArg(args, "target")));
-        case "kiss_worker_list_scheduled_tasks":
+        case "kiss_list_scheduled_tasks":
           return textResult(options.scheduled.snapshot());
-        case "kiss_worker_create_scheduled_task": {
+        case "kiss_create_scheduled_task": {
           const schedule = args.schedule;
           if (!isRecord(schedule)) throw new Error("schedule is required");
           const command = {
@@ -372,14 +372,14 @@ function createMcpServer(options: InternalMcpServerOptions): Server {
             await options.scheduled.dispatch(command as ScheduledCommand),
           );
         }
-        case "kiss_worker_run_scheduled_task":
+        case "kiss_run_scheduled_task":
           return textResult(
             await options.scheduled.dispatch({
               type: "scheduled-task.run-now",
               taskId: textArg(args, "taskId") as ScheduledTaskId,
             } as ScheduledCommand),
           );
-        case "kiss_worker_trigger_scheduled_tasks":
+        case "kiss_trigger_scheduled_tasks":
           return textResult(
             await options.scheduled.dispatch({
               type: "scheduled-task.trigger",

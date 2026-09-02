@@ -1,5 +1,5 @@
 import { useI18n } from "../../../i18n/i18n";
-import type { StatisticsResponse } from "@kiss-worker/protocol";
+import type { StatisticsResponse } from "@kiss/protocol";
 import { formatDuration, formatTokenCount } from "./statistics-data";
 
 export function StatisticsSummary(props: { data: StatisticsResponse | null }) {

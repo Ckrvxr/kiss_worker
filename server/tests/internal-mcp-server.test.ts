@@ -5,7 +5,7 @@ import type {
   SystemDirectoryResponse,
   SystemFileResponse,
   SystemStatus,
-} from "@kiss-worker/protocol";
+} from "@kiss/protocol";
 import { InternalMcpServer } from "../src/transport/internal-mcp-server.js";
 
 const status: SystemStatus = {
@@ -127,10 +127,10 @@ describe("InternalMcpServer", () => {
       result?: { tools?: Array<{ name: string }> };
     };
     expect(listBody.result?.tools?.map((tool) => tool.name)).toContain(
-      "kiss_worker_system_status",
+      "kiss_system_status",
     );
     expect(listBody.result?.tools?.map((tool) => tool.name)).toContain(
-      "kiss_worker_trigger_scheduled_tasks",
+      "kiss_trigger_scheduled_tasks",
     );
 
     const call = await post(
@@ -139,7 +139,7 @@ describe("InternalMcpServer", () => {
         jsonrpc: "2.0",
         id: 3,
         method: "tools/call",
-        params: { name: "kiss_worker_system_status", arguments: {} },
+        params: { name: "kiss_system_status", arguments: {} },
       },
       server.token,
       sessionId ?? undefined,
@@ -157,7 +157,7 @@ describe("InternalMcpServer", () => {
         id: 4,
         method: "tools/call",
         params: {
-          name: "kiss_worker_trigger_scheduled_tasks",
+          name: "kiss_trigger_scheduled_tasks",
           arguments: { trigger: "research.updated" },
         },
       },

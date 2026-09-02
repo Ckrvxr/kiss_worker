@@ -24,7 +24,7 @@ async function createSkill(root: string, name: string, description: string) {
 
 describe("SkillCatalogService", () => {
   it("scans and groups Pi-compatible skills from the two configured roots", async () => {
-    const directory = await mkdtemp(join(tmpdir(), "kiss-worker-skills-"));
+    const directory = await mkdtemp(join(tmpdir(), "kiss-skills-"));
     const userSkillsRoot = join(directory, "user");
     const applicationSkillsRoot = join(directory, "application");
     await mkdir(userSkillsRoot);
@@ -75,7 +75,7 @@ describe("SkillCatalogService", () => {
   });
 
   it("keeps a disabled skill's files in place and applies its preference on rescan", async () => {
-    const directory = await mkdtemp(join(tmpdir(), "kiss-worker-skills-"));
+    const directory = await mkdtemp(join(tmpdir(), "kiss-skills-"));
     const userSkillsRoot = join(directory, "user");
     const applicationSkillsRoot = join(directory, "application");
     await mkdir(userSkillsRoot);

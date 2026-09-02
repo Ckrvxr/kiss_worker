@@ -2,7 +2,7 @@ import type {
   StatisticsDateValue,
   StatisticsResponse,
   StatisticsTrendSeries,
-} from "@kiss-worker/protocol";
+} from "@kiss/protocol";
 
 export type ActivityGrouping = "daily" | "weekly" | "cumulative";
 export type TrendRange = "7" | "30";
