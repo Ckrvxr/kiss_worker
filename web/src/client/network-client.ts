@@ -36,19 +36,26 @@ import { resolveNativeShell } from "../native/native-shell";
 import {
   AgentModelCatalogSchema,
   ApiFormatSchema,
+  ApiSuccessSchema,
   AppSnapshotSchema,
   CommandReceiptSchema,
   ContextSnapshotSchema,
   EnvironmentMaintenanceStatusSchema,
   EnvironmentIntegrityResponseSchema,
+  ErrorEnvelopeSchema,
   FolderSuggestionSchema,
   RecentEventsResponseSchema,
   ReverseProxyStatusSchema,
   RemotePairingResponseSchema,
+  RemotePairingExchangeResponseSchema,
   RemoteStatusSchema,
   McpSnapshotSchema,
+  McpAuthStartResultSchema,
   ServerEventSchema,
   SessionIdSchema,
+  RemoteDeviceIdSchema,
+  ScheduledTaskIdSchema,
+  McpServerNameSchema,
   SessionQueueUpdatedPayloadSchema,
   SessionPromptDispatchSchema,
   SkillCatalogSchema,
@@ -60,12 +67,17 @@ import {
   TurnIdSchema,
   UpdateStatusSchema,
 } from "@kiss-worker/protocol";
+import { Type } from "typebox";
 import { Value } from "typebox/value";
 import type {
   AgentEvent as ProtocolAgentEvent,
   AppSnapshot,
   CommandEnvelope,
+  CommandReceipt,
+  CommandResult,
   OfficialCommand,
+  RecentEventsResponse as ProtocolRecentEventsResponse,
+  FolderSuggestion as ProtocolFolderSuggestion,
   ServerEvent,
   SessionSnapshot as ProtocolSessionSnapshot,
   SessionSummary,
@@ -141,8 +153,11 @@ export class NetworkAgentClient implements AgentClient {
     if (!response.ok) {
       throw new Error(`Remote pairing failed: HTTP ${response.status}`);
     }
-    const body = (await response.json()) as { sessionToken?: unknown };
-    if (typeof body.sessionToken === "string" && body.sessionToken) {
+    const body = Value.Parse(
+      RemotePairingExchangeResponseSchema,
+      this.unwrapSuccess(await response.json()),
+    );
+    if (body.sessionToken) {
       this.sessionToken = body.sessionToken;
     }
     if (typeof window !== "undefined") {
@@ -324,11 +339,11 @@ export class NetworkAgentClient implements AgentClient {
       }
     } else if (serverEvent.type === "model.catalog.updated") {
       for (const listener of this.catalogListeners) {
-        listener(serverEvent.payload as unknown as AgentModelCatalog);
+        listener(serverEvent.payload);
       }
     } else if (serverEvent.type === "skills.updated") {
       for (const listener of this.skillCatalogListeners) {
-        listener(serverEvent.payload as unknown as SkillCatalog);
+        listener(serverEvent.payload);
       }
     } else if (serverEvent.type === "mcp.updated") {
       const snapshot = Value.Parse(McpSnapshotSchema, serverEvent.payload);
@@ -497,7 +512,7 @@ export class NetworkAgentClient implements AgentClient {
       const previousServerInstanceId = this.serverInstanceId;
       const snapshot = Value.Parse(
         AppSnapshotSchema,
-        await this.get<unknown>("/api/snapshot"),
+        await this.get<AppSnapshot>("/api/snapshot"),
       );
       this.serverInstanceId = snapshot.serverInstanceId;
       this.isSnapshotLoaded = true;
@@ -513,7 +528,7 @@ export class NetworkAgentClient implements AgentClient {
 
       if (canResume) {
         try {
-          const replay = await this.get<unknown>(
+          const replay = await this.get<ProtocolRecentEventsResponse>(
             `/api/events/recent/${resumeFromSequence}`,
           );
           if (
@@ -574,7 +589,9 @@ export class NetworkAgentClient implements AgentClient {
 
   async suggestNewSessionFolder(): Promise<string> {
     try {
-      const res = await this.get<unknown>("/api/folder/suggest");
+      const res = await this.get<ProtocolFolderSuggestion>(
+        "/api/folder/suggest",
+      );
       const suggestion = Value.Parse(FolderSuggestionSchema, res);
       return suggestion.suggestedFolder;
     } catch {
@@ -600,7 +617,7 @@ export class NetworkAgentClient implements AgentClient {
   async getStatistics(): Promise<StatisticsResponse> {
     return Value.Parse(
       StatisticsResponseSchema,
-      await this.get<unknown>("/api/statistics"),
+      await this.get<StatisticsResponse>("/api/statistics"),
     );
   }
 
@@ -614,7 +631,7 @@ export class NetworkAgentClient implements AgentClient {
   async getContextSnapshot(): Promise<ContextSnapshot> {
     return Value.Parse(
       ContextSnapshotSchema,
-      await this.get<unknown>("/api/context"),
+      await this.get<ContextSnapshot>("/api/context"),
     );
   }
 
@@ -656,56 +673,63 @@ export class NetworkAgentClient implements AgentClient {
   async getEnvironmentIntegrity(): Promise<EnvironmentIntegrityResponse> {
     return Value.Parse(
       EnvironmentIntegrityResponseSchema,
-      await this.get<unknown>("/api/environment/integrity"),
+      await this.get<EnvironmentIntegrityResponse>(
+        "/api/environment/integrity",
+      ),
     );
   }
 
   async getStorageInfo(): Promise<StorageInfoResponse> {
     return Value.Parse(
       StorageInfoResponseSchema,
-      await this.get<unknown>("/api/environment/storage"),
+      await this.get<StorageInfoResponse>("/api/environment/storage"),
     );
   }
 
   async getUpdateStatus(): Promise<UpdateStatus> {
     return Value.Parse(
       UpdateStatusSchema,
-      await this.get<unknown>("/api/update/status"),
+      await this.get<UpdateStatus>("/api/update/status"),
     );
   }
 
   async getEnvironmentMaintenance(): Promise<EnvironmentMaintenanceStatus> {
     return Value.Parse(
       EnvironmentMaintenanceStatusSchema,
-      await this.get<unknown>("/api/environment/maintenance"),
+      await this.get<EnvironmentMaintenanceStatus>(
+        "/api/environment/maintenance",
+      ),
     );
   }
 
   async repairEnvironment(): Promise<EnvironmentMaintenanceStatus> {
     return Value.Parse(
       EnvironmentMaintenanceStatusSchema,
-      await this.post<unknown>("/api/environment/maintenance/repair", {}),
+      await this.post<EnvironmentMaintenanceStatus>(
+        "/api/environment/maintenance/repair",
+        {},
+      ),
     );
   }
 
   async getReverseProxyStatus(): Promise<ReverseProxyStatus> {
     return Value.Parse(
       ReverseProxyStatusSchema,
-      await this.get<unknown>("/api/reverse-proxy/status"),
+      await this.get<ReverseProxyStatus>("/api/reverse-proxy/status"),
     );
   }
 
   async getRemoteStatus(): Promise<RemoteStatus> {
     return Value.Parse(
       RemoteStatusSchema,
-      await this.get<unknown>("/api/remote/status"),
+      await this.get<RemoteStatus>("/api/remote/status"),
     );
   }
 
   async createRemotePairing(): Promise<RemotePairingResponse> {
     return Value.Parse(
       RemotePairingResponseSchema,
-      await this.post<unknown>("/api/remote/pairing", {}),
+      await this.post<RemotePairingResponse>("/api/remote/pairing", {}),
     );
   }
 
@@ -717,7 +741,7 @@ export class NetworkAgentClient implements AgentClient {
       RemoteStatusSchema,
       await this.command({
         type: "remote.device.rename",
-        deviceId: input.deviceId as never,
+        deviceId: this.toRemoteDeviceId(input.deviceId),
         name: input.name,
       }),
     );
@@ -728,7 +752,7 @@ export class NetworkAgentClient implements AgentClient {
       RemoteStatusSchema,
       await this.command({
         type: "remote.device.revoke",
-        deviceId: deviceId as never,
+        deviceId: this.toRemoteDeviceId(deviceId),
       }),
     );
   }
@@ -736,7 +760,7 @@ export class NetworkAgentClient implements AgentClient {
   async getScheduledTasks(): Promise<ScheduledTasksResponse> {
     return Value.Parse(
       ScheduledTasksResponseSchema,
-      await this.get<unknown>("/api/scheduled-tasks"),
+      await this.get<ScheduledTasksResponse>("/api/scheduled-tasks"),
     );
   }
 
@@ -753,7 +777,7 @@ export class NetworkAgentClient implements AgentClient {
       await this.command({
         type: "scheduled-task.create",
         ...payload,
-        ...(taskId ? { taskId: taskId as never } : {}),
+        ...(taskId ? { taskId: this.toScheduledTaskId(taskId) } : {}),
       }),
     );
   }
@@ -771,7 +795,7 @@ export class NetworkAgentClient implements AgentClient {
       await this.command({
         type: "scheduled-task.update",
         ...payload,
-        taskId: taskId as never,
+        taskId: this.toScheduledTaskId(taskId),
       }),
     );
   }
@@ -784,7 +808,7 @@ export class NetworkAgentClient implements AgentClient {
       ScheduledTaskSchema,
       await this.command({
         type: "scheduled-task.set-status",
-        taskId: input.taskId as never,
+        taskId: this.toScheduledTaskId(input.taskId),
         status: input.status,
       }),
     );
@@ -793,7 +817,7 @@ export class NetworkAgentClient implements AgentClient {
   async deleteScheduledTask(taskId: string): Promise<void> {
     await this.command({
       type: "scheduled-task.delete",
-      taskId: taskId as never,
+      taskId: this.toScheduledTaskId(taskId),
     });
   }
 
@@ -802,7 +826,7 @@ export class NetworkAgentClient implements AgentClient {
       ScheduledExecutionSchema,
       await this.command({
         type: "scheduled-task.run-now",
-        taskId: taskId as never,
+        taskId: this.toScheduledTaskId(taskId),
       }),
     );
   }
@@ -835,12 +859,15 @@ export class NetworkAgentClient implements AgentClient {
   async getSkillCatalog(): Promise<SkillCatalog> {
     return Value.Parse(
       SkillCatalogSchema,
-      await this.get<unknown>("/api/skills"),
+      await this.get<SkillCatalog>("/api/skills"),
     );
   }
 
   async getMcpSnapshot(): Promise<McpSnapshot> {
-    return Value.Parse(McpSnapshotSchema, await this.get<unknown>("/api/mcp"));
+    return Value.Parse(
+      McpSnapshotSchema,
+      await this.get<McpSnapshot>("/api/mcp"),
+    );
   }
 
   async replaceMcpServerJson(input: {
@@ -865,7 +892,7 @@ export class NetworkAgentClient implements AgentClient {
     return this.parseMcpResult(
       await this.command({
         type: "mcp.server.remove",
-        serverName: serverName as never,
+        serverName: this.toMcpServerName(serverName),
       }),
     );
   }
@@ -877,7 +904,7 @@ export class NetworkAgentClient implements AgentClient {
     return this.parseMcpResult(
       await this.command({
         type: "mcp.server.set-enabled",
-        serverName: input.serverName as never,
+        serverName: this.toMcpServerName(input.serverName),
         enabled: input.enabled,
       }),
     );
@@ -887,7 +914,7 @@ export class NetworkAgentClient implements AgentClient {
     return this.parseMcpResult(
       await this.command({
         type: "mcp.server.reconnect",
-        serverName: serverName as never,
+        serverName: this.toMcpServerName(serverName),
       }),
     );
   }
@@ -900,7 +927,7 @@ export class NetworkAgentClient implements AgentClient {
     return this.parseMcpResult(
       await this.command({
         type: "mcp.tool.set-exposure",
-        serverName: input.serverName as never,
+        serverName: this.toMcpServerName(input.serverName),
         toolName: input.toolName,
         exposure: input.exposure,
       }),
@@ -912,14 +939,14 @@ export class NetworkAgentClient implements AgentClient {
   ): Promise<McpSnapshot | McpAuthStartResult> {
     const result = await this.command({
       type: "mcp.auth.start",
-      serverName: serverName as never,
+      serverName: this.toMcpServerName(serverName),
     });
     if (
       result &&
       typeof result === "object" &&
       "requiresUserAction" in result
     ) {
-      return result as McpAuthStartResult;
+      return Value.Parse(McpAuthStartResultSchema, result);
     }
     return this.parseMcpResult(result);
   }
@@ -931,7 +958,7 @@ export class NetworkAgentClient implements AgentClient {
     return this.parseMcpResult(
       await this.command({
         type: "mcp.auth.complete",
-        serverName: input.serverName as never,
+        serverName: this.toMcpServerName(input.serverName),
         input: input.input,
       }),
     );
@@ -941,7 +968,7 @@ export class NetworkAgentClient implements AgentClient {
     return this.parseMcpResult(
       await this.command({
         type: "mcp.auth.logout",
-        serverName: serverName as never,
+        serverName: this.toMcpServerName(serverName),
       }),
     );
   }
@@ -953,7 +980,7 @@ export class NetworkAgentClient implements AgentClient {
     return this.parseMcpResult(
       await this.command({
         type: "mcp.bearer-token.set",
-        serverName: input.serverName as never,
+        serverName: this.toMcpServerName(input.serverName),
         token: input.token,
       }),
     );
@@ -963,7 +990,7 @@ export class NetworkAgentClient implements AgentClient {
     return this.parseMcpResult(
       await this.command({
         type: "mcp.bearer-token.remove",
-        serverName: serverName as never,
+        serverName: this.toMcpServerName(serverName),
       }),
     );
   }
@@ -1390,7 +1417,21 @@ export class NetworkAgentClient implements AgentClient {
     return Value.Parse(TurnIdSchema, value);
   }
 
-  private async command(command: OfficialCommand): Promise<unknown> {
+  private toRemoteDeviceId(value: string) {
+    return Value.Parse(RemoteDeviceIdSchema, value);
+  }
+
+  private toScheduledTaskId(value: string) {
+    return Value.Parse(ScheduledTaskIdSchema, value);
+  }
+
+  private toMcpServerName(value: string) {
+    return Value.Parse(McpServerNameSchema, value);
+  }
+
+  private async command<C extends OfficialCommand>(
+    command: C,
+  ): Promise<CommandResult<C> | undefined> {
     const clientCommandId = `cmd-${Date.now()}-${Math.random().toString(36).slice(2)}`;
     const envelope = {
       clientCommandId,
@@ -1398,21 +1439,27 @@ export class NetworkAgentClient implements AgentClient {
     } satisfies CommandEnvelope;
     const receipt = Value.Parse(
       CommandReceiptSchema,
-      await this.post<unknown>("/api/commands", envelope),
+      await this.post<CommandReceipt>("/api/commands", envelope),
     );
-    if (receipt.state === "failed") {
+    if (receipt.status === "failed") {
       throw new Error(receipt.error?.message || "Command failed");
     }
-    return "result" in receipt ? receipt.result : undefined;
+    return ("result" in receipt ? receipt.result : undefined) as
+      CommandResult<C> | undefined;
   }
 
   private parseCatalog(value: unknown): AgentModelCatalog {
     const catalog = Value.Parse(AgentModelCatalogSchema, value);
-    return catalog as unknown as AgentModelCatalog;
+    return catalog;
   }
 
   private parseMcpResult(value: unknown): McpSnapshot {
     return Value.Parse(McpSnapshotSchema, value);
+  }
+
+  private unwrapSuccess<T>(body: unknown): T {
+    const response = Value.Parse(ApiSuccessSchema(Type.Unknown()), body);
+    return response.data as T;
   }
 
   private async get<T>(path: string): Promise<T> {
@@ -1425,10 +1472,14 @@ export class NetworkAgentClient implements AgentClient {
       headers,
       credentials: "include",
     });
+    const body = await response.json().catch(() => undefined);
     if (!response.ok) {
+      if (Value.Check(ErrorEnvelopeSchema, body)) {
+        throw new Error(`${body.error.code}: ${body.error.message}`);
+      }
       throw new Error(`HTTP ${response.status}: ${response.statusText}`);
     }
-    return (await response.json()) as T;
+    return this.unwrapSuccess<T>(body);
   }
 
   private async post<T>(path: string, body: unknown): Promise<T> {
@@ -1445,10 +1496,15 @@ export class NetworkAgentClient implements AgentClient {
       credentials: "include",
       body: JSON.stringify(body),
     });
+    const responseBody = await response.json().catch(() => undefined);
     if (!response.ok && response.status !== 202) {
-      const err = await response.json().catch(() => ({}));
-      throw new Error(err.error?.message || `HTTP ${response.status}`);
+      if (Value.Check(ErrorEnvelopeSchema, responseBody)) {
+        throw new Error(
+          `${responseBody.error.code}: ${responseBody.error.message}`,
+        );
+      }
+      throw new Error(`HTTP ${response.status}: ${response.statusText}`);
     }
-    return (await response.json()) as T;
+    return this.unwrapSuccess<T>(responseBody);
   }
 }

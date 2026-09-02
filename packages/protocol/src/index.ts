@@ -1,4 +1,4 @@
-import { Type, type Static } from "typebox";
+import { Type, type Static, type TSchema } from "typebox";
 
 declare const brand: unique symbol;
 
@@ -60,6 +60,16 @@ export const ApiFormatSchema = Type.Union([
   Type.Literal("openai-completions"),
   Type.Literal("openai-responses"),
 ]);
+
+export const ApiMetaSchema = strictObject({
+  requestId: RequestIdSchema,
+});
+
+export const ApiSuccessSchema = <Schema extends TSchema>(data: Schema) =>
+  strictObject({
+    data,
+    meta: ApiMetaSchema,
+  });
 
 export const HealthResponseSchema = strictObject({
   status: Type.Literal("ok"),
@@ -858,6 +868,15 @@ export const McpSnapshotSchema = strictObject({
   updatedAt: Type.String({ minLength: 1, maxLength: 64 }),
 });
 
+export const McpAuthStartResultSchema = strictObject({
+  requiresUserAction: Type.Optional(Type.Boolean()),
+  authorizationUrl: Type.Optional(
+    Type.String({ minLength: 1, maxLength: 4096 }),
+  ),
+  message: Type.Optional(Type.String({ minLength: 1, maxLength: 4096 })),
+  snapshot: Type.Optional(McpSnapshotSchema),
+});
+
 export const AuthSessionResponseSchema = strictObject({
   authenticated: Type.Literal(true),
   sessionToken: Type.Optional(Type.String()),
@@ -1521,19 +1540,19 @@ export const CommandEnvelopeSchema = strictObject({
 export const CommandReceiptSchema = Type.Union([
   strictObject({
     clientCommandId: Type.String({ minLength: 1, maxLength: 128 }),
-    state: Type.Literal("accepted"),
-    acceptedRevision: revision(),
+    status: Type.Literal("accepted"),
+    stateRevision: revision(),
   }),
   strictObject({
     clientCommandId: Type.String({ minLength: 1, maxLength: 128 }),
-    state: Type.Literal("succeeded"),
-    acceptedRevision: revision(),
+    status: Type.Literal("succeeded"),
+    stateRevision: revision(),
     result: Type.Optional(Type.Unknown()),
   }),
   strictObject({
     clientCommandId: Type.String({ minLength: 1, maxLength: 128 }),
-    state: Type.Union([Type.Literal("failed"), Type.Literal("unknown")]),
-    acceptedRevision: revision(),
+    status: Type.Union([Type.Literal("failed"), Type.Literal("unknown")]),
+    stateRevision: revision(),
     error: strictObject({
       code: Type.String({ minLength: 1, maxLength: 128 }),
       message: Type.String({ minLength: 1, maxLength: 4096 }),
@@ -1542,13 +1561,16 @@ export const CommandReceiptSchema = Type.Union([
 ]);
 
 export const PublicErrorCodeSchema = Type.Union([
+  Type.Literal("BAD_REQUEST"),
   Type.Literal("UNAUTHORIZED"),
+  Type.Literal("FORBIDDEN"),
   Type.Literal("NOT_FOUND"),
   Type.Literal("VALIDATION_ERROR"),
   Type.Literal("CONFLICT"),
   Type.Literal("RATE_LIMITED"),
   Type.Literal("PAYLOAD_TOO_LARGE"),
   Type.Literal("INTERNAL_ERROR"),
+  Type.Literal("SERVICE_UNAVAILABLE"),
 ]);
 
 export const ErrorEnvelopeSchema = strictObject({
@@ -1562,6 +1584,11 @@ export const ErrorEnvelopeSchema = strictObject({
 export type ThinkingLevel = Static<typeof ThinkingLevelSchema>;
 export type ModelInput = Static<typeof ModelInputSchema>;
 export type ApiFormat = Static<typeof ApiFormatSchema>;
+export type ApiMeta = Static<typeof ApiMetaSchema>;
+export type ApiSuccess<T> = {
+  data: T;
+  meta: ApiMeta;
+};
 export type HealthResponse = Static<typeof HealthResponseSchema>;
 export type SessionSummary = Static<typeof SessionSummarySchema>;
 export type SkillScope = Static<typeof SkillScopeSchema>;
@@ -1655,6 +1682,7 @@ export type McpApprovalDecision = Static<typeof McpApprovalDecisionSchema>;
 export type McpPendingApproval = Static<typeof McpPendingApprovalSchema>;
 export type McpServerSnapshot = Static<typeof McpServerSnapshotSchema>;
 export type McpSnapshot = Static<typeof McpSnapshotSchema>;
+export type McpAuthStartResult = Static<typeof McpAuthStartResultSchema>;
 export type AppSnapshot = Static<typeof AppSnapshotSchema>;
 export type SessionToolCall = Static<typeof SessionToolCallSchema>;
 export type SessionTimelineItem = Static<typeof SessionTimelineItemSchema>;
@@ -1688,5 +1716,69 @@ export type RecentEventsResponse = Static<typeof RecentEventsResponseSchema>;
 export type OfficialCommand = Static<typeof OfficialCommandSchema>;
 export type CommandEnvelope = Static<typeof CommandEnvelopeSchema>;
 export type CommandReceipt = Static<typeof CommandReceiptSchema>;
+
+export interface CommandResultMap {
+  "session.create": SessionSnapshot;
+  "session.open": SessionSnapshot;
+  "session.prompt.enqueue": { ok: true; dispatch: SessionPromptDispatch };
+  "session.prompt.delete": { ok: true };
+  "session.abort": { ok: true };
+  "session.mark-read": { ok: true };
+  "session.delete": { ok: true };
+  "session.runtime.update": { ok: true };
+  "settings.update": { ok: true };
+  "skill.set-enabled": SkillCatalog;
+  "scheduled-task.create": ScheduledTask;
+  "scheduled-task.update": ScheduledTask;
+  "scheduled-task.set-status": ScheduledTask;
+  "scheduled-task.delete": { ok: true };
+  "scheduled-task.run-now": ScheduledExecution;
+  "scheduled-task.trigger": ScheduledExecution[];
+  "system.execute": SystemCommandResult;
+  "system.write-file": { ok: true };
+  "system.open": SystemCommandResult;
+  "remote.device.rename": RemoteStatus;
+  "remote.device.revoke": RemoteStatus;
+  "context.update-agents": { ok: true };
+  "context.update-system-prompt": { ok: true };
+  "context.update-prompt-module": { ok: true };
+  "context.restore-prompt-module": { ok: true };
+  "context.restore-all-prompt-modules": { ok: true };
+  "model.catalog.refresh": AgentModelCatalog;
+  "model.provider.add_builtin": AgentModelCatalog;
+  "model.provider.delete_builtin": AgentModelCatalog;
+  "model.provider.set_api_key": AgentModelCatalog;
+  "model.provider.get_api_key": string | undefined;
+  "model.provider.get_api_key_length": number | undefined;
+  "model.provider.login": AgentModelCatalog;
+  "model.provider.logout": AgentModelCatalog;
+  "model.provider.save_custom": AgentModelCatalog;
+  "model.provider.delete_custom": AgentModelCatalog;
+  "model.provider.set_enabled": AgentModelCatalog;
+  "model.provider.set_order": AgentModelCatalog;
+  "model.provider.set_model_order": AgentModelCatalog;
+  "model.save_model": AgentModelCatalog;
+  "model.delete_model": AgentModelCatalog;
+  "model.set_model_enabled": AgentModelCatalog;
+  "model.auth_prompt_response": { ok: true };
+  "mcp.server.upsert": McpSnapshot;
+  "mcp.server.replace-json": McpSnapshot;
+  "mcp.server.remove": McpSnapshot;
+  "mcp.server.set-enabled": McpSnapshot;
+  "mcp.server.reconnect": McpSnapshot;
+  "mcp.tool.set-exposure": McpSnapshot;
+  "mcp.auth.start": McpSnapshot | McpAuthStartResult;
+  "mcp.auth.complete": McpSnapshot;
+  "mcp.auth.logout": McpSnapshot;
+  "mcp.bearer-token.set": McpSnapshot;
+  "mcp.bearer-token.remove": McpSnapshot;
+  "mcp.approval.respond": McpSnapshot;
+}
+
+export type CommandResult<C extends OfficialCommand> =
+  C["type"] extends keyof CommandResultMap
+    ? CommandResultMap[C["type"]]
+    : never;
+
 export type PublicErrorCode = Static<typeof PublicErrorCodeSchema>;
 export type ErrorEnvelope = Static<typeof ErrorEnvelopeSchema>;

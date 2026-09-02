@@ -5,7 +5,11 @@ import type {
   SystemFileResponse,
   SystemStatus,
 } from "@kiss-worker/protocol";
-import type { SystemCommand, SystemCommandPort } from "./command-ports.js";
+import type {
+  CommandDispatchResult,
+  SystemCommand,
+  SystemCommandPort,
+} from "./command-ports.js";
 import type { SystemOperationsPort } from "./transport-ports.js";
 
 const DEFAULT_TIMEOUT_MS = 120_000;
@@ -84,7 +88,9 @@ export class SystemOperationsService
     );
   }
 
-  async dispatch(command: SystemCommand): Promise<unknown> {
+  async dispatch(
+    command: SystemCommand,
+  ): Promise<CommandDispatchResult<SystemCommand>> {
     switch (command.type) {
       case "system.execute":
         return this.execute(command);

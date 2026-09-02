@@ -49,7 +49,7 @@ const system = {
 
 const scheduled = {
   snapshot: (): ScheduledTasksResponse => ({ tasks: [], executions: {} }),
-  dispatch: vi.fn(async (command: unknown) => ({ ok: true, command })),
+  dispatch: vi.fn(async (command: unknown) => ({ ok: true as const, command })),
 };
 
 const servers: InternalMcpServer[] = [];

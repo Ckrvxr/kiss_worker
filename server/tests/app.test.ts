@@ -14,6 +14,7 @@ import type { StorageInfoPort } from "../src/application/transport-ports.js";
 import { ModelCommandHandler } from "../src/application/model-command-handler.js";
 import { SessionCommandHandler } from "../src/application/session-command-handler.js";
 import { SessionService } from "../src/application/session-service.js";
+import { SessionStateService } from "../src/application/session-state-service.js";
 import { SettingsCommandHandler } from "../src/application/settings-command-handler.js";
 import { AppDatabase } from "../src/storage/database.js";
 import {
@@ -129,11 +130,98 @@ describe("Node Core app", () => {
     });
 
     expect(update.statusCode).toBe(200);
-    expect(update.json().state).toBe("succeeded");
+    expect(update.json().data.status).toBe("succeeded");
     expect(selectedModel).toEqual({
       provider: "ollama-cloud",
       model: "nemotron-3-nano:30b",
     });
+  });
+
+  it("exposes command receipts through a protected status endpoint", async () => {
+    const database = new AppDatabase(":memory:");
+    database.claimCommand(
+      "pending-command",
+      "pending-payload-hash",
+      new Date().toISOString(),
+    );
+    const credential = createBootstrapAuthority();
+    const app = await createTestServer({
+      bootstrapAuthority: credential.authority,
+      database,
+      logger: false,
+      requestId: () => "request-command",
+      serverInstanceId: "server-command",
+    });
+    apps.push(app);
+
+    const exchange = await app.inject({
+      method: "POST",
+      url: "/api/auth/bootstrap",
+      headers: {
+        host: "127.0.0.1:4173",
+        origin: "http://127.0.0.1:4173",
+        "content-type": "application/json",
+      },
+      payload: { token: credential.token },
+    });
+    const cookie = String(exchange.headers["set-cookie"]).split(";", 1)[0];
+    const headers = {
+      host: "127.0.0.1:4173",
+      origin: "http://127.0.0.1:4173",
+      cookie,
+      "content-type": "application/json",
+    };
+    const command = await app.inject({
+      method: "POST",
+      url: "/api/commands",
+      headers,
+      payload: {
+        clientCommandId: "command-status-test",
+        command: { type: "settings.update", settings: { theme: "dark" } },
+      },
+    });
+
+    expect(command.statusCode).toBe(200);
+    expect(command.json().data.status).toBe("succeeded");
+
+    const status = await app.inject({
+      method: "GET",
+      url: "/api/commands/command-status-test",
+      headers: { host: "127.0.0.1:4173", cookie },
+    });
+    expect(status.statusCode).toBe(200);
+    expect(status.json().data).toMatchObject({
+      clientCommandId: "command-status-test",
+      status: "succeeded",
+    });
+
+    const conflict = await app.inject({
+      method: "POST",
+      url: "/api/commands",
+      headers,
+      payload: {
+        clientCommandId: "command-status-test",
+        command: { type: "settings.update", settings: { theme: "light" } },
+      },
+    });
+    expect(conflict.statusCode).toBe(409);
+    expect(conflict.json().error).toMatchObject({ code: "CONFLICT" });
+
+    const missing = await app.inject({
+      method: "GET",
+      url: "/api/commands/does-not-exist",
+      headers: { host: "127.0.0.1:4173", cookie },
+    });
+    expect(missing.statusCode).toBe(404);
+    expect(missing.json().error).toMatchObject({ code: "NOT_FOUND" });
+
+    const pending = await app.inject({
+      method: "GET",
+      url: "/api/commands/pending-command",
+      headers: { host: "127.0.0.1:4173", cookie },
+    });
+    expect(pending.statusCode).toBe(202);
+    expect(pending.headers.location).toBe("/api/commands/pending-command");
   });
 
   it("returns a schema-valid health response with a correlation ID", async () => {
@@ -151,10 +239,13 @@ describe("Node Core app", () => {
     expect(response.statusCode).toBe(200);
     expect(response.headers["x-request-id"]).toBe("request-test");
     expect(response.json()).toEqual({
-      status: "ok",
-      serverInstanceId: "server-test",
-      version: "0.1.0",
-      uptimeSeconds: 12.5,
+      data: {
+        status: "ok",
+        serverInstanceId: "server-test",
+        version: "0.1.0",
+        uptimeSeconds: 12.5,
+      },
+      meta: { requestId: "request-test" },
     });
   });
 
@@ -179,6 +270,54 @@ describe("Node Core app", () => {
     });
     expect(response.body).not.toContain("/missing");
     expect(response.body).not.toContain("stack");
+  });
+
+  it("does not turn unexpected session errors into not-found responses", async () => {
+    const database = new AppDatabase(":memory:");
+    const broadcaster = new EventBroadcaster(
+      "server-session-error" as ServerInstanceId,
+    );
+    const sessionService = {
+      stateService: new SessionStateService(database, broadcaster),
+      getSessionSnapshot: vi.fn(async () => {
+        throw new Error("database password=secret");
+      }),
+    } as unknown as SessionService;
+    const credential = createBootstrapAuthority();
+    const app = await createTestServer({
+      bootstrapAuthority: credential.authority,
+      database,
+      broadcaster,
+      sessionService,
+      logger: false,
+      serverInstanceId: "server-session-error",
+    });
+    apps.push(app);
+
+    const exchange = await app.inject({
+      method: "POST",
+      url: "/api/auth/bootstrap",
+      headers: {
+        host: "127.0.0.1:4173",
+        origin: "http://127.0.0.1:4173",
+        "content-type": "application/json",
+      },
+      payload: { token: credential.token },
+    });
+    const cookie = String(exchange.headers["set-cookie"]).split(";", 1)[0];
+    const response = await app.inject({
+      method: "GET",
+      url: "/api/sessions/session-error",
+      headers: { host: "127.0.0.1:4173", cookie },
+    });
+
+    expect(response.statusCode).toBe(500);
+    expect(response.json().error).toEqual({
+      code: "INTERNAL_ERROR",
+      message: "Internal server error",
+      requestId: expect.any(String),
+    });
+    expect(response.body).not.toContain("database password");
   });
 
   it("protects the environment integrity endpoint and returns live check results", async () => {
@@ -232,7 +371,7 @@ describe("Node Core app", () => {
     });
 
     expect(response.statusCode).toBe(200);
-    expect(response.json()).toEqual({
+    expect(response.json().data).toEqual({
       checkedAt: "2026-08-29T00:00:00.000Z",
       items: [
         { id: "node", status: "available", version: "v24.0.1" },
@@ -322,7 +461,7 @@ describe("Node Core app", () => {
     });
 
     expect(response.statusCode).toBe(200);
-    expect(response.json()).toEqual(storageResult);
+    expect(response.json().data).toEqual(storageResult);
     expect(service.getInfo).toHaveBeenCalledOnce();
   });
 });

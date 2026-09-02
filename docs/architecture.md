@@ -42,13 +42,13 @@ Node Core 是会话、设置、模型、技能、上下文、队列、MCP 和事
 
 Capabilities → Context 通过 Node Core 查询和修改 `~/.config/kiss_worker/AGENTS.md` 这一全局文件，并管理 Pi 提示词的模块级覆盖。全局 `AGENTS.md` 保留在 Kiss Worker 配置目录；覆盖内容使用 SQLite 专用设置项，不进入通用设置 snapshot。Node 通过 Pi SDK 动态构建并返回按 Pi 固定顺序划分的模块预览：`identity → tools → guidelines → documentation → append → project context → skills → cwd`；工具、Guidelines、项目上下文、Skills 和 cwd 仍由 Pi 运行时生成，只读展示。保存或还原后 Node 重载打开的 Pi session，Pi 的 `DefaultResourceLoader` 继续负责原生资源发现和组装，应用只在模块边界注入受控覆盖，不保存完整拼装后的 system prompt。
 
-主要实现入口：[server/src/main.ts](../server/src/main.ts)、[server/src/application/](../server/src/application/)、[server/src/transport/http-server.ts](../server/src/transport/http-server.ts)、[server/src/pi/pi-sdk-adapter.ts](../server/src/pi/pi-sdk-adapter.ts)、[web/src/client/](../web/src/client/)、[web/src/ui/](../web/src/ui/) 和 [qt/src/main.cpp](../qt/src/main.cpp)。
+主要实现入口：[server/src/main.ts](../server/src/main.ts)、[server/src/application/](../server/src/application/)、[server/src/transport/http-server.ts](../server/src/transport/http-server.ts)、[server/src/transport/http/routes.ts](../server/src/transport/http/routes.ts)、[server/src/transport/openai-gateway-server.ts](../server/src/transport/openai-gateway-server.ts)、[server/src/pi/pi-sdk-adapter.ts](../server/src/pi/pi-sdk-adapter.ts)、[web/src/client/](../web/src/client/)、[web/src/ui/](../web/src/ui/) 和 [qt/src/main.cpp](../qt/src/main.cpp)。
 
 ## 状态和事件
 
 客户端先通过 snapshot 初始化，再按 WebSocket `sequence` 应用服务端事件。检测到断线、序列缺口或 Node 重启时重新获取 snapshot；客户端不把本地猜测当作权威状态。
 
-命令通过共享 protocol 校验，并由 Node 保存幂等回执。命令确认只表示意图已接受，不代表 Agent 已完成；Agent 的流式事件、工具结构化结果和最终 settlement 由 Node 统一投影。
+官方 HTTP 成功响应统一为 `{ data, meta: { requestId } }`，错误统一为 `{ error: { code, message, requestId } }`；WebSocket 事件保持独立的事件 envelope。命令通过共享 protocol 校验，并由 Node 保存幂等回执；`GET /api/commands/:clientCommandId` 提供回执查询，`accepted` 使用 202 并通过 `Location` header 指向查询地址，payload 冲突使用 409。命令确认只表示意图已接受，不代表 Agent 已完成；Agent 的流式事件、工具结构化结果和最终 settlement 由 Node 统一投影。
 
 每个 session 同时最多执行一个 Agent prompt。普通运行中提交进入 SQLite 队列并按 FIFO 消费；interrupt 直接中断当前操作后执行新 prompt。停止、错误和启动恢复不会自动消费剩余队列；崩溃遗留的 running 项标记为 `unknown`，不自动重放。
 

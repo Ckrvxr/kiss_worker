@@ -27,7 +27,7 @@ describe("CommandService boundary", () => {
       },
     });
 
-    expect(receipt.state).toBe("succeeded");
+    expect(receipt.status).toBe("succeeded");
     expect(dispatcher.dispatch).toHaveBeenCalledWith({
       type: "session.abort",
       sessionId: "session-1",

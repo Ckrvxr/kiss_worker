@@ -1,7 +1,13 @@
 import { createHash } from "node:crypto";
-import type { CommandEnvelope, CommandReceipt } from "@kiss-worker/protocol";
+import type {
+  CommandEnvelope,
+  CommandReceipt,
+  OfficialCommand,
+} from "@kiss-worker/protocol";
+import { AppError } from "../errors.js";
 import type {
   CommandDispatchPort,
+  CommandDispatchResult,
   CommandExecutionPort,
   CommandReceiptStore,
   CommandRevisionSource,
@@ -11,18 +17,18 @@ function hashPayload(payload: unknown): string {
   return createHash("sha256").update(JSON.stringify(payload)).digest("hex");
 }
 
-type VolatileCommandResult = {
-  kind: "volatile";
-  value: unknown;
-};
+type DispatchResult = CommandDispatchResult<OfficialCommand>;
+
+type VolatileDispatchResult = Extract<DispatchResult, { kind: "volatile" }>;
 
 function isVolatileCommandResult(
-  value: unknown,
-): value is VolatileCommandResult {
+  value: DispatchResult,
+): value is VolatileDispatchResult {
   return (
     Boolean(value) &&
     typeof value === "object" &&
-    (value as VolatileCommandResult).kind === "volatile"
+    "kind" in value &&
+    value.kind === "volatile"
   );
 }
 
@@ -41,6 +47,44 @@ export class CommandService implements CommandExecutionPort {
     this.#revisionSource = revisionSource;
   }
 
+  getReceipt(clientCommandId: string): CommandReceipt | undefined {
+    const stored = this.#receipts.getCommandReceipt(clientCommandId);
+    if (!stored) return undefined;
+
+    const stateRevision = this.#revisionSource.stateRevision;
+    if (stored.status === "accepted") {
+      return { clientCommandId, status: "accepted", stateRevision };
+    }
+    if (stored.status === "succeeded") {
+      return {
+        clientCommandId,
+        status: "succeeded",
+        stateRevision,
+        ...(stored.resultJson ? { result: JSON.parse(stored.resultJson) } : {}),
+      };
+    }
+    if (stored.status === "unknown") {
+      return {
+        clientCommandId,
+        status: "unknown",
+        stateRevision,
+        error: {
+          code: "COMMAND_INDETERMINATE",
+          message: "Command execution state cannot be proven",
+        },
+      };
+    }
+    return {
+      clientCommandId,
+      status: "failed",
+      stateRevision,
+      error: {
+        code: "COMMAND_FAILED",
+        message: "Command execution failed",
+      },
+    };
+  }
+
   async execute(envelope: CommandEnvelope): Promise<CommandReceipt> {
     const { clientCommandId, command } = envelope;
     const now = new Date().toISOString();
@@ -54,8 +98,8 @@ export class CommandService implements CommandExecutionPort {
     if (claim.kind === "conflict") {
       return {
         clientCommandId,
-        state: "failed",
-        acceptedRevision: this.#revisionSource.stateRevision,
+        status: "failed",
+        stateRevision: this.#revisionSource.stateRevision,
         error: {
           code: "CONFLICT",
           message: "clientCommandId reuse with differing command payload",
@@ -69,8 +113,8 @@ export class CommandService implements CommandExecutionPort {
         if (command.type === "model.provider.get_api_key") {
           return {
             clientCommandId,
-            state: "failed",
-            acceptedRevision: this.#revisionSource.stateRevision,
+            status: "failed",
+            stateRevision: this.#revisionSource.stateRevision,
             error: {
               code: "COMMAND_FAILED",
               message: "读取 API Key 的请求已失效，请重新请求。",
@@ -79,16 +123,16 @@ export class CommandService implements CommandExecutionPort {
         }
         return {
           clientCommandId,
-          state: "succeeded",
-          acceptedRevision: this.#revisionSource.stateRevision,
+          status: "succeeded",
+          stateRevision: this.#revisionSource.stateRevision,
           result: stored.resultJson ? JSON.parse(stored.resultJson) : undefined,
         };
       }
       if (stored?.status === "failed") {
         return {
           clientCommandId,
-          state: "failed",
-          acceptedRevision: this.#revisionSource.stateRevision,
+          status: "failed",
+          stateRevision: this.#revisionSource.stateRevision,
           error: {
             code: "COMMAND_FAILED",
             message: "Previous command execution failed",
@@ -98,8 +142,8 @@ export class CommandService implements CommandExecutionPort {
       if (stored?.status === "unknown") {
         return {
           clientCommandId,
-          state: "unknown",
-          acceptedRevision: this.#revisionSource.stateRevision,
+          status: "unknown",
+          stateRevision: this.#revisionSource.stateRevision,
           error: {
             code: "COMMAND_INDETERMINATE",
             message: "Command execution state cannot be proven",
@@ -108,8 +152,8 @@ export class CommandService implements CommandExecutionPort {
       }
       return {
         clientCommandId,
-        state: "accepted",
-        acceptedRevision: this.#revisionSource.stateRevision,
+        status: "accepted",
+        stateRevision: this.#revisionSource.stateRevision,
       };
     }
 
@@ -125,26 +169,26 @@ export class CommandService implements CommandExecutionPort {
       );
       return {
         clientCommandId,
-        state: "succeeded",
-        acceptedRevision: this.#revisionSource.stateRevision,
+        status: "succeeded",
+        stateRevision: this.#revisionSource.stateRevision,
         result,
       };
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
+      const publicError =
+        error instanceof AppError
+          ? { code: error.code, message: error.message }
+          : { code: "INTERNAL_ERROR", message: "Command failed" };
       this.#receipts.completeCommand(
         clientCommandId,
         "failed",
-        { error: message },
+        { error: publicError.message },
         new Date().toISOString(),
       );
       return {
         clientCommandId,
-        state: "failed",
-        acceptedRevision: this.#revisionSource.stateRevision,
-        error: {
-          code: "EXECUTION_ERROR",
-          message,
-        },
+        status: "failed",
+        stateRevision: this.#revisionSource.stateRevision,
+        error: publicError,
       };
     }
   }

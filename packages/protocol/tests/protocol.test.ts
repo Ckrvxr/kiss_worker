@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   AppSnapshotSchema,
   AgentProviderSchema,
+  ApiSuccessSchema,
   CommandEnvelopeSchema,
   CommandReceiptSchema,
   ContextSnapshotSchema,
@@ -95,6 +96,28 @@ describe("official protocol schemas", () => {
     expect(Value.Check(SessionPromptDispatchSchema, "direct")).toBe(true);
     expect(Value.Check(SessionPromptDispatchSchema, "queued")).toBe(true);
     expect(Value.Check(SessionPromptDispatchSchema, "interrupt")).toBe(false);
+  });
+
+  it("wraps successful responses with request metadata", () => {
+    const response = {
+      data: {
+        status: "ok",
+        serverInstanceId: "server-1",
+        version: "0.1.0",
+        uptimeSeconds: 0,
+      },
+      meta: { requestId: "request-1" },
+    };
+
+    expect(Value.Check(ApiSuccessSchema(HealthResponseSchema), response)).toBe(
+      true,
+    );
+    expect(
+      Value.Check(ApiSuccessSchema(HealthResponseSchema), {
+        ...response,
+        meta: { requestId: "request-1", extra: true },
+      }),
+    ).toBe(false);
   });
 
   it("accepts the minimal health and application snapshots", () => {
@@ -846,8 +869,8 @@ describe("official protocol schemas", () => {
     expect(
       Value.Check(CommandReceiptSchema, {
         clientCommandId: "cmd-1",
-        state: "succeeded",
-        acceptedRevision: 1,
+        status: "succeeded",
+        stateRevision: 1,
         result: { ok: true },
       }),
     ).toBe(true);

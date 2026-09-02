@@ -41,8 +41,10 @@ describe("statistics transport", () => {
     });
 
     expect(response.statusCode).toBe(200);
-    expect(Value.Check(StatisticsResponseSchema, response.json())).toBe(true);
-    expect(response.json()).toMatchObject({
+    expect(Value.Check(StatisticsResponseSchema, response.json().data)).toBe(
+      true,
+    );
+    expect(response.json().data).toMatchObject({
       summary: {
         totalTokens: 0,
         peakTokens: 0,

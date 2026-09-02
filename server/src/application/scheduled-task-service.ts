@@ -10,10 +10,11 @@ import type {
 
 import type { EventBroadcaster } from "./event-broadcaster.js";
 import type {
+  CommandDispatchResult,
   ScheduledCommand,
   ScheduledCommandPort,
 } from "./command-ports.js";
-import type { SessionApplicationPort } from "./session-ports.js";
+import type { SessionCreationTarget } from "./session-ports.js";
 import type { ScheduledTaskStore } from "./storage-ports.js";
 import type { ScheduledTaskManagementPort } from "./transport-ports.js";
 
@@ -170,14 +171,14 @@ export class ScheduledTaskService
   implements ScheduledCommandPort, ScheduledTaskManagementPort
 {
   readonly #store: ScheduledTaskStore;
-  readonly #sessions: Pick<SessionApplicationPort, "createSession">;
+  readonly #sessions: SessionCreationTarget;
   readonly #broadcaster: EventBroadcaster | undefined;
   readonly #clock: ScheduledTaskClock;
   readonly #runningTaskIds = new Set<string>();
 
   constructor(options: {
     store: ScheduledTaskStore;
-    sessions: Pick<SessionApplicationPort, "createSession">;
+    sessions: SessionCreationTarget;
     broadcaster?: EventBroadcaster;
     clock?: ScheduledTaskClock;
   }) {
@@ -198,7 +199,9 @@ export class ScheduledTaskService
     return { tasks, executions };
   }
 
-  async dispatch(command: ScheduledCommand): Promise<unknown> {
+  async dispatch(
+    command: ScheduledCommand,
+  ): Promise<CommandDispatchResult<ScheduledCommand>> {
     switch (command.type) {
       case "scheduled-task.create":
         return this.createTask(command);

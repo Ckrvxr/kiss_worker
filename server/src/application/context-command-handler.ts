@@ -1,4 +1,8 @@
-import type { ContextCommand, ContextCommandPort } from "./command-ports.js";
+import type {
+  CommandDispatchResult,
+  ContextCommand,
+  ContextCommandPort,
+} from "./command-ports.js";
 import type { ContextManagementPort } from "./context-service.js";
 
 export class ContextCommandHandler implements ContextCommandPort {
@@ -8,7 +12,9 @@ export class ContextCommandHandler implements ContextCommandPort {
     this.#context = context;
   }
 
-  async dispatch(command: ContextCommand): Promise<unknown> {
+  async dispatch(
+    command: ContextCommand,
+  ): Promise<CommandDispatchResult<ContextCommand>> {
     switch (command.type) {
       case "context.update-agents":
         await this.#context.updateAgents(command.content);

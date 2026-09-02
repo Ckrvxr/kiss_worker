@@ -91,7 +91,7 @@ describe("skill commands", () => {
       },
     });
 
-    expect(receipt.state).toBe("succeeded");
+    expect(receipt.status).toBe("succeeded");
     expect((receipt as any).result.groups[0].skills[0]).toMatchObject({
       id: skillId,
       enabled: false,
@@ -116,7 +116,7 @@ describe("skill commands", () => {
         enabled: false,
       },
     });
-    expect(duplicate.state).toBe("succeeded");
+    expect(duplicate.status).toBe("succeeded");
     expect(events).toHaveLength(eventCount);
 
     const unknown = await commandService.execute({
@@ -127,7 +127,7 @@ describe("skill commands", () => {
         enabled: false,
       },
     });
-    expect(unknown.state).toBe("failed");
+    expect(unknown.status).toBe("failed");
     await registry.dispose();
   });
 
@@ -196,7 +196,7 @@ describe("skill commands", () => {
       },
     });
 
-    expect(receipt.state).toBe("failed");
+    expect(receipt.status).toBe("failed");
     expect(skillCatalogService.getEnabled(skillId)).toBe(true);
     expect(database.getSkillPreferences()[skillId]).toBe(true);
     await registry.dispose();

@@ -45,7 +45,7 @@ describe("MCP management transport", () => {
         headers: { host: "127.0.0.1:4173", cookie },
       });
       expect(authenticated.statusCode).toBe(200);
-      expect(authenticated.json()).toEqual(snapshot);
+      expect(authenticated.json().data).toEqual(snapshot);
     } finally {
       await app.close();
     }

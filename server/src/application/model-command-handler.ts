@@ -1,15 +1,15 @@
 import type { AgentModelCatalog } from "@kiss-worker/protocol";
-import type { ModelCommand, ModelCommandPort } from "./command-ports.js";
+import type {
+  CommandDispatchResult,
+  ModelCommand,
+  ModelCommandPort,
+  VolatileCommandResult,
+} from "./command-ports.js";
 import type { EventBroadcaster } from "./event-broadcaster.js";
 import type {
   ModelManagementPort,
   ProviderAuthPrompt,
 } from "./model-management-port.js";
-
-type VolatileCommandResult = {
-  kind: "volatile";
-  value: unknown;
-};
 
 export class ModelCommandHandler implements ModelCommandPort {
   readonly #modelAccess: ModelManagementPort | undefined;
@@ -27,7 +27,9 @@ export class ModelCommandHandler implements ModelCommandPort {
     this.#modelAccess = modelAccess;
   }
 
-  async dispatch(command: ModelCommand): Promise<unknown> {
+  async dispatch(
+    command: ModelCommand,
+  ): Promise<CommandDispatchResult<ModelCommand>> {
     switch (command.type) {
       case "model.catalog.refresh":
         return this.#broadcastCatalog(
@@ -52,7 +54,7 @@ export class ModelCommandHandler implements ModelCommandPort {
         return {
           kind: "volatile",
           value: await this.#controller().getProviderApiKey(command.providerId),
-        } satisfies VolatileCommandResult;
+        } satisfies VolatileCommandResult<string | undefined>;
       case "model.provider.get_api_key_length":
         return await this.#controller().getProviderApiKeyLength(
           command.providerId,

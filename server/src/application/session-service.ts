@@ -26,6 +26,7 @@ import type { EventBroadcaster } from "./event-broadcaster.js";
 import { SessionStateService } from "./session-state-service.js";
 import type { SessionRegistryPort } from "../pi/session-registry.js";
 import { SessionPromptQueueService } from "./session-queue-service.js";
+import { AppError } from "../errors.js";
 
 const DEFAULT_FALLBACK_FOLDER = path.join(homedir(), "Documents", "KissWorker");
 const NOOP_SESSION_ARTIFACT_STORE: SessionArtifactStore = {
@@ -212,7 +213,7 @@ export class SessionService {
   async getSessionSnapshot(sessionId: SessionId): Promise<SessionSnapshot> {
     const task = this.#tasks.getTask(sessionId);
     if (!task) {
-      throw new Error(`Session not found: ${sessionId}`);
+      throw new AppError(404, "NOT_FOUND", `Session not found: ${sessionId}`);
     }
 
     let history: SessionHistory = { messages: [] };

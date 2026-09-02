@@ -7,7 +7,11 @@ import type {
   RemotePairingResponse,
   RemoteStatus,
 } from "@kiss-worker/protocol";
-import type { RemoteCommand, RemoteCommandPort } from "./command-ports.js";
+import type {
+  CommandDispatchResult,
+  RemoteCommand,
+  RemoteCommandPort,
+} from "./command-ports.js";
 import type {
   EasyTierPairingConfig,
   EasyTierRuntimePort,
@@ -206,7 +210,9 @@ export class RemoteDeviceService
     return this.status();
   }
 
-  async dispatch(command: RemoteCommand): Promise<RemoteStatus> {
+  async dispatch(
+    command: RemoteCommand,
+  ): Promise<CommandDispatchResult<RemoteCommand>> {
     switch (command.type) {
       case "remote.device.rename":
         return this.renameDevice(command.deviceId, command.name);

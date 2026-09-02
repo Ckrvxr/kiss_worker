@@ -92,7 +92,7 @@ describe("context management transport", () => {
       headers,
     });
     expect(initial.statusCode).toBe(200);
-    expect(initial.json()).toMatchObject({
+    expect(initial.json().data).toMatchObject({
       agentsFile: {
         path: join(contextDirectory, "AGENTS.md"),
         exists: false,
@@ -118,7 +118,7 @@ describe("context management transport", () => {
       },
     });
     expect(agentsUpdate.statusCode).toBe(200);
-    expect(agentsUpdate.json().state).toBe("succeeded");
+    expect(agentsUpdate.json().data.status).toBe("succeeded");
     expect(await readFile(join(contextDirectory, "AGENTS.md"), "utf8")).toBe(
       agentsContent,
     );
@@ -141,15 +141,15 @@ describe("context management transport", () => {
       },
     });
     expect(promptUpdate.statusCode).toBe(200);
-    expect(promptUpdate.json().result).toEqual({ ok: true });
+    expect(promptUpdate.json().data.result).toEqual({ ok: true });
 
     const updatedContext = await app.inject({
       method: "GET",
       url: "/api/context",
       headers,
     });
-    expect(updatedContext.json().promptAssembly).toEqual(promptAssembly);
-    expect(updatedContext.json().agentsFile.content).toBe(agentsContent);
+    expect(updatedContext.json().data.promptAssembly).toEqual(promptAssembly);
+    expect(updatedContext.json().data.agentsFile.content).toBe(agentsContent);
 
     const restoreUpdate = await app.inject({
       method: "POST",
@@ -173,7 +173,7 @@ describe("context management transport", () => {
       url: "/api/context",
       headers,
     });
-    expect(restoredContext.json().promptAssembly).toEqual(promptAssembly);
+    expect(restoredContext.json().data.promptAssembly).toEqual(promptAssembly);
 
     const snapshot = await app.inject({
       method: "GET",
@@ -181,7 +181,7 @@ describe("context management transport", () => {
       headers,
     });
     expect(snapshot.statusCode).toBe(200);
-    expect(snapshot.json().settings).not.toHaveProperty(
+    expect(snapshot.json().data.settings).not.toHaveProperty(
       "context.system-prompt",
     );
 

@@ -1,6 +1,7 @@
 import type { OfficialCommand } from "@kiss-worker/protocol";
 import type {
   CommandDispatchPort,
+  CommandDispatchResult,
   ContextCommand,
   ContextCommandPort,
   ModelCommand,
@@ -49,7 +50,9 @@ export class CommandDispatcher implements CommandDispatchPort {
     this.#remoteCommands = remoteCommands;
   }
 
-  dispatch(command: OfficialCommand): Promise<unknown> {
+  dispatch(
+    command: OfficialCommand,
+  ): Promise<CommandDispatchResult<OfficialCommand>> {
     if (command.type.startsWith("session.")) {
       return this.#sessionCommands.dispatch(command as SessionCommand);
     }

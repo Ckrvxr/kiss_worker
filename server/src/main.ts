@@ -28,7 +28,7 @@ import { EnvironmentIntegrityService } from "./application/environment-integrity
 import { StorageInfoService } from "./application/storage-info-service.js";
 import { EnvironmentMaintenanceService } from "./application/environment-maintenance-service.js";
 import { ReverseProxyStatusService } from "./application/reverse-proxy-status-service.js";
-import { ModelGatewayServer } from "./application/model-gateway-server.js";
+import { ModelGatewayServer } from "./transport/openai-gateway-server.js";
 import { RemoteDeviceService } from "./application/remote-device-service.js";
 import { UpdateStatusService } from "./application/update-status-service.js";
 import { ScheduledTaskRunner } from "./application/scheduled-task-runner.js";

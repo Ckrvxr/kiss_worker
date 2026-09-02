@@ -16,3 +16,4 @@ ADR 是不可替代的历史记录，不等同于当前使用说明。当前实�
 | [010](ADR-010-context-management.md)                       | Node Core 统一管理全局上下文            | 已接受，当前实现                |
 | [011](ADR-011-scheduled-trigger-automation.md)             | Node Core 负责计划与命名触发自动化      | 已接受，当前实现                |
 | [012](ADR-012-internal-mcp-and-easytier-remote.md)         | 内部 MCP 与 EasyTier 远程复用 Node Core | 已接受，当前实现                |
+| [013](ADR-013-official-http-contract.md)                   | 统一官方 HTTP 响应契约                  | 已接受，增量实施                |

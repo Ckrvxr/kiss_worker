@@ -79,7 +79,7 @@ describe("application snapshot transport", () => {
       url: "/api/sessions?pageSize=2",
       headers: { host: HOST, cookie },
     });
-    const firstBody = firstPage.json();
+    const firstBody = firstPage.json().data;
 
     expect(firstPage.statusCode).toBe(200);
     expect(firstBody.items.map((item: { id: string }) => item.id)).toEqual([
@@ -96,9 +96,9 @@ describe("application snapshot transport", () => {
 
     expect(secondPage.statusCode).toBe(200);
     expect(
-      secondPage.json().items.map((item: { id: string }) => item.id),
+      secondPage.json().data.items.map((item: { id: string }) => item.id),
     ).toEqual(["session-1"]);
-    expect(secondPage.json().nextCursor).toBeNull();
+    expect(secondPage.json().data.nextCursor).toBeNull();
   });
 
   it("rejects an invalid session cursor as a validation error", async () => {
@@ -150,7 +150,7 @@ describe("application snapshot transport", () => {
       url: "/api/snapshot",
       headers: { host: HOST, cookie },
     });
-    const snapshot: unknown = response.json();
+    const snapshot: unknown = response.json().data;
 
     expect(response.statusCode).toBe(200);
     expect(Value.Check(AppSnapshotSchema, snapshot)).toBe(true);
@@ -198,7 +198,7 @@ describe("application snapshot transport", () => {
     });
 
     expect(response.statusCode).toBe(200);
-    expect(response.json().mcp).toEqual(mcp);
+    expect(response.json().data.mcp).toEqual(mcp);
   });
 
   it("exposes persisted attention through list and session snapshots and clears it by turn", async () => {
@@ -242,14 +242,14 @@ describe("application snapshot transport", () => {
     });
 
     expect(sessions.statusCode).toBe(200);
-    expect(sessions.json().items[0]).toMatchObject({
+    expect(sessions.json().data.items[0]).toMatchObject({
       id: "session-attention",
       executionState: "idle",
       attentionState: "completed",
       attentionTurnId: "turn-1",
     });
     expect(snapshot.statusCode).toBe(200);
-    expect(snapshot.json()).toMatchObject({
+    expect(snapshot.json().data).toMatchObject({
       executionState: "idle",
       attentionState: "completed",
       attentionTurnId: "turn-1",
@@ -276,7 +276,7 @@ describe("application snapshot transport", () => {
     });
 
     expect(markRead.statusCode).toBe(200);
-    expect(markRead.json().state).toBe("succeeded");
+    expect(markRead.json().data.status).toBe("succeeded");
     expect(database.getSessionRuntime("session-attention")).toMatchObject({
       attentionState: "none",
     });
@@ -311,7 +311,7 @@ describe("application snapshot transport", () => {
     });
 
     expect(response.statusCode).toBe(200);
-    expect(response.json()).toMatchObject({
+    expect(response.json().data).toMatchObject({
       serverInstanceId: "server-snapshot",
       replayable: true,
       events: [
@@ -347,7 +347,7 @@ describe("application snapshot transport", () => {
     });
 
     expect(response.statusCode).toBe(200);
-    expect(response.json()).toMatchObject({
+    expect(response.json().data).toMatchObject({
       replayable: false,
       events: [{ sequence: 2, type: "settings.updated" }],
     });
@@ -381,7 +381,7 @@ describe("application snapshot transport", () => {
     });
 
     expect(update.statusCode).toBe(200);
-    expect(snapshot.json().settings["pi-tool-grep"]).toBe(true);
+    expect(snapshot.json().data.settings["pi-tool-grep"]).toBe(true);
   });
 
   it("serves the built official Web entry without exposing the filesystem", async () => {

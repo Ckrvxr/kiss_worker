@@ -1,8 +1,13 @@
-import type { SettingsCommand, SettingsCommandPort } from "./command-ports.js";
+import type {
+  CommandDispatchResult,
+  SettingsCommand,
+  SettingsCommandPort,
+} from "./command-ports.js";
 import type { EventBroadcaster } from "./event-broadcaster.js";
 import type { SessionSettingsTarget } from "./session-ports.js";
 import type { SkillCatalogService } from "./skill-catalog-service.js";
 import type { SettingsStore } from "./storage-ports.js";
+import type { SkillCatalog } from "@kiss-worker/protocol";
 
 type SettingValidator = (value: string | boolean) => boolean;
 
@@ -72,7 +77,9 @@ export class SettingsCommandHandler implements SettingsCommandPort {
     this.#onSettingsUpdated = onSettingsUpdated;
   }
 
-  async dispatch(command: SettingsCommand): Promise<unknown> {
+  async dispatch(
+    command: SettingsCommand,
+  ): Promise<CommandDispatchResult<SettingsCommand>> {
     switch (command.type) {
       case "settings.update":
         return await this.#updateSettings(command.settings);
@@ -103,7 +110,10 @@ export class SettingsCommandHandler implements SettingsCommandPort {
     return { ok: true };
   }
 
-  async #setSkillEnabled(skillId: string, enabled: boolean): Promise<unknown> {
+  async #setSkillEnabled(
+    skillId: string,
+    enabled: boolean,
+  ): Promise<SkillCatalog> {
     if (!this.#skillCatalogService)
       throw new Error("Skill management unavailable");
     const previousEnabled = this.#skillCatalogService.getEnabled(skillId);

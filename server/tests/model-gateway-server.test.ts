@@ -50,7 +50,7 @@ function snapshot(overrides: Partial<SessionSnapshot> = {}): SessionSnapshot {
 class FakeSessions {
   current = snapshot();
 
-  async createSession(): Promise<unknown> {
+  async createSession(): Promise<{ id: string }> {
     this.current = snapshot({
       isStreaming: true,
       executionState: "running",

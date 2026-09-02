@@ -1,4 +1,8 @@
-import type { SessionCommand, SessionCommandPort } from "./command-ports.js";
+import type {
+  CommandDispatchResult,
+  SessionCommand,
+  SessionCommandPort,
+} from "./command-ports.js";
 import type { SessionCommandTarget } from "./session-ports.js";
 
 export class SessionCommandHandler implements SessionCommandPort {
@@ -8,7 +12,9 @@ export class SessionCommandHandler implements SessionCommandPort {
     this.#sessionService = sessionService;
   }
 
-  async dispatch(command: SessionCommand): Promise<unknown> {
+  async dispatch(
+    command: SessionCommand,
+  ): Promise<CommandDispatchResult<SessionCommand>> {
     switch (command.type) {
       case "session.create":
         return await this.#sessionService.createSession({

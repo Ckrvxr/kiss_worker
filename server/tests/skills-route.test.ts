@@ -63,14 +63,14 @@ describe("installed skills transport", () => {
     });
 
     expect(response.statusCode).toBe(200);
-    expect(Value.Check(SkillCatalogSchema, response.json())).toBe(true);
-    expect(response.json()).toMatchObject({
+    expect(Value.Check(SkillCatalogSchema, response.json().data)).toBe(true);
+    expect(response.json().data).toMatchObject({
       groups: [
         { scope: "user", rootPath: userSkillsRoot },
         { scope: "application", rootPath: applicationSkillsRoot, skills: [] },
       ],
     });
-    expect(response.json().groups[0].skills[0]).not.toHaveProperty(
+    expect(response.json().data.groups[0].skills[0]).not.toHaveProperty(
       "skillPathOverride",
     );
   });

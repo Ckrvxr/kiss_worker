@@ -78,7 +78,7 @@ describe("remote HTTP auth", () => {
       payload: { token: pairing.token, deviceName: "Phone", platform: "pwa" },
     });
     expect(exchange.statusCode).toBe(200);
-    const sessionToken = (exchange.json() as { sessionToken: string })
+    const sessionToken = (exchange.json().data as { sessionToken: string })
       .sessionToken;
 
     const status = await app.inject({
@@ -91,7 +91,8 @@ describe("remote HTTP auth", () => {
     });
     expect(status.statusCode).toBe(200);
     expect(
-      (status.json() as { devices: Array<{ name: string }> }).devices[0]?.name,
+      (status.json().data as { devices: Array<{ name: string }> }).devices[0]
+        ?.name,
     ).toBe("Phone");
 
     const queryToken = await app.inject({

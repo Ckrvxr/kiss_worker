@@ -18,10 +18,12 @@ import type {
   McpServerSnapshot,
   McpSnapshot,
   McpTool,
-  OfficialCommand,
 } from "@kiss-worker/protocol";
-
-export type McpCommand = Extract<OfficialCommand, { type: `mcp.${string}` }>;
+import type {
+  CommandDispatchResult,
+  McpCommand,
+  McpCommandPort,
+} from "./command-ports.js";
 
 export interface PersistedMcpServer {
   [key: string]: unknown;
@@ -1033,7 +1035,7 @@ function authStatusFor(
   return "unavailable";
 }
 
-export class McpService {
+export class McpService implements McpCommandPort {
   readonly #configStore: McpConfigStore;
   readonly #secretStore: McpSecretStore;
   readonly #runtime: McpRuntimePort;
@@ -1134,7 +1136,9 @@ export class McpService {
     } satisfies McpSnapshot;
   }
 
-  async dispatch(command: McpCommand): Promise<unknown> {
+  async dispatch(
+    command: McpCommand,
+  ): Promise<CommandDispatchResult<McpCommand>> {
     switch (command.type) {
       case "mcp.server.upsert":
         return this.upsert(command.config);

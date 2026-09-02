@@ -1,18 +1,18 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 
 import {
+  ApiSuccessSchema,
   AuthSessionResponseSchema,
   RemotePairingExchangeRequestSchema,
   RemotePairingExchangeResponseSchema,
-  RequestIdSchema,
   type AuthSessionResponse,
   type ErrorEnvelope,
   type RemotePairingExchangeRequest,
 } from "@kiss-worker/protocol";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { Type, type Static } from "typebox";
-import { Value } from "typebox/value";
 import type { RemoteAuthAuthority } from "../application/remote-device-service.js";
+import { apiErrorEnvelope, apiSuccess } from "./api-response.js";
 
 const BOOTSTRAP_TOKEN_BYTES = 32;
 const SESSION_TOKEN_BYTES = 32;
@@ -134,14 +134,10 @@ function publicError(
   code: ErrorEnvelope["error"]["code"],
   message: string,
 ) {
-  const envelope: ErrorEnvelope = {
-    error: {
-      code,
-      message,
-      requestId: Value.Parse(RequestIdSchema, request.id),
-    },
-  };
-  return reply.code(statusCode).type("application/json").send(envelope);
+  return reply
+    .code(statusCode)
+    .type("application/json")
+    .send(apiErrorEnvelope(request, code, message));
 }
 
 function isAllowedHost(hostHeader: string | undefined): boolean {
@@ -270,7 +266,7 @@ export async function registerLocalAuth(
     {
       schema: {
         body: BootstrapRequestSchema,
-        response: { 200: AuthSessionResponseSchema },
+        response: { 200: ApiSuccessSchema(AuthSessionResponseSchema) },
       },
     },
     async (request, reply) => {
@@ -304,10 +300,10 @@ export async function registerLocalAuth(
         "set-cookie",
         `${SESSION_COOKIE_NAME}=${result.sessionToken}; Path=/; HttpOnly; ${isSecure ? "Secure; " : ""}SameSite=Strict; Max-Age=${result.sessionTtlSeconds}`,
       );
-      return {
+      return apiSuccess(request, {
         authenticated: true,
         sessionToken: result.sessionToken,
-      } satisfies AuthSessionResponse;
+      } satisfies AuthSessionResponse);
     },
   );
 
@@ -331,9 +327,14 @@ export async function registerLocalAuth(
     "/api/auth/session",
     {
       preHandler: requireSession,
-      schema: { response: { 200: AuthSessionResponseSchema } },
+      schema: {
+        response: { 200: ApiSuccessSchema(AuthSessionResponseSchema) },
+      },
     },
-    async () => ({ authenticated: true }) satisfies AuthSessionResponse,
+    async (request) =>
+      apiSuccess(request, {
+        authenticated: true,
+      } satisfies AuthSessionResponse),
   );
 
   return { requireSession };
@@ -460,7 +461,9 @@ export async function registerRemoteAuth(
     {
       schema: {
         body: RemotePairingExchangeRequestSchema,
-        response: { 200: RemotePairingExchangeResponseSchema },
+        response: {
+          200: ApiSuccessSchema(RemotePairingExchangeResponseSchema),
+        },
       },
     },
     async (request, reply) => {
@@ -473,7 +476,7 @@ export async function registerRemoteAuth(
           "set-cookie",
           `kiss_worker_remote_session=${result.sessionToken}; Path=/; HttpOnly; ${isSecure ? "Secure; " : ""}SameSite=Lax; Max-Age=${result.sessionTtlSeconds}`,
         );
-        return result;
+        return apiSuccess(request, result);
       } catch {
         return publicError(
           request,
@@ -506,9 +509,14 @@ export async function registerRemoteAuth(
     "/api/auth/session",
     {
       preHandler: requireSession,
-      schema: { response: { 200: AuthSessionResponseSchema } },
+      schema: {
+        response: { 200: ApiSuccessSchema(AuthSessionResponseSchema) },
+      },
     },
-    async () => ({ authenticated: true }) satisfies AuthSessionResponse,
+    async (request) =>
+      apiSuccess(request, {
+        authenticated: true,
+      } satisfies AuthSessionResponse),
   );
 
   return { requireSession };

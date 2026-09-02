@@ -2,6 +2,10 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 import type { AgentEvent } from "../src/client/agent-contract";
 import { NetworkAgentClient } from "../src/client/network-client";
 
+function success(data: unknown): unknown {
+  return { data, meta: { requestId: "test-request" } };
+}
+
 describe("NetworkAgentClient", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
@@ -18,32 +22,34 @@ describe("NetworkAgentClient", () => {
           return {
             ok: true,
             status: 200,
-            json: async () => ({
-              authenticated: true,
-              deviceId: "device-test",
-              sessionToken: "a".repeat(43),
-              sessionTtlSeconds: 3600,
-            }),
+            json: async () =>
+              success({
+                authenticated: true,
+                deviceId: "device-test",
+                sessionToken: "a".repeat(43),
+                sessionTtlSeconds: 3600,
+              }),
           };
         }
         if (String(url).includes("/api/snapshot")) {
           return {
             ok: true,
             status: 200,
-            json: async () => ({
-              serverInstanceId: "srv-pair",
-              stateRevision: 0,
-              eventSequence: 0,
-              recentSessions: { items: [], nextCursor: null },
-              settings: {},
-              modelCatalog: {
-                providers: [],
-                providerPresets: [],
-                models: [],
-                availableModels: [],
-              },
-              runtime: { activeSessionIds: [] },
-            }),
+            json: async () =>
+              success({
+                serverInstanceId: "srv-pair",
+                stateRevision: 0,
+                eventSequence: 0,
+                recentSessions: { items: [], nextCursor: null },
+                settings: {},
+                modelCatalog: {
+                  providers: [],
+                  providerPresets: [],
+                  models: [],
+                  availableModels: [],
+                },
+                runtime: { activeSessionIds: [] },
+              }),
           };
         }
         return { ok: false, status: 404, json: async () => ({}) };
@@ -77,52 +83,54 @@ describe("NetworkAgentClient", () => {
           return {
             ok: true,
             status: 200,
-            json: async () => ({ authenticated: true }),
+            json: async () => success({ authenticated: true }),
           };
         }
         if (urlStr.includes("/api/snapshot")) {
           return {
             ok: true,
             status: 200,
-            json: async () => ({
-              serverInstanceId: "srv-1",
-              stateRevision: 1,
-              eventSequence: 5,
-              recentSessions: { items: [], nextCursor: null },
-              settings: { "ui.theme": "dark" },
-              modelCatalog: {
-                providers: [],
-                providerPresets: [],
-                models: [],
-                availableModels: [],
-              },
-              runtime: { activeSessionIds: [] },
-            }),
+            json: async () =>
+              success({
+                serverInstanceId: "srv-1",
+                stateRevision: 1,
+                eventSequence: 5,
+                recentSessions: { items: [], nextCursor: null },
+                settings: { "ui.theme": "dark" },
+                modelCatalog: {
+                  providers: [],
+                  providerPresets: [],
+                  models: [],
+                  availableModels: [],
+                },
+                runtime: { activeSessionIds: [] },
+              }),
           };
         }
         if (urlStr.includes("/api/sessions") && init?.method === "GET") {
           return {
             ok: true,
             status: 200,
-            json: async () => ({
-              items: [
-                {
-                  id: "sess-1",
-                  title: "Test Task",
-                  cwd: "/project",
-                  updatedAt: "2026-08-29T00:00:00Z",
-                  isStreaming: false,
-                },
-              ],
-              nextCursor: null,
-            }),
+            json: async () =>
+              success({
+                items: [
+                  {
+                    id: "sess-1",
+                    title: "Test Task",
+                    cwd: "/project",
+                    updatedAt: "2026-08-29T00:00:00Z",
+                    isStreaming: false,
+                  },
+                ],
+                nextCursor: null,
+              }),
           };
         }
         if (urlStr.includes("/api/folder/suggest")) {
           return {
             ok: true,
             status: 200,
-            json: async () => ({ suggestedFolder: "/suggested/path" }),
+            json: async () => success({ suggestedFolder: "/suggested/path" }),
           };
         }
         if (urlStr.includes("/api/commands") && init?.method === "POST") {
@@ -131,12 +139,13 @@ describe("NetworkAgentClient", () => {
           return {
             ok: true,
             status: 200,
-            json: async () => ({
-              clientCommandId: body.clientCommandId,
-              state: "succeeded",
-              acceptedRevision: 2,
-              result: { ok: true, dispatch: "direct" },
-            }),
+            json: async () =>
+              success({
+                clientCommandId: body.clientCommandId,
+                status: "succeeded",
+                stateRevision: 2,
+                result: { ok: true, dispatch: "direct" },
+              }),
           };
         }
         return {
@@ -254,18 +263,19 @@ describe("NetworkAgentClient", () => {
           return {
             ok: true,
             status: 200,
-            json: async () => contextSnapshot,
+            json: async () => success(contextSnapshot),
           };
         }
         return {
           ok: true,
           status: 200,
-          json: async () => ({
-            clientCommandId: "context-command",
-            state: "succeeded",
-            acceptedRevision: 1,
-            result: { ok: true },
-          }),
+          json: async () =>
+            success({
+              clientCommandId: "context-command",
+              status: "succeeded",
+              stateRevision: 1,
+              result: { ok: true },
+            }),
         };
       },
     ) as unknown as typeof fetch;
@@ -312,18 +322,23 @@ describe("NetworkAgentClient", () => {
     globalThis.fetch = vi.fn(
       async (url: RequestInfo | URL, init?: RequestInit) => {
         if (String(url).endsWith("/api/skills")) {
-          return { ok: true, status: 200, json: async () => catalog };
+          return {
+            ok: true,
+            status: 200,
+            json: async () => success(catalog),
+          };
         }
         postedCommand = JSON.parse(String(init?.body));
         return {
           ok: true,
           status: 200,
-          json: async () => ({
-            clientCommandId: "cmd-test",
-            state: "succeeded",
-            acceptedRevision: 1,
-            result: catalog,
-          }),
+          json: async () =>
+            success({
+              clientCommandId: "cmd-test",
+              status: "succeeded",
+              stateRevision: 1,
+              result: catalog,
+            }),
         };
       },
     ) as unknown as typeof fetch;
@@ -369,12 +384,13 @@ describe("NetworkAgentClient", () => {
         return {
           ok: true,
           status: 200,
-          json: async () => ({
-            clientCommandId: "cmd-test",
-            state: "succeeded",
-            acceptedRevision: 1,
-            result: catalog,
-          }),
+          json: async () =>
+            success({
+              clientCommandId: "cmd-test",
+              status: "succeeded",
+              stateRevision: 1,
+              result: catalog,
+            }),
         };
       },
     ) as unknown as typeof fetch;
@@ -404,12 +420,13 @@ describe("NetworkAgentClient", () => {
         return {
           ok: true,
           status: 200,
-          json: async () => ({
-            clientCommandId: "cmd-test",
-            state: "succeeded",
-            acceptedRevision: 1,
-            result: catalog,
-          }),
+          json: async () =>
+            success({
+              clientCommandId: "cmd-test",
+              status: "succeeded",
+              stateRevision: 1,
+              result: catalog,
+            }),
         };
       },
     ) as unknown as typeof fetch;
@@ -447,12 +464,13 @@ describe("NetworkAgentClient", () => {
         return {
           ok: true,
           status: 200,
-          json: async () => ({
-            clientCommandId: "cmd-test",
-            state: "succeeded",
-            acceptedRevision: 1,
-            result: catalog,
-          }),
+          json: async () =>
+            success({
+              clientCommandId: "cmd-test",
+              status: "succeeded",
+              stateRevision: 1,
+              result: catalog,
+            }),
         };
       },
     ) as unknown as typeof fetch;
@@ -483,12 +501,13 @@ describe("NetworkAgentClient", () => {
         return {
           ok: true,
           status: 200,
-          json: async () => ({
-            clientCommandId: "cmd-test",
-            state: "succeeded",
-            acceptedRevision: 1,
-            result: catalog,
-          }),
+          json: async () =>
+            success({
+              clientCommandId: "cmd-test",
+              status: "succeeded",
+              stateRevision: 1,
+              result: catalog,
+            }),
         };
       },
     ) as unknown as typeof fetch;
@@ -511,43 +530,44 @@ describe("NetworkAgentClient", () => {
         return {
           ok: true,
           status: 200,
-          json: async () => ({
-            clientCommandId: "cmd-test",
-            state: "succeeded",
-            acceptedRevision: 1,
-            result: {
-              cwd: "/project",
-              model: {
-                provider: "openrouter",
-                id: "openai/o3-mini",
-                name: "o3-mini",
-                reasoning: true,
-                thinkingLevels: ["off", "low", "high"],
-                input: ["text"],
-              },
-              thinkingLevel: "high",
-              history: {
-                messages: [
+          json: async () =>
+            success({
+              clientCommandId: "cmd-test",
+              status: "succeeded",
+              stateRevision: 1,
+              result: {
+                cwd: "/project",
+                model: {
+                  provider: "openrouter",
+                  id: "openai/o3-mini",
+                  name: "o3-mini",
+                  reasoning: true,
+                  thinkingLevels: ["off", "low", "high"],
+                  input: ["text"],
+                },
+                thinkingLevel: "high",
+                history: {
+                  messages: [
+                    {
+                      role: "user",
+                      content: "历史问题",
+                      createdAt: "2026-08-29T15:18:00.000Z",
+                    },
+                  ],
+                },
+                queue: [
                   {
-                    role: "user",
-                    content: "历史问题",
-                    createdAt: "2026-08-29T15:18:00.000Z",
+                    sessionId: "sess-1",
+                    turnId: "turn-queued",
+                    message: "排队操作",
+                    mode: "queue",
+                    status: "queued",
+                    createdAt: "2026-08-29T15:19:00.000Z",
+                    updatedAt: "2026-08-29T15:19:00.000Z",
                   },
                 ],
               },
-              queue: [
-                {
-                  sessionId: "sess-1",
-                  turnId: "turn-queued",
-                  message: "排队操作",
-                  mode: "queue",
-                  status: "queued",
-                  createdAt: "2026-08-29T15:19:00.000Z",
-                  updatedAt: "2026-08-29T15:19:00.000Z",
-                },
-              ],
-            },
-          }),
+            }),
         };
       },
     ) as unknown as typeof fetch;
@@ -582,28 +602,29 @@ describe("NetworkAgentClient", () => {
         return {
           ok: true,
           status: 200,
-          json: async () => ({
-            clientCommandId: "cmd-test",
-            state: "succeeded",
-            acceptedRevision: 1,
-            result: {
-              cwd: "/project",
-              history: { messages: [] },
-              isStreaming: true,
-              executionState: "running",
-              attentionState: "none",
-              activeTurnId: "turn-live",
-              liveTurn: {
-                turnId: "turn-live",
-                prompt: "继续执行",
-                status: "running",
-                content: "已经输出",
-                thinking: "正在思考",
-                tools: [],
+          json: async () =>
+            success({
+              clientCommandId: "cmd-test",
+              status: "succeeded",
+              stateRevision: 1,
+              result: {
+                cwd: "/project",
+                history: { messages: [] },
+                isStreaming: true,
+                executionState: "running",
+                attentionState: "none",
+                activeTurnId: "turn-live",
+                liveTurn: {
+                  turnId: "turn-live",
+                  prompt: "继续执行",
+                  status: "running",
+                  content: "已经输出",
+                  thinking: "正在思考",
+                  tools: [],
+                },
+                queue: [],
               },
-              queue: [],
-            },
-          }),
+            }),
         };
       },
     ) as unknown as typeof fetch;
@@ -661,26 +682,27 @@ describe("NetworkAgentClient", () => {
     globalThis.fetch = vi.fn(async (url: RequestInfo | URL) => {
       const path = String(url);
       if (path.includes("/api/auth/session")) {
-        return { ok: true, status: 200, json: async () => ({}) };
+        return { ok: true, status: 200, json: async () => success({}) };
       }
       if (path.includes("/api/snapshot")) {
         return {
           ok: true,
           status: 200,
-          json: async () => ({
-            serverInstanceId: "srv-queue",
-            stateRevision: 0,
-            eventSequence: 0,
-            recentSessions: { items: [], nextCursor: null },
-            settings: {},
-            modelCatalog: {
-              providers: [],
-              providerPresets: [],
-              models: [],
-              availableModels: [],
-            },
-            runtime: { activeSessionIds: [] },
-          }),
+          json: async () =>
+            success({
+              serverInstanceId: "srv-queue",
+              stateRevision: 0,
+              eventSequence: 0,
+              recentSessions: { items: [], nextCursor: null },
+              settings: {},
+              modelCatalog: {
+                providers: [],
+                providerPresets: [],
+                models: [],
+                availableModels: [],
+              },
+              runtime: { activeSessionIds: [] },
+            }),
         };
       }
       return { ok: false, status: 404, json: async () => ({}) };
@@ -773,65 +795,67 @@ describe("NetworkAgentClient", () => {
     const fetchMock = vi.fn(async (url: RequestInfo | URL) => {
       const path = String(url);
       if (path.includes("/api/auth/session")) {
-        return { ok: true, status: 200, json: async () => ({}) };
+        return { ok: true, status: 200, json: async () => success({}) };
       }
       if (path.includes("/api/snapshot")) {
         snapshotCalls += 1;
         return {
           ok: true,
           status: 200,
-          json: async () => ({
-            serverInstanceId: "srv-1",
-            stateRevision: 1,
-            eventSequence: snapshotCalls === 1 ? 5 : 7,
-            recentSessions: { items: [], nextCursor: null },
-            settings: {},
-            modelCatalog: {
-              providers: [],
-              providerPresets: [],
-              models: [],
-              availableModels: [],
-            },
-            runtime: { activeSessionIds: [] },
-          }),
+          json: async () =>
+            success({
+              serverInstanceId: "srv-1",
+              stateRevision: 1,
+              eventSequence: snapshotCalls === 1 ? 5 : 7,
+              recentSessions: { items: [], nextCursor: null },
+              settings: {},
+              modelCatalog: {
+                providers: [],
+                providerPresets: [],
+                models: [],
+                availableModels: [],
+              },
+              runtime: { activeSessionIds: [] },
+            }),
         };
       }
       if (path.includes("/api/events/recent/5")) {
         return {
           ok: true,
           status: 200,
-          json: async () => ({
-            serverInstanceId: "srv-1",
-            replayable: true,
-            events: [
-              {
-                serverInstanceId: "srv-1",
-                sequence: 6,
-                stateRevision: 1,
-                eventId: "server-event-6",
-                type: "agent.event",
-                payload: {
-                  type: "agent_start",
-                  sessionId: "sess-1",
-                  turnId: "turn-1",
-                  eventId: "agent-start",
+          json: async () =>
+            success({
+              serverInstanceId: "srv-1",
+              replayable: true,
+              events: [
+                {
+                  serverInstanceId: "srv-1",
+                  sequence: 6,
+                  stateRevision: 1,
+                  eventId: "server-event-6",
+                  type: "agent.event",
+                  payload: {
+                    type: "agent_start",
+                    sessionId: "sess-1",
+                    turnId: "turn-1",
+                    eventId: "agent-start",
+                  },
                 },
-              },
-              {
-                serverInstanceId: "srv-1",
-                sequence: 7,
-                stateRevision: 1,
-                eventId: "server-event-7",
-                type: "agent.event",
-                payload: {
-                  type: "agent_end",
-                  sessionId: "sess-1",
-                  turnId: "turn-1",
-                  eventId: "agent-end",
+                {
+                  serverInstanceId: "srv-1",
+                  sequence: 7,
+                  stateRevision: 1,
+                  eventId: "server-event-7",
+                  type: "agent.event",
+                  payload: {
+                    type: "agent_end",
+                    sessionId: "sess-1",
+                    turnId: "turn-1",
+                    eventId: "agent-end",
+                  },
                 },
-              },
-            ],
-          }),
+              ],
+            }),
         };
       }
       return { ok: false, status: 404, json: async () => ({}) };
@@ -905,26 +929,27 @@ describe("NetworkAgentClient", () => {
     globalThis.fetch = vi.fn(async (url: RequestInfo | URL) => {
       const path = String(url);
       if (path.includes("/api/auth/session")) {
-        return { ok: true, status: 200, json: async () => ({}) };
+        return { ok: true, status: 200, json: async () => success({}) };
       }
       if (path.includes("/api/snapshot")) {
         return {
           ok: true,
           status: 200,
-          json: async () => ({
-            serverInstanceId: "srv-1",
-            stateRevision: 0,
-            eventSequence: 0,
-            recentSessions: { items: [], nextCursor: null },
-            settings: {},
-            modelCatalog: {
-              providers: [],
-              providerPresets: [],
-              models: [],
-              availableModels: [],
-            },
-            runtime: { activeSessionIds: [] },
-          }),
+          json: async () =>
+            success({
+              serverInstanceId: "srv-1",
+              stateRevision: 0,
+              eventSequence: 0,
+              recentSessions: { items: [], nextCursor: null },
+              settings: {},
+              modelCatalog: {
+                providers: [],
+                providerPresets: [],
+                models: [],
+                availableModels: [],
+              },
+              runtime: { activeSessionIds: [] },
+            }),
         };
       }
       return { ok: false, status: 404, json: async () => ({}) };
@@ -960,12 +985,13 @@ describe("NetworkAgentClient", () => {
         return {
           ok: true,
           status: 200,
-          json: async () => ({
-            clientCommandId: "cmd-test",
-            state: "succeeded",
-            acceptedRevision: 1,
-            result: catalog,
-          }),
+          json: async () =>
+            success({
+              clientCommandId: "cmd-test",
+              status: "succeeded",
+              stateRevision: 1,
+              result: catalog,
+            }),
         };
       },
     ) as unknown as typeof fetch;

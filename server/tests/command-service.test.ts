@@ -67,7 +67,7 @@ describe("command service idempotency and receipts", () => {
       },
     });
 
-    expect(receipt.state).toBe("succeeded");
+    expect(receipt.status).toBe("succeeded");
     expect(modelController.setProviderOrder).toHaveBeenCalledWith([
       "ollama",
       "openrouter",
@@ -123,7 +123,7 @@ describe("command service idempotency and receipts", () => {
       },
     });
 
-    expect(receipt.state).toBe("succeeded");
+    expect(receipt.status).toBe("succeeded");
     expect(modelController.setModelOrder).toHaveBeenCalledWith(
       "openrouter",
       "manual",
@@ -170,7 +170,7 @@ describe("command service idempotency and receipts", () => {
       },
     });
 
-    expect(receipt.state).toBe("succeeded");
+    expect(receipt.status).toBe("succeeded");
     expect(modelController.deleteModel).toHaveBeenCalledWith(
       "openrouter",
       "gpt-2",
@@ -213,7 +213,7 @@ describe("command service idempotency and receipts", () => {
       },
     });
 
-    expect(receipt.state).toBe("succeeded");
+    expect(receipt.status).toBe("succeeded");
     expect(modelController.deleteBuiltinProvider).toHaveBeenCalledWith(
       "openrouter",
     );
@@ -249,7 +249,7 @@ describe("command service idempotency and receipts", () => {
       },
     });
 
-    expect(receipt.state).toBe("succeeded");
+    expect(receipt.status).toBe("succeeded");
     expect((receipt as any).result).toBe("current-api-key");
     expect(db.getCommandReceipt("cmd-provider-api-key")?.resultJson).toBeNull();
     await registry.dispose();
@@ -284,7 +284,7 @@ describe("command service idempotency and receipts", () => {
       },
     });
 
-    expect(receipt.state).toBe("succeeded");
+    expect(receipt.status).toBe("succeeded");
     expect((receipt as any).result).toBe(15);
     expect(
       db.getCommandReceipt("cmd-provider-api-key-length")?.resultJson,
@@ -333,7 +333,7 @@ describe("command service idempotency and receipts", () => {
         cwd: "/tmp/project",
       },
     });
-    expect(createReceipt.state).toBe("succeeded");
+    expect(createReceipt.status).toBe("succeeded");
 
     const updateReceipt = await commandService.execute({
       clientCommandId: "cmd-model-update",
@@ -345,7 +345,7 @@ describe("command service idempotency and receipts", () => {
       },
     });
 
-    expect(updateReceipt.state).toBe("succeeded");
+    expect(updateReceipt.status).toBe("succeeded");
     expect(selectedModel).toEqual({
       provider: "ollama-cloud",
       model: "nemotron-3-nano:30b",
@@ -390,7 +390,7 @@ describe("command service idempotency and receipts", () => {
       },
     });
 
-    expect(receipt1.state).toBe("succeeded");
+    expect(receipt1.status).toBe("succeeded");
     expect(receipt1.clientCommandId).toBe("cmd-123");
     const sessionId = (receipt1 as any).result.id;
     expect(sessionId).toBeDefined();
@@ -405,7 +405,7 @@ describe("command service idempotency and receipts", () => {
       },
     });
 
-    expect(receipt2.state).toBe("succeeded");
+    expect(receipt2.status).toBe("succeeded");
     expect((receipt2 as any).result.id).toBe(sessionId);
 
     // Call with same commandId but differing payload -> conflict
@@ -418,7 +418,7 @@ describe("command service idempotency and receipts", () => {
       },
     });
 
-    expect(receipt3.state).toBe("failed");
+    expect(receipt3.status).toBe("failed");
     expect((receipt3 as any).error.code).toBe("CONFLICT");
   });
 
@@ -459,7 +459,7 @@ describe("command service idempotency and receipts", () => {
       },
     });
 
-    expect(createReceipt.state).toBe("succeeded");
+    expect(createReceipt.status).toBe("succeeded");
     expect((createReceipt as any).result.id).toBe("custom-session-123");
 
     // Open the same session that is already active in registry
@@ -472,7 +472,7 @@ describe("command service idempotency and receipts", () => {
       },
     });
 
-    expect(openReceipt.state).toBe("succeeded");
+    expect(openReceipt.status).toBe("succeeded");
     expect((openReceipt as any).result.id).toBe("custom-session-123");
   });
 
@@ -517,7 +517,7 @@ describe("command service idempotency and receipts", () => {
       },
     });
 
-    expect(createReceipt.state).toBe("succeeded");
+    expect(createReceipt.status).toBe("succeeded");
 
     const settingsReceipt = await commandService.execute({
       clientCommandId: "cmd-tool-settings",
@@ -533,7 +533,7 @@ describe("command service idempotency and receipts", () => {
       },
     });
 
-    expect(settingsReceipt.state).toBe("succeeded");
+    expect(settingsReceipt.status).toBe("succeeded");
     expect(activeToolNames).toEqual(["read", "grep"]);
     await registry.dispose();
   });

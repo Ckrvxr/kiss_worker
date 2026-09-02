@@ -22,6 +22,7 @@
 
 - Node Core 本地入口默认只监听 `127.0.0.1`；远程入口只在 EasyTier 虚拟 IP 上监听，并要求已配对设备认证，不开放公网裸端口。
 - 业务请求只走 HTTP JSON + WebSocket；QWebChannel 只保留 `nativeShell` 原生能力。
+- 官方 `/api/*` HTTP 成功响应统一为 `{ data, meta.requestId }`，错误统一为 `{ error: { code, message, requestId } }`；OpenAI Gateway、MCP 和 WebSocket 保持各自标准协议。
 - 所有外部输入在 protocol 或应用边界校验；API 不返回 Pi SDK 对象、SQLite 行、本地密钥或内部堆栈。
 - snapshot 是初始化权威，事件按 sequence 处理；断线、缺口和重启必须重新同步。
 - 远程设备使用 5 分钟一次性 pairing token 和 30 天 session token；撤销后立即拒绝业务 API 和 WebSocket。
@@ -61,7 +62,7 @@
 
 ## 验证入口
 
-- 运行时和启动边界：[server/src/main.ts](../server/src/main.ts)、[server/src/transport/http-server.ts](../server/src/transport/http-server.ts)。
+- 运行时和启动边界：[server/src/main.ts](../server/src/main.ts)、[server/src/transport/http-server.ts](../server/src/transport/http-server.ts)、[server/src/transport/http/routes.ts](../server/src/transport/http/routes.ts)。
 - 协议和命令边界：[packages/protocol/src/index.ts](../packages/protocol/src/index.ts)。
 - 窗口和响应式：[qt/src/main.cpp](../qt/src/main.cpp)、[web/src/ui/styles/global.css](../web/src/ui/styles/global.css)。
 - 队列、计划和 MCP：`server/tests/session-queue-service.test.ts`、`server/tests/scheduled-task-service.test.ts`、`server/tests/internal-mcp-server.test.ts`、`server/tests/mcp-service.test.ts`、`web/tests/capabilities-view.test.tsx`。

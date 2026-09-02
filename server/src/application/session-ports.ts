@@ -12,9 +12,13 @@ import type {
   OpenSessionOptions,
 } from "./session-service.js";
 
+export interface SessionCreationTarget {
+  createSession(options: CreateSessionOptions): Promise<{ id?: string }>;
+}
+
 export interface SessionCommandTarget {
-  createSession(options: CreateSessionOptions): Promise<unknown>;
-  openSession(options: OpenSessionOptions): Promise<unknown>;
+  createSession(options: CreateSessionOptions): Promise<SessionSnapshot>;
+  openSession(options: OpenSessionOptions): Promise<SessionSnapshot>;
   prompt(
     sessionId: SessionId,
     turnId: TurnId,
