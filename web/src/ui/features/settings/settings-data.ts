@@ -1,4 +1,5 @@
 import type { Translate } from "../../../i18n/i18n";
+import { THEME_SETTING_OPTIONS } from "../../theme/theme";
 
 export type SettingsGroupId = "ui" | "model" | "environment";
 
@@ -136,7 +137,7 @@ export const settingsGroups: readonly SettingsGroup[] = [
         description: "管理主题和引导提示。",
         group: "ui",
         controls: [
-          settingsControls.select("theme", "主题", ["creamGreen", "system"]),
+          settingsControls.select("theme", "主题", THEME_SETTING_OPTIONS),
           settingsControls.toggle("show-tips", "显示操作提示", true),
         ],
         sections: [
@@ -311,6 +312,22 @@ const optionKeyByValue: Record<string, string> = {
   default: "default",
   system: "followSystem",
   creamGreen: "creamGreen",
+  "gray-light": "grayLight",
+  "gray-dark": "grayDark",
+  "blue-light": "blueLight",
+  "blue-dark": "blueDark",
+  "red-light": "redLight",
+  "red-dark": "redDark",
+  "amber-light": "amberLight",
+  "amber-dark": "amberDark",
+  "green-light": "greenLight",
+  "green-dark": "greenDark",
+  "teal-light": "tealLight",
+  "teal-dark": "tealDark",
+  "purple-light": "purpleLight",
+  "purple-dark": "purpleDark",
+  "pink-light": "pinkLight",
+  "pink-dark": "pinkDark",
   comfortable: "comfortable",
   compact: "compact",
   home: "home",

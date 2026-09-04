@@ -11,6 +11,7 @@ import { StatisticsSummary } from "./StatisticsSummary";
 import { StatisticsTrendCard } from "./StatisticsTrendCard";
 import { StatisticsPlanPanel } from "./StatisticsPlanPanel";
 import type { ActivityGrouping, TrendRange } from "./statistics-data";
+import { PageHeader, SegmentedControl } from "../../components/primitives";
 
 type StatisticsViewProps = {
   agentBridge?: Pick<AgentClient, "getStatistics" | "loadSettings">;
@@ -37,39 +38,27 @@ export function StatisticsView(props: StatisticsViewProps = {}) {
   return (
     <main class="statistics-view" aria-labelledby="statistics-title">
       <div class="statistics-view__content">
-        <header class="statistics-view__header">
-          <p class="statistics-view__eyebrow">{t("statistics.eyebrow")}</p>
-          <div class="statistics-view__title-row">
-            <h1 id="statistics-title">{t("statistics.title")}</h1>
-            <nav
-              aria-label={t("statistics.viewNavigation")}
-              class="statistics-view__tabs"
-            >
-              <button
-                aria-pressed={activeView() === "usage"}
-                class="statistics-view__tab"
-                classList={{
-                  "statistics-view__tab--active": activeView() === "usage",
-                }}
-                type="button"
-                onClick={() => setActiveView("usage")}
-              >
-                {t("statistics.usageTab")}
-              </button>
-              <button
-                aria-pressed={activeView() === "plan"}
-                class="statistics-view__tab"
-                classList={{
-                  "statistics-view__tab--active": activeView() === "plan",
-                }}
-                type="button"
-                onClick={() => setActiveView("plan")}
-              >
-                {t("statistics.planTab")}
-              </button>
-            </nav>
-          </div>
-        </header>
+        <PageHeader
+          class="statistics-view__header"
+          eyebrow={t("statistics.eyebrow")}
+          id="statistics-title"
+          title={t("statistics.title")}
+        >
+          <nav
+            aria-label={t("statistics.viewNavigation")}
+            class="statistics-view__tabs"
+          >
+            <SegmentedControl
+              ariaLabel={t("statistics.viewNavigation")}
+              options={[
+                { label: t("statistics.usageTab"), value: "usage" },
+                { label: t("statistics.planTab"), value: "plan" },
+              ]}
+              value={activeView()}
+              onChange={(value) => setActiveView(value)}
+            />
+          </nav>
+        </PageHeader>
 
         <Show
           when={activeView() === "usage"}

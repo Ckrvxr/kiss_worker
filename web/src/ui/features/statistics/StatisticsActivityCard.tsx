@@ -8,6 +8,7 @@ import {
   heatmapRows,
   type ActivityGrouping,
 } from "./statistics-data";
+import { SegmentedControl } from "../../components/primitives";
 
 type StatisticsActivityCardProps = {
   grouping: Accessor<ActivityGrouping>;
@@ -34,26 +35,14 @@ export function StatisticsActivityCard(props: StatisticsActivityCardProps) {
     >
       <header class="statistics-card__header">
         <h2 id="statistics-activity-title">{t("statistics.activityTitle")}</h2>
-        <div
-          aria-label={t("statistics.activityNavigation")}
+        <SegmentedControl
           class="statistics-segmented-control"
-          role="group"
-        >
-          <For each={groupings()}>
-            {([grouping, label]) => (
-              <button
-                aria-pressed={props.grouping() === grouping}
-                class="statistics-segmented-control__button"
-                classList={{ "is-active": props.grouping() === grouping }}
-                disabled={!hasData()}
-                type="button"
-                onClick={() => props.onGroupingChange(grouping)}
-              >
-                {label}
-              </button>
-            )}
-          </For>
-        </div>
+          ariaLabel={t("statistics.activityNavigation")}
+          disabled={!hasData()}
+          options={groupings().map(([value, label]) => ({ value, label }))}
+          value={props.grouping()}
+          onChange={props.onGroupingChange}
+        />
       </header>
       {hasData() ? (
         <div

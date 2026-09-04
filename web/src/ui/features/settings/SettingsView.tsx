@@ -1,5 +1,6 @@
 import { For, Show, createSignal, onMount } from "solid-js";
 import { Icon } from "../../components/Icon";
+import { Button, PageHeader } from "../../components/primitives";
 import { useI18n, type LocalePreference } from "../../../i18n/i18n";
 import {
   defaultSettingsEntryId,
@@ -20,6 +21,7 @@ import {
   type SettingsValues,
 } from "./settings-state";
 import { SettingsSelect } from "./SettingsSelect";
+import { SettingsThemePicker } from "./SettingsThemePicker";
 import { ModelAccessPanel } from "./ModelAccessPanel";
 import { AppUpdatePanel } from "./AppUpdatePanel";
 import { EnvironmentIntegrityPanel } from "./EnvironmentIntegrityPanel";
@@ -111,12 +113,22 @@ function SettingsControlRow(props: {
 }) {
   const { t } = useI18n();
   return (
-    <div class="settings-control-row">
+    <div
+      class="settings-control-row"
+      classList={{
+        "settings-control-row--theme": props.control.id === "theme",
+      }}
+    >
       <div class="settings-control-row__copy">
         <strong>{props.control.label}</strong>
         <span>{props.control.description}</span>
       </div>
-      <div class="settings-control-row__control">
+      <div
+        class="settings-control-row__control"
+        classList={{
+          "settings-control-row__control--theme": props.control.id === "theme",
+        }}
+      >
         <Show when={props.control.kind === "toggle"}>
           <label class="settings-toggle">
             <span class="sr-only">{props.control.label}</span>
@@ -135,6 +147,13 @@ function SettingsControlRow(props: {
             value={props.value}
             onChange={props.onChange}
           />
+          <Show when={props.control.id === "theme"}>
+            <SettingsThemePicker
+              control={props.control}
+              value={props.value}
+              onChange={props.onChange}
+            />
+          </Show>
         </Show>
         <Show when={props.control.kind === "text"}>
           <label>
@@ -150,13 +169,14 @@ function SettingsControlRow(props: {
           </label>
         </Show>
         <Show when={props.control.kind === "action"}>
-          <button
+          <Button
             class="settings-action"
+            size="sm"
             type="button"
             onClick={props.onAction}
           >
             {props.control.actionLabel ?? t("settings.action.default")}
-          </button>
+          </Button>
         </Show>
       </div>
     </div>
@@ -330,18 +350,15 @@ export function SettingsView(props: SettingsViewProps) {
 
   return (
     <main class="settings-view">
-      <header class="settings-view__header">
-        <div>
-          <h1>{t("settings.title")}</h1>
-          <Show
-            when={entry()?.id === "oauth-api"}
-            fallback={
-              <p class="settings-view__subtitle">{t("settings.subtitle")}</p>
-            }
-          >
-            <p class="settings-view__subtitle">{t("settings.modelSubtitle")}</p>
-          </Show>
-        </div>
+      <PageHeader
+        class="settings-view__header"
+        description={
+          entry()?.id === "oauth-api"
+            ? t("settings.modelSubtitle")
+            : t("settings.subtitle")
+        }
+        title={t("settings.title")}
+      >
         <Show when={feedback()}>
           {(message) => (
             <p
@@ -354,7 +371,7 @@ export function SettingsView(props: SettingsViewProps) {
             </p>
           )}
         </Show>
-      </header>
+      </PageHeader>
 
       <div class="settings-view__layout">
         <nav aria-label={t("settings.navigation")} class="settings-view__nav">

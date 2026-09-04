@@ -2,6 +2,7 @@ import { For, Match, Switch, createSignal } from "solid-js";
 import type { AgentClient } from "../../../client/agent-contract";
 import { useI18n } from "../../../i18n/i18n";
 import { Icon } from "../../components/Icon";
+import { PageHeader } from "../../components/primitives";
 import { CapabilityAnalysisPanel } from "./CapabilityAnalysisPanel";
 import { CapabilityEmptyState } from "./CapabilityEmptyState";
 import { capabilityTabs, type CapabilityTab } from "./capabilities-data";
@@ -36,21 +37,22 @@ export function CapabilitiesView(props: CapabilitiesViewProps) {
 
   return (
     <main class="capabilities-view" aria-labelledby="capabilities-title">
-      <header class="capabilities-view__header">
-        <div class="capabilities-view__title-copy">
-          <p class="capabilities-view__eyebrow">
+      <PageHeader
+        class="capabilities-view__header"
+        description={t("capabilities.subtitle")}
+        eyebrow={
+          <span class="capabilities-view__eyebrow">
             <Icon name="sparkle-highlight" size={15} />
             <span>{t("capabilities.eyebrow")}</span>
-          </p>
-          <h1 id="capabilities-title">{t("capabilities.title")}</h1>
-          <p class="capabilities-view__subtitle">
-            {t("capabilities.subtitle")}
-          </p>
-        </div>
+          </span>
+        }
+        id="capabilities-title"
+        title={t("capabilities.title")}
+      >
         <div class="capabilities-view__header-mark" aria-hidden="true">
           <Icon name="spark" size={29} />
         </div>
-      </header>
+      </PageHeader>
 
       <nav
         aria-label={t("capabilities.navigation")}

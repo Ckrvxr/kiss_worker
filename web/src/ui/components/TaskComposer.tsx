@@ -7,6 +7,7 @@ import {
   type TaskComposerProps,
 } from "./use-task-composer";
 import { Icon } from "./Icon";
+import { Button } from "./primitives";
 import { useI18n } from "../../i18n/i18n";
 
 export type {
@@ -169,7 +170,7 @@ export function TaskComposer(props: TaskComposerProps) {
               </div>
             </Show>
 
-            <button
+            <Button
               aria-label={actionLabel()}
               class={`send-button${isAbortAction() ? " send-button--stop" : ""}`}
               disabled={
@@ -179,12 +180,13 @@ export function TaskComposer(props: TaskComposerProps) {
               }
               title={actionLabel()}
               type={isAbortAction() ? "button" : "submit"}
+              variant="primary"
               onClick={() => {
                 if (isAbortAction()) props.onAbort?.();
               }}
             >
               <Icon name={isAbortAction() ? "square" : "arrow-up"} size={21} />
-            </button>
+            </Button>
           </div>
 
           <label class="sr-only" for="task-prompt">

@@ -187,6 +187,28 @@ describe("SettingsView", () => {
     ).toContain("主题：跟随系统");
   });
 
+  it("shows all sixteen visual theme presets in the appearance picker", () => {
+    const view = renderSettings("appearance");
+
+    const presets = view.container.querySelectorAll(
+      ".settings-theme-picker__button",
+    );
+    expect(presets).toHaveLength(16);
+    expect(
+      Array.from(presets).filter(
+        (preset) => preset.getAttribute("data-color-mode") === "light",
+      ),
+    ).toHaveLength(8);
+    expect(
+      Array.from(presets).filter(
+        (preset) => preset.getAttribute("data-color-mode") === "dark",
+      ),
+    ).toHaveLength(8);
+    expect(
+      Array.from(presets).map((preset) => preset.textContent?.trim()),
+    ).toContain("绿 · 浅色");
+  });
+
   it("renders select controls as accessible custom listboxes", async () => {
     renderSettings("general");
 

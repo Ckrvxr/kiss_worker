@@ -8,6 +8,8 @@ import {
   getStartupWindowModePreference,
 } from "./ui/features/settings/settings-state";
 import "./ui/styles/global.css";
+import "./ui/styles/theme.css";
+import "./ui/styles/design-system.css";
 
 const bridgePromise =
   import.meta.env.DEV && window.location.pathname === "/e2e.html"

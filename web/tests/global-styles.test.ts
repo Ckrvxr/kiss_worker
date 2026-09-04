@@ -5,6 +5,10 @@ const globalStyles = readFileSync(
   resolve(process.cwd(), "src/ui/styles/global.css"),
   "utf8",
 );
+const designSystemStyles = readFileSync(
+  resolve(process.cwd(), "src/ui/styles/design-system.css"),
+  "utf8",
+);
 
 function getFontFaceBlocks(fontFamily: string) {
   return [...globalStyles.matchAll(/@font-face \{([\s\S]*?)\n\}/g)]
@@ -158,5 +162,40 @@ describe("provider authentication styling", () => {
     );
 
     expect(hiddenAction).toContain("display: none;");
+  });
+});
+
+describe("responsive shell styling", () => {
+  it("keeps collapsed and compact navigation dimensions after design tokens load", () => {
+    expect(designSystemStyles).toContain(
+      ".app-shell .sidebar.sidebar--collapsed {",
+    );
+    expect(designSystemStyles).toContain("width: 68px;");
+    expect(designSystemStyles).toContain(
+      ".app-shell .sidebar.sidebar--topbar {",
+    );
+    expect(designSystemStyles).toContain("width: 100%;");
+    expect(designSystemStyles).toContain("padding: 8px 10px;");
+  });
+
+  it("stacks page header actions before they squeeze the title on tablets", () => {
+    expect(designSystemStyles).toContain(
+      "@media (max-width: 900px) {\n  .ui-page-header {",
+    );
+    expect(designSystemStyles).toContain(
+      ".ui-page-header__actions {\n    width: 100%;",
+    );
+  });
+
+  it("keeps capability navigation reachable in a compact viewport", () => {
+    expect(designSystemStyles).toContain(
+      "@media (max-width: 600px) {\n  .capabilities-tabs {",
+    );
+    expect(designSystemStyles).toContain(
+      "grid-template-columns: repeat(2, minmax(0, 1fr));",
+    );
+    expect(designSystemStyles).toContain(
+      ".capabilities-tab {\n    min-width: 0;",
+    );
   });
 });

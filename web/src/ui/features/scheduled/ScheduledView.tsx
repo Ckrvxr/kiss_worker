@@ -7,6 +7,12 @@ import type {
   ScheduledTasksResponse,
 } from "../../../client/agent-contract";
 import { useI18n } from "../../../i18n/i18n";
+import {
+  Badge,
+  Button,
+  EmptyState,
+  PageHeader,
+} from "../../components/primitives";
 
 type ScheduledBridge = Pick<
   AgentClient,
@@ -333,21 +339,22 @@ export function ScheduledView(props: ScheduledViewProps) {
   return (
     <main class="scheduled-view" aria-labelledby="scheduled-title">
       <div class="scheduled-view__content">
-        <header class="scheduled-view__header">
-          <div>
-            <p class="scheduled-view__eyebrow">{t("scheduled.eyebrow")}</p>
-            <h1 id="scheduled-title">{t("scheduled.title")}</h1>
-            <p>{t("scheduled.description")}</p>
-          </div>
-          <button
+        <PageHeader
+          class="scheduled-view__header"
+          description={t("scheduled.description")}
+          eyebrow={t("scheduled.eyebrow")}
+          id="scheduled-title"
+          title={t("scheduled.title")}
+        >
+          <Button
             class="scheduled-view__refresh"
-            type="button"
-            onClick={() => void load()}
             disabled={loading()}
+            size="sm"
+            onClick={() => void load()}
           >
             {loading() ? t("scheduled.loading") : t("scheduled.refresh")}
-          </button>
-        </header>
+          </Button>
+        </PageHeader>
 
         <Show when={error()}>
           {(message) => (
@@ -492,13 +499,18 @@ export function ScheduledView(props: ScheduledViewProps) {
               />
             </label>
             <div class="scheduled-editor__actions">
-              <button class="primary-button" type="submit" disabled={saving()}>
+              <Button
+                class="primary-button"
+                disabled={saving()}
+                type="submit"
+                variant="primary"
+              >
                 {saving()
                   ? t("scheduled.saving")
                   : editingTaskId()
                     ? t("scheduled.save")
                     : t("scheduled.create")}
-              </button>
+              </Button>
             </div>
           </form>
         </section>
@@ -513,7 +525,12 @@ export function ScheduledView(props: ScheduledViewProps) {
           </div>
           <Show
             when={tasks().length > 0}
-            fallback={<p class="scheduled-empty">{t("scheduled.empty")}</p>}
+            fallback={
+              <EmptyState
+                class="scheduled-empty"
+                title={t("scheduled.empty")}
+              />
+            }
           >
             <div class="scheduled-list__items">
               <For each={tasks()}>
@@ -524,11 +541,18 @@ export function ScheduledView(props: ScheduledViewProps) {
                     <div class="scheduled-task__main">
                       <div class="scheduled-task__title-row">
                         <h3>{task.title}</h3>
-                        <span
+                        <Badge
+                          tone={
+                            task.status === "error"
+                              ? "danger"
+                              : task.status === "active"
+                                ? "success"
+                                : "neutral"
+                          }
                           class={`scheduled-status scheduled-status--${task.status}`}
                         >
                           {statusLabel(task.status)}
-                        </span>
+                        </Badge>
                       </div>
                       <p class="scheduled-task__instruction">
                         {task.instruction}

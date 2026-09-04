@@ -98,6 +98,18 @@ describe("Kiss app shell", () => {
     }
   });
 
+  it("applies an explicit palette and color mode to the app shell", () => {
+    const bridge = createExplicitTestBridge();
+    const { container } = render(() => (
+      <App agentBridge={bridge} initialSettings={{ theme: "blue-dark" }} />
+    ));
+
+    const shell = container.querySelector<HTMLElement>(".app-shell");
+    expect(shell?.getAttribute("data-theme")).toBe("blue-dark");
+    expect(shell?.getAttribute("data-palette")).toBe("blue");
+    expect(shell?.getAttribute("data-color-mode")).toBe("dark");
+  });
+
   it("persists a submitted session before opening its real conversation", async () => {
     const bridge = createExplicitTestBridge({
       response: "来自真实桥接层的响应",

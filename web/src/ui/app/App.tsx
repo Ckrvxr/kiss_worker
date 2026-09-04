@@ -18,6 +18,7 @@ import { CapabilitiesView } from "../features/capabilities/CapabilitiesView";
 import { StatisticsView } from "../features/statistics/StatisticsView";
 import { createAppRouter } from "./app-router";
 import { useI18n } from "../../i18n/i18n";
+import { resolveThemeSelection, type ThemeSelection } from "../theme/theme";
 import type {
   AgentClient,
   AgentModel,
@@ -462,11 +463,19 @@ export function App(props: AppProps) {
 
   const capabilitiesPage = () => router.route().name === "capabilities";
 
-  const themePreference = () => {
+  const themePreference = (): ThemeSelection => {
     const value = settings().theme;
     if (value === "system" || value === "跟随系统") return "system";
-    return "creamGreen";
+    if (value === "creamGreen" || value === "奶油绿") return "creamGreen";
+    return typeof value === "string" ? (value as ThemeSelection) : "creamGreen";
   };
+
+  const prefersDarkColorScheme = () =>
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-color-scheme: dark)").matches;
+  const resolvedTheme = () =>
+    resolveThemeSelection(themePreference(), prefersDarkColorScheme());
 
   const animationsEnabled = () => settings().animations !== false;
   const settingsChanged = (next: AgentSettings) => {
@@ -497,6 +506,10 @@ export function App(props: AppProps) {
     <div
       class={`app-shell${isMacOSPlatform() ? " app-shell--macos" : ""}${animationsEnabled() ? "" : " app-shell--no-animations"}`}
       data-theme={themePreference()}
+      data-palette={resolvedTheme().palette}
+      data-color-mode={
+        themePreference() === "system" ? "system" : resolvedTheme().mode
+      }
       onContextMenu={suppressUnboundContextMenu}
       onPointerDown={beginWindowMove}
     >

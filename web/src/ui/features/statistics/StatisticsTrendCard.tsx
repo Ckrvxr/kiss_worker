@@ -9,6 +9,7 @@ import {
   trendSeries,
   type TrendRange,
 } from "./statistics-data";
+import { SegmentedControl } from "../../components/primitives";
 
 type StatisticsTrendCardProps = {
   range: Accessor<TrendRange>;
@@ -41,32 +42,17 @@ export function StatisticsTrendCard(props: StatisticsTrendCardProps) {
     <>
       <div class="statistics-toolbar">
         <h2>{t("statistics.timeRange")}</h2>
-        <div
-          aria-label={t("statistics.rangeNavigation")}
+        <SegmentedControl
+          ariaLabel={t("statistics.rangeNavigation")}
           class="statistics-segmented-control"
-          role="group"
-        >
-          <button
-            aria-pressed={props.range() === "7"}
-            class="statistics-segmented-control__button"
-            classList={{ "is-active": props.range() === "7" }}
-            disabled={!hasTrendData(props.data, "7")}
-            type="button"
-            onClick={() => props.onRangeChange("7")}
-          >
-            {t("statistics.lastSevenDays")}
-          </button>
-          <button
-            aria-pressed={props.range() === "30"}
-            class="statistics-segmented-control__button"
-            classList={{ "is-active": props.range() === "30" }}
-            disabled={!hasTrendData(props.data, "30")}
-            type="button"
-            onClick={() => props.onRangeChange("30")}
-          >
-            {t("statistics.lastThirtyDays")}
-          </button>
-        </div>
+          disabled={!hasTrendData(props.data, props.range())}
+          options={[
+            { label: t("statistics.lastSevenDays"), value: "7" },
+            { label: t("statistics.lastThirtyDays"), value: "30" },
+          ]}
+          value={props.range()}
+          onChange={props.onRangeChange}
+        />
       </div>
 
       <section
